@@ -86,7 +86,7 @@ const A = catalog(
         `✅ Google OAuth      — 연결됨 (${account}, ${min}분 남음, ${label})`,
       oauthMissing: '❌ Google OAuth      — 미연결 → mimi_seed_auth_start',
       youtubeUpload: '✅ YouTube           — 업로드·상태 관리 권한 연결됨',
-      youtubeRead: '✅ YouTube           — 채널·영상·성과 읽기 권한 연결됨',
+      youtubeRead: '✅ YouTube           — 채널·영상 읽기 권한 연결됨',
       youtubeMissing: '❌ YouTube           — 미연결 → mimi_seed_auth_start(profile="youtube", domains=["youtube"])  (선택)',
       youtubeProfiles: (list: string, first: string) =>
         `✅ YouTube           — 업로드 권한 연결됨 (프로필 ${list}) — youtube_* 도구에 profile="${first}" 를 넘기세요`,
@@ -193,7 +193,7 @@ const A = catalog(
         `✅ Google OAuth      — connected (${account}, ${min} min left, ${label})`,
       oauthMissing: '❌ Google OAuth      — not connected → mimi_seed_auth_start',
       youtubeUpload: '✅ YouTube           — upload and status management permission connected',
-      youtubeRead: '✅ YouTube           — channel, video, and performance read permission connected',
+      youtubeRead: '✅ YouTube           — channel and video read permission connected',
       youtubeMissing: '❌ YouTube           — not connected → mimi_seed_auth_start(profile="youtube", domains=["youtube"])  (optional)',
       youtubeProfiles: (list: string, first: string) =>
         `✅ YouTube           — upload permission connected (profile ${list}) — pass profile="${first}" to youtube_* tools`,
@@ -404,7 +404,7 @@ export function registerAuthTools(server: ToolRegistrar) {
       }
 
       const grantedDomains = summarizeGrantedDomains(getStoredTokens()?.scope).granted;
-      const youtubeGranted = grantedDomains.includes('youtube') || grantedDomains.includes('youtube_analytics');
+      const youtubeGranted = grantedDomains.includes('youtube') || grantedDomains.includes('youtube_readonly');
       if (youtubeGranted && (oauthResult.status === 'fresh' || oauthResult.status === 'refreshed')) {
         lines.push(grantedDomains.includes('youtube')
           ? m.youtubeUpload

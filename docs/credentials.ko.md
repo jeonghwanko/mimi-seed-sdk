@@ -54,7 +54,7 @@ Search Console 분석에는 `mimi-seed auth login --domains gsc_readonly`로 로
 
 **YouTube 게시:** `mimi-seed auth social`(또는 `mimi-seed setup`)은 YouTube를 별도의 `youtube` Google 프로필에 연결한다. 그래서 채널 계정이 Play·Firebase에 쓰는 계정과 달라도 된다. 기본 로그인의 OAuth 클라이언트를 재사용한다. `youtube_*` 도구에는 `profile: "youtube"`를 넘긴다. 직접 하려면 `mimi-seed auth login --profile youtube --domains youtube`.
 
-YouTube Analytics 리포트는 별도의 `youtube_analytics` 권한을 사용한다. 채널·영상 목록·댓글 조회는 이 권한이나 기존 게시용 `youtube` 권한으로 할 수 있고, 영상 관리 쓰기와 댓글 답글은 `youtube` 권한을 사용한다.
+채널·영상 목록·댓글 조회에는 `mimi-seed auth login --domains youtube_readonly`를 사용한다. YouTube Analytics 리포트는 별도의 `youtube_analytics` 권한을 사용한다. 채널·영상 목록·댓글 조회는 이 권한이나 기존 게시용 `youtube` 권한으로 할 수 있고, 영상 관리 쓰기와 댓글 답글은 `youtube` 권한을 사용한다.
 
 처음 연결할 때는 Google Cloud에서 **데스크톱 앱** 유형 OAuth 클라이언트를 만들고 `MIMI_SEED_GOOGLE_CLIENT_ID`와 `MIMI_SEED_GOOGLE_CLIENT_SECRET`를 CLI 또는 MCP 서버 환경에 설정하세요. 같은 프로필의 재로그인은 저장된 클라이언트를, 새 이름 있는 프로필은 기본 로그인의 클라이언트를 재사용합니다.
 

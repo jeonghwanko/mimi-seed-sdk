@@ -1,7 +1,7 @@
 /** youtube 도구 · 파라미터 설명의 영어 — 키는 한국어 원문 (lib/tool-text.ts). 원문을 고치면 키도 고친다. */
 export default {
-  '인증된 YouTube 채널의 기본 정보·통계·업로드 플레이리스트를 조회합니다. youtube 또는 youtube_analytics 권한이 필요합니다.':
-    'Get the authenticated YouTube channel\'s basic info, statistics, and uploads playlist. Requires the youtube or youtube_analytics permission.',
+  '인증된 YouTube 채널의 기본 정보·통계·업로드 플레이리스트를 조회합니다. youtube_readonly, youtube_analytics 또는 youtube 권한이 필요합니다.':
+    'Get the authenticated YouTube channel\'s basic info, statistics, and uploads playlist. Requires the youtube_readonly, youtube_analytics or youtube permission.',
   'Google 로그인 프로필. 지정하면 이 프로필만 사용합니다.':
     'Google sign-in profile. When set, only this profile is used.',
   '조회 대상 채널 ID. 인증된 채널과 일치해야 합니다.':

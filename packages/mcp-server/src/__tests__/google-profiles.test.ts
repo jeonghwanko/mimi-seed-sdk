@@ -131,15 +131,16 @@ describe('Google account/channel profiles', () => {
     expect(auth.youtubeUploadProfiles()[0].channelTitle).toBe('Evil]8;;x A'); // control characters removed
   });
 
-  it('analytics-only channel login requests read scopes without publishing permission', async () => {
-    h.tokenResponse.scope = 'https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly';
+  it.each(['youtube_analytics', 'youtube_readonly'] as const)('channel login requests just the selected read permissions for %s', async (domain) => {
+    const readScopes = ['https://www.googleapis.com/auth/youtube.readonly'];
+    if (domain === 'youtube_analytics') readScopes.push('https://www.googleapis.com/auth/yt-analytics.readonly');
+    h.tokenResponse.scope = readScopes.join(' ');
     const flow = auth.startAuth('example-client', 'example-secret', {
-      profile: 'channel-a', expectedChannelId: channelA, domains: ['youtube_analytics'],
+      profile: 'channel-a', expectedChannelId: channelA, domains: [domain],
     });
     // 발행 권한(youtube.force-ssl)은 없고, 계정 식별 스코프만 추가로 붙는다.
     expect(h.requestedScopes).toEqual([
-      'https://www.googleapis.com/auth/youtube.readonly',
-      'https://www.googleapis.com/auth/yt-analytics.readonly',
+      ...readScopes,
       'openid',
       'https://www.googleapis.com/auth/userinfo.email',
     ]);

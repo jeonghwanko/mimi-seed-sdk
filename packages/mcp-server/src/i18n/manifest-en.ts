@@ -60,7 +60,7 @@ export const MANIFEST_TEXT_EN: Readonly<Record<string, string>> = {
   '기능별 API 키 + Google OAuth(YouTube 게시) + FFmpeg': 'Per-feature API keys + Google OAuth (YouTube publishing) + FFmpeg',
   'story 스토리보드·영상 리서치/제작·YouTube 업로드와 공개 상태 관리':
     'story storyboards, video research/production, YouTube upload and privacy management',
-  'Google OAuth (youtube 또는 youtube_analytics 권한)': 'Google OAuth (youtube or youtube_analytics permission)',
+  'Google OAuth (youtube_readonly, youtube_analytics 또는 youtube 권한)': 'Google OAuth (youtube_readonly, youtube_analytics or youtube permission)',
   '인증 채널·업로드 영상·YouTube Analytics 기간 리포트 읽기':
     'Read the authenticated channel, uploaded videos, YouTube Analytics period reports',
   'Drive 서비스 계정 (또는 Google OAuth drive.file)': 'Drive service account (or Google OAuth drive.file)',
