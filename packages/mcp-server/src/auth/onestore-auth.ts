@@ -4,6 +4,9 @@ import os from 'node:os';
 import { writeCredentialFile } from '#core/atomic-write.js';
 import { readCredentialFileSync } from '#core/credential-read.js';
 import { catalog } from '#core/lang.js';
+import { ONESTORE_CLIENT_ID_PATTERN, parseOnestoreCredentials, type OnestoreCredentials } from '#core/onestore-credentials.js';
+
+export type { OnestoreCredentials, OnestoreEnvironment, OnestoreMarketCode } from '#core/onestore-credentials.js';
 
 const M = catalog(
   {
@@ -30,19 +33,7 @@ const DEFAULT_PATH = path.join(CONFIG_DIR, 'onestore.json');
 const APPS_DIR = path.join(CONFIG_DIR, 'onestore-apps');
 
 /** 2025-03-20 이전 앱은 패키지명, 이후는 PID. 경로 구분자와 공백은 거부한다. */
-export const CLIENT_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
-
-export type OnestoreEnvironment = 'commercial' | 'sandbox';
-export type OnestoreMarketCode = 'MKT_ONE' | 'MKT_GLB';
-
-export interface OnestoreCredentials {
-  clientId: string;
-  clientSecret: string;
-  environment: OnestoreEnvironment;
-  marketCode: OnestoreMarketCode;
-  packageName?: string;
-  legacyHost?: boolean;
-}
+export const CLIENT_ID_PATTERN = ONESTORE_CLIENT_ID_PATTERN;
 
 export function isValidClientId(id: string): boolean {
   return CLIENT_ID_PATTERN.test(id);
@@ -70,23 +61,15 @@ function safeRead(p: string): string | null {
   }
 }
 
-function parseCreds(raw: string, file: string): OnestoreCredentials {
-  let parsed: unknown;
+function parseCreds(raw: string, file: string, expectedId?: string): OnestoreCredentials {
+  let creds: OnestoreCredentials | null;
   try {
-    parsed = JSON.parse(raw);
+    creds = parseOnestoreCredentials(JSON.parse(raw), expectedId);
   } catch {
     throw new Error(M().invalidFile(file));
   }
-  if (!parsed || typeof parsed !== 'object') throw new Error(M().invalidFile(file));
-  const o = parsed as Record<string, unknown>;
-  const clientId = typeof o.clientId === 'string' ? o.clientId : '';
-  const clientSecret = typeof o.clientSecret === 'string' ? o.clientSecret : '';
-  if (!isValidClientId(clientId) || !clientSecret.trim()) throw new Error(M().invalidFile(file));
-  const environment: OnestoreEnvironment = o.environment === 'sandbox' ? 'sandbox' : 'commercial';
-  const marketCode: OnestoreMarketCode = o.marketCode === 'MKT_GLB' ? 'MKT_GLB' : 'MKT_ONE';
-  const packageName = typeof o.packageName === 'string' && o.packageName.trim() ? o.packageName.trim() : undefined;
-  const legacyHost = o.legacyHost === true;
-  return { clientId, clientSecret, environment, marketCode, packageName, legacyHost };
+  if (!creds) throw new Error(M().invalidFile(file));
+  return creds;
 }
 
 /**
@@ -98,7 +81,7 @@ export function getOnestoreCredentials(clientId?: string): OnestoreCredentials |
     const perApp = credentialPathForClient(clientId);
     if (fs.existsSync(perApp)) {
       const json = safeRead(perApp);
-      if (json?.trim()) return parseCreds(json, perApp);
+      if (json?.trim()) return parseCreds(json, perApp, clientId);
       throw new Error(M().unreadable(perApp));
     }
     if (fs.existsSync(DEFAULT_PATH)) {
@@ -125,14 +108,11 @@ export function requireOnestoreCredentials(clientId?: string): OnestoreCredentia
 
 export function saveOnestoreCredentials(creds: OnestoreCredentials, opts?: { perClient?: boolean }): string {
   assertClientId(creds.clientId);
-  if (!creds.clientSecret.trim()) throw new Error(M().invalidFile('in-memory'));
+  const valid = parseOnestoreCredentials(creds);
+  if (!valid) throw new Error(M().invalidFile('in-memory'));
   const body = `${JSON.stringify({
-    clientId: creds.clientId,
-    clientSecret: creds.clientSecret,
-    environment: creds.environment,
-    marketCode: creds.marketCode,
-    ...(creds.packageName ? { packageName: creds.packageName } : {}),
-    ...(creds.legacyHost ? { legacyHost: true } : {}),
+    ...valid,
+    legacyHost: valid.legacyHost || undefined,
   }, null, 2)}\n`;
   let target: string;
   if (opts?.perClient) {
@@ -177,11 +157,12 @@ export function listOnestoreCredentialFiles(): OnestoreCredentialFile[] {
   }
   for (const file of files) {
     const filePath = path.join(APPS_DIR, file);
+    const clientId = file.slice(0, -5);
     try {
-      const c = parseCreds(readCredentialFileSync(filePath), filePath);
+      const c = parseCreds(readCredentialFileSync(filePath), filePath, clientId);
       out.push({ clientId: c.clientId, path: filePath, default: false, readable: true });
     } catch {
-      out.push({ clientId: file.slice(0, -5), path: filePath, default: false, readable: false });
+      out.push({ clientId, path: filePath, default: false, readable: false });
     }
   }
   return out;

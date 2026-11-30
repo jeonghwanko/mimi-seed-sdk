@@ -1,6 +1,8 @@
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import path from 'node:path';
+import { isEncryptableCredential, listCredentialFiles } from '#core/credential-store.js';
 
 const home = await vi.hoisted(async () => {
   const fs = await import('node:fs');
@@ -26,7 +28,7 @@ import {
 
 afterAll(() => rmSync(home.dir, { recursive: true, force: true }));
 
-const secret = 'test-client-secret-not-real';
+const secret = randomUUID();
 
 beforeEach(() => {
   rmSync(path.join(home.dir, '.mimi-seed'), { recursive: true, force: true });
@@ -73,7 +75,7 @@ describe('원스토어 자격증명 저장', () => {
     });
     const second = saveOnestoreCredentials({
       clientId: 'PID-TWO',
-      clientSecret: 'other-secret',
+      clientSecret: randomUUID(),
       environment: 'sandbox',
       marketCode: 'MKT_GLB',
     });
@@ -95,12 +97,12 @@ describe('원스토어 자격증명 저장', () => {
     });
     const perApp = credentialPathForClient('PID-BROKEN');
     mkdirSync(path.dirname(perApp), { recursive: true });
-    writeFileSync(perApp, '{"clientId":"PID-BROKEN","clientSecret":"SECRET-BODY"'); // 깨진 JSON
+    writeFileSync(perApp, JSON.stringify({ clientId: 'PID-BROKEN', clientSecret: secret }).slice(0, -1));
     expect(() => getOnestoreCredentials('PID-BROKEN')).toThrow(perApp);
     try {
       getOnestoreCredentials('PID-BROKEN');
     } catch (e) {
-      expect(String(e)).not.toContain('SECRET-BODY');
+      expect(String(e)).not.toContain(secret);
     }
     // 다른 앱의 기본 비밀을 가져오면 안 된다
     expect(() => getOnestoreCredentials('PID-BROKEN')).toThrow();
@@ -126,13 +128,41 @@ describe('원스토어 자격증명 저장', () => {
     });
     const perApp = credentialPathForClient('PID-BROKEN');
     mkdirSync(path.dirname(perApp), { recursive: true });
-    writeFileSync(perApp, '{"clientSecret":"SECRET-BODY"');
+    writeFileSync(perApp, JSON.stringify({ clientSecret: secret }).slice(0, -1));
     const list = listOnestoreCredentialFiles();
     expect(list.some((c) => c.clientId === 'PID-ONE' && c.readable && c.default)).toBe(true);
     const broken = list.find((c) => c.clientId === 'PID-BROKEN');
     expect(broken).toMatchObject({ readable: false, default: false });
-    expect(JSON.stringify(list)).not.toContain('SECRET-BODY');
     expect(JSON.stringify(list)).not.toContain(secret);
+  });
+
+  it('rejects an app credential file whose client ID does not match its filename', () => {
+    const file = credentialPathForClient('PID-TWO');
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify({
+      clientId: 'PID-ONE', clientSecret: secret, environment: 'sandbox', marketCode: 'MKT_ONE',
+    }));
+    expect(() => getOnestoreCredentials('PID-TWO')).toThrow(file);
+    expect(listOnestoreCredentialFiles()).toEqual([{ clientId: 'PID-TWO', path: file, default: false, readable: false }]);
+  });
+
+  it.each([{ environment: 'sand-box', marketCode: 'MKT_ONE' }, { environment: 'sandbox', marketCode: 'unknown' }])(
+    'rejects invalid environment or market values instead of using production defaults',
+    (settings) => {
+      const file = defaultCredentialPath();
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, JSON.stringify({ clientId: 'PID-ONE', clientSecret: secret, ...settings }));
+      expect(() => getOnestoreCredentials()).toThrow(file);
+    },
+  );
+
+  it('includes default and per-app OAuth credentials in encryption and migration', () => {
+    const creds = { clientId: 'PID-ONE', clientSecret: secret, environment: 'sandbox', marketCode: 'MKT_ONE' } as const;
+    const standard = saveOnestoreCredentials(creds);
+    const app = saveOnestoreCredentials({ ...creds, clientId: 'PID-TWO' });
+    expect(isEncryptableCredential('onestore.json')).toBe(true);
+    expect(isEncryptableCredential('onestore-apps/PID-TWO.json')).toBe(true);
+    expect(listCredentialFiles(home.dir)).toEqual(expect.arrayContaining([standard, app]));
   });
 });
 

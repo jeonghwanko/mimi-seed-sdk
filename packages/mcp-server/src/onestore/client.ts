@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto';
 import { fetchWithTimeout } from '../lib/http.js';
 import type { OnestoreCredentials, OnestoreEnvironment, OnestoreMarketCode } from '../auth/onestore-auth.js';
-import { errorCodeOf, formatOnestoreError, formatTokenError } from './errors.js';
+import { errorCodeOf, formatOnestoreError, formatTokenError, formatTransportError } from './errors.js';
 
 export const HOSTS = {
   commercial: 'https://iap-apis.onestore.net',
@@ -11,8 +12,8 @@ export const HOSTS = {
 export const APP_VERSION_URL = 'https://oneapi.onestore.net/api/devcenter/getAppVersion/v1';
 
 export function iapHost(creds: OnestoreCredentials): string {
-  if (creds.legacyHost) return HOSTS.legacy;
-  return creds.environment === 'sandbox' ? HOSTS.sandbox : HOSTS.commercial;
+  if (creds.environment === 'sandbox') return HOSTS.sandbox;
+  return creds.legacyHost ? HOSTS.legacy : HOSTS.commercial;
 }
 
 interface CachedToken {
@@ -23,7 +24,9 @@ interface CachedToken {
 const tokenCache = new Map<string, CachedToken>();
 
 function cacheKey(creds: OnestoreCredentials): string {
-  return `${creds.clientId}:${creds.environment}:${creds.legacyHost ? 'legacy' : 'default'}:${creds.marketCode}`;
+  return createHash('sha256').update(JSON.stringify([
+    creds.clientId, iapHost(creds), creds.marketCode, creds.clientSecret,
+  ])).digest('hex');
 }
 
 /** 테스트에서 캐시를 비운다. */
@@ -59,6 +62,7 @@ export async function getAccessToken(creds: OnestoreCredentials, opts?: { force?
   });
   const res = await fetchWithTimeout(url, {
     method: 'POST',
+    redirect: 'error',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
       'x-market-code': creds.marketCode,
@@ -67,14 +71,15 @@ export async function getAccessToken(creds: OnestoreCredentials, opts?: { force?
   });
   const text = await res.text();
   if (!res.ok) throw new Error(formatTokenError(formatOnestoreError(res.status, text)));
-  let json: { access_token?: string; expires_in?: number; token_type?: string; scope?: string; client_id?: string };
+  let json: { access_token?: string; expires_in?: number; token_type?: string; scope?: string; client_id?: string } | null;
   try {
     json = JSON.parse(text) as typeof json;
   } catch {
-    throw new Error(formatTokenError(text.slice(0, 200)));
+    throw new Error(formatTokenError());
   }
-  if (!json.access_token) throw new Error(formatTokenError(text.slice(0, 200)));
-  const expiresIn = typeof json.expires_in === 'number' ? json.expires_in : 3600;
+  if (typeof json?.access_token !== 'string' || !json.access_token.trim()) throw new Error(formatTokenError());
+  const expiresIn = typeof json.expires_in === 'number' && Number.isFinite(json.expires_in) && json.expires_in > 0
+    ? json.expires_in : 3600;
   tokenCache.set(key, { accessToken: json.access_token, expiresAt: Date.now() + expiresIn * 1000 });
   return {
     accessToken: json.access_token,
@@ -87,7 +92,7 @@ export async function getAccessToken(creds: OnestoreCredentials, opts?: { force?
 
 export interface IapRequestOptions {
   method?: 'GET' | 'POST';
-  path: string;
+  path: `/v7/${string}`;
   query?: Record<string, string | number | undefined>;
   jsonBody?: unknown;
   creds: OnestoreCredentials;
@@ -95,7 +100,7 @@ export interface IapRequestOptions {
 
 export async function iapRequest<T = unknown>(opts: IapRequestOptions): Promise<T> {
   const token = await getAccessToken(opts.creds);
-  const url = new URL(opts.path.startsWith('http') ? opts.path : `${iapHost(opts.creds)}${opts.path}`);
+  const url = new URL(`${iapHost(opts.creds)}${opts.path}`);
   if (opts.query) {
     for (const [k, v] of Object.entries(opts.query)) {
       if (v === undefined || v === '') continue;
@@ -109,21 +114,26 @@ export async function iapRequest<T = unknown>(opts: IapRequestOptions): Promise<
   };
   const init: RequestInit = {
     method: opts.method ?? 'GET',
+    redirect: 'error',
     headers,
   };
   if (opts.jsonBody !== undefined) init.body = JSON.stringify(opts.jsonBody);
 
   const send = async (accessToken: string) => {
     const h = { ...headers, Authorization: `Bearer ${accessToken}` };
-    return fetchWithTimeout(url, { ...init, headers: h });
+    try {
+      const res = await fetchWithTimeout(url, { ...init, headers: h });
+      return { res, text: await res.text() };
+    } catch {
+      // Transport failures can include the full URL, whose path contains a purchase token.
+      throw new Error(formatTransportError(init.method === 'POST'));
+    }
   };
 
-  let res = await send(token.accessToken);
-  let text = await res.text();
+  let { res, text } = await send(token.accessToken);
   if (res.status === 401 && errorCodeOf(text) === 'AccessTokenExpired') {
     const fresh = await getAccessToken(opts.creds, { force: true });
-    res = await send(fresh.accessToken);
-    text = await res.text();
+    ({ res, text } = await send(fresh.accessToken));
   }
   if (!res.ok) throw new Error(formatOnestoreError(res.status, text));
   if (!text.trim()) return {} as T;
@@ -132,10 +142,6 @@ export async function iapRequest<T = unknown>(opts: IapRequestOptions): Promise<
   } catch {
     throw new Error(formatOnestoreError(res.status, text));
   }
-}
-
-export function enc(part: string): string {
-  return encodeURIComponent(part);
 }
 
 export type { OnestoreEnvironment, OnestoreMarketCode };

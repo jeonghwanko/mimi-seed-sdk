@@ -9,6 +9,7 @@
 import { parseArgs } from 'node:util';
 import { createInterface } from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
+import { Writable } from 'node:stream';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync, readFileSync } from 'node:fs';
@@ -38,8 +39,8 @@ const M = catalog(
     secretMissing: 'client_secret 이 필요합니다.',
     envInvalid: '--env 는 commercial 또는 sandbox 여야 합니다.',
     marketInvalid: '--market-code 는 MKT_ONE 또는 MKT_GLB 여야 합니다.',
-    already: (p: string, id: string) =>
-      `이미 자격증명이 있습니다: ${p} (client_id=${id}). 덮어쓰려면 --yes 를 붙이세요.`,
+    already: (p: string) => `이미 자격증명 파일이 있습니다: ${p}. 덮어쓰려면 --yes 를 붙이세요.`,
+    legacySandbox: '샌드박스에서는 --legacy-host 를 사용할 수 없습니다.',
     saved: (p: string) => `저장했습니다: ${p}`,
     verifying: '액세스 토큰을 발급해 자격증명을 확인하는 중…',
     verified: (exp: number, env: string, host: string) =>
@@ -62,8 +63,8 @@ const M = catalog(
     secretMissing: 'client_secret is required.',
     envInvalid: '--env must be commercial or sandbox.',
     marketInvalid: '--market-code must be MKT_ONE or MKT_GLB.',
-    already: (p: string, id: string) =>
-      `Credentials already exist at ${p} (client_id=${id}). Pass --yes to overwrite.`,
+    already: (p: string) => `A credential file already exists at ${p}. Pass --yes to overwrite.`,
+    legacySandbox: '--legacy-host is unavailable in the sandbox environment.',
     saved: (p: string) => `Saved ${p}`,
     verifying: 'Issuing an access token to verify the credentials…',
     verified: (exp: number, env: string, host: string) =>
@@ -110,8 +111,11 @@ function existingPathFor(clientId: string): string | null {
   if (existsSync(perApp)) return perApp;
   const def = defaultCredentialPath();
   if (existsSync(def)) {
-    const existing = getOnestoreCredentials();
-    if (existing?.clientId === clientId) return def;
+    try {
+      if (getOnestoreCredentials()?.clientId === clientId) return def;
+    } catch {
+      // The writer preserves an unreadable default and stores the new client separately.
+    }
   }
   return null;
 }
@@ -150,8 +154,15 @@ async function main(): Promise<void> {
   }
   if (values.help) printHelpAndExit(0);
 
-  const interactive = !values['client-id'] || !values['client-secret'];
-  const rl = interactive ? createInterface({ input, output }) : null;
+  const interactive = Boolean(input.isTTY && output.isTTY && (!values['client-id'] || !values['client-secret']));
+  let hideInput = false;
+  const terminal = new Writable({
+    write(chunk: Buffer, _encoding, callback) {
+      if (hideInput) callback();
+      else output.write(chunk, callback);
+    },
+  });
+  const rl = interactive ? createInterface({ input, output: terminal, terminal: true, historySize: 0 }) : null;
   try {
     const clientId = (
       (values['client-id'] as string | undefined) ??
@@ -167,16 +178,30 @@ async function main(): Promise<void> {
     }
 
     const dest = existingPathFor(clientId);
-    const existing = dest ? getOnestoreCredentials(clientId) : null;
-    if (existing && !values.yes) {
-      console.error(m.already(dest!, existing.clientId));
+    if (dest && !values.yes) {
+      console.error(m.already(dest));
       process.exit(1);
     }
+    let existing;
+    if (dest) {
+      try {
+        existing = getOnestoreCredentials(clientId);
+      } catch {
+        // An explicitly approved overwrite can repair a corrupt app file.
+      }
+    }
 
-    const clientSecret = (
-      (values['client-secret'] as string | undefined) ??
-      (rl ? await prompt(rl, m.clientSecretPrompt) : '')
-    ).trim();
+    let clientSecret = (values['client-secret'] as string | undefined)?.trim() ?? '';
+    if (rl && !clientSecret) {
+      output.write(`${m.clientSecretPrompt}: `);
+      hideInput = true;
+      try {
+        clientSecret = await prompt(rl, '');
+      } finally {
+        hideInput = false;
+        output.write('\n');
+      }
+    }
     if (!clientSecret) {
       console.error(m.secretMissing);
       process.exit(1);
@@ -191,6 +216,10 @@ async function main(): Promise<void> {
       process.exit(1);
     }
     const environment: OnestoreEnvironment = envNorm;
+    if (environment === 'sandbox' && values['legacy-host']) {
+      console.error(m.legacySandbox);
+      process.exit(1);
+    }
 
     const marketRaw =
       (values['market-code'] as string | undefined) ??
@@ -210,7 +239,7 @@ async function main(): Promise<void> {
       environment,
       marketCode,
       packageName,
-      legacyHost: Boolean(values['legacy-host']) || (values['legacy-host'] ? false : existing?.legacyHost),
+      legacyHost: environment === 'commercial' && (Boolean(values['legacy-host']) || existing?.legacyHost === true),
     };
 
     if (!values['skip-verify']) {
@@ -226,7 +255,7 @@ async function main(): Promise<void> {
       console.error(m.skippedVerify);
     }
 
-    const saved = saveOnestoreCredentials(creds);
+    const saved = saveOnestoreCredentials(creds, { perClient: dest === credentialPathForClient(clientId) });
     console.log(m.saved(saved));
     console.error(m.next);
   } finally {

@@ -15,6 +15,7 @@ import type { Lang } from "#core/lang.js";
 import { resolveLang } from "#core/lang.js";
 import { t } from "./i18n.js";
 import { readJsonFile } from "#core/json-file.js";
+import { parseOnestoreCredentials } from "#core/onestore-credentials.js";
 import {
   lookupProjectManifest,
   MANIFEST_FILENAME,
@@ -292,21 +293,19 @@ function playSaDetect(home: string): Detected {
 }
 
 function onestoreDetect(home: string): Detected {
-  if (hasFile(home, "onestore.json")) {
-    const cfg = readJson<{ clientId?: string; packageName?: string }>(home, "onestore.json");
-    return cfg
-      ? {
-          present: true,
-          detail: [cfg.clientId, cfg.packageName].filter(Boolean).join(" / ") || undefined,
-          identity: Object.fromEntries(
-            [
-              ["clientId", cfg.clientId],
-              ["packageName", cfg.packageName],
-            ].filter((entry): entry is [string, string] => typeof entry[1] === "string"),
-          ),
-        }
-      : { present: false };
-  }
+  const detectFile = (file: string, expectedId?: string): Detected => {
+    const read = readJsonFile(file);
+    if (read.state === "missing") return { present: false };
+    if (read.state !== "ok") return { present: false, invalid: unusable(file, read) };
+    const cfg = parseOnestoreCredentials(read.value, expectedId);
+    if (!cfg) return { present: false, invalid: { file, reason: "Invalid ONE store credential fields" } };
+    const identity: Record<string, string> = { clientId: cfg.clientId };
+    if (cfg.packageName) identity.packageName = cfg.packageName;
+    return { present: true, detail: Object.values(identity).join(" / "), identity };
+  };
+
+  const defaultFile = detectFile(path.join(credDir(home), "onestore.json"));
+  if (defaultFile.present || defaultFile.invalid) return defaultFile;
   const dir = path.join(credDir(home), "onestore-apps");
   let names: string[];
   try {
@@ -316,19 +315,9 @@ function onestoreDetect(home: string): Detected {
   }
   let invalid: Detected["invalid"];
   for (const name of names) {
-    const file = path.join(dir, name);
-    const read = readJsonFile(file);
-    if (read.state === "ok") {
-      const cfg = readJson<{ clientId?: string; packageName?: string }>(
-        home,
-        path.join("onestore-apps", name),
-      );
-      return {
-        present: true,
-        detail: [cfg?.clientId ?? name.slice(0, -5), cfg?.packageName].filter(Boolean).join(" / ") || undefined,
-      };
-    }
-    if ((read.state === "invalid" || read.state === "locked") && !invalid) invalid = unusable(file, read);
+    const found = detectFile(path.join(dir, name), name.slice(0, -5));
+    if (found.present) return found;
+    invalid ??= found.invalid;
   }
   return invalid ? { present: false, invalid } : { present: false };
 }

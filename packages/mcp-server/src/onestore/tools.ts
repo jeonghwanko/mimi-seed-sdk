@@ -1,7 +1,8 @@
 import { requireOnestoreCredentials, type OnestoreCredentials } from '../auth/onestore-auth.js';
-import { APP_VERSION_URL, enc, getAccessToken, iapHost, iapRequest } from './client.js';
-import { formatOnestoreError } from './errors.js';
+import { APP_VERSION_URL, getAccessToken, iapHost, iapRequest } from './client.js';
+import { formatOnestoreError, formatVersionError } from './errors.js';
 import { fetchWithTimeout } from '../lib/http.js';
+import { encodePathSegment } from '../lib/url-path.js';
 import { catalog } from '#core/lang.js';
 
 const M = catalog(
@@ -48,15 +49,7 @@ export async function getAppVersion(input: {
   sdkVersion?: string;
   clientId?: string;
 }) {
-  let pkg = input.packageName?.trim();
-  if (!pkg && input.clientId) {
-    const c = requireOnestoreCredentials(input.clientId);
-    pkg = c.packageName;
-  }
-  if (!pkg) {
-    const c = requireOnestoreCredentials(input.clientId);
-    pkg = c.packageName;
-  }
+  const pkg = input.packageName?.trim() || requireOnestoreCredentials(input.clientId).packageName;
   if (!pkg) {
     throw new Error(M().needPackage);
   }
@@ -71,11 +64,25 @@ export async function getAppVersion(input: {
   const res = await fetchWithTimeout(url);
   const text = await res.text();
   if (!res.ok) throw new Error(formatOnestoreError(res.status, text));
-  return JSON.parse(text) as unknown;
+  let response: { result?: { code?: string; desc?: string } } | null;
+  try {
+    response = JSON.parse(text) as typeof response;
+  } catch {
+    throw new Error(formatVersionError(res.status));
+  }
+  const result = response?.result;
+  if (result?.code !== '000') {
+    throw new Error(formatVersionError(
+      res.status, result?.code, typeof result?.desc === 'string' ? result.desc : undefined,
+    ));
+  }
+  return response;
 }
 
-function purchasePath(kind: 'inapp' | 'auto' | 'subscription' | 'all', clientId: string, productId: string, token: string, suffix = '') {
-  return `/v7/apps/${enc(clientId)}/purchases/${kind}/products/${enc(productId)}/${enc(token)}${suffix}`;
+function purchasePath(
+  kind: 'inapp' | 'auto' | 'subscription' | 'all', clientId: string, productId: string, token: string, suffix = '',
+): `/v7/${string}` {
+  return `/v7/apps/${encodePathSegment(clientId)}/purchases/${kind}/products/${encodePathSegment(productId)}/${encodePathSegment(token)}${suffix}`;
 }
 
 export async function getPurchase(opts: ClientOpts & { productId: string; purchaseToken: string }) {
@@ -113,7 +120,7 @@ export async function listVoidedPurchases(opts: ClientOpts & ListQuery = {}) {
   const c = creds(opts);
   return iapRequest({
     creds: c,
-    path: `/v7/apps/${enc(c.clientId)}/voided-purchases`,
+    path: `/v7/apps/${encodePathSegment(c.clientId)}/voided-purchases`,
     query: listQuery(opts),
   });
 }
@@ -122,7 +129,7 @@ export async function listUnconfirmedPurchases(opts: ClientOpts & ListQuery = {}
   const c = creds(opts);
   return iapRequest({
     creds: c,
-    path: `/v7/apps/${enc(c.clientId)}/unconfirmed-purchases`,
+    path: `/v7/apps/${encodePathSegment(c.clientId)}/unconfirmed-purchases`,
     query: listQuery(opts),
   });
 }

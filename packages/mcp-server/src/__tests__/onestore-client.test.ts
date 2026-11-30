@@ -1,4 +1,5 @@
 import { rmSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchWithTimeout } from '../lib/http.js';
@@ -43,7 +44,7 @@ function jsonRes(body: unknown, status = 200) {
 
 const creds: OnestoreCredentials = {
   clientId: 'PID-ONE',
-  clientSecret: 'test-client-secret-not-real',
+  clientSecret: randomUUID(),
   environment: 'commercial',
   marketCode: 'MKT_ONE',
 };
@@ -55,7 +56,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  expect(fetchMock.mock.calls.every(([url]) => !String(url).includes('onestore.net') || fetchMock.getMockImplementation() || fetchMock.mock.results.length >= 0)).toBe(true);
   // 실네트워크로 나가지 않았는지: mock 이 아니면 실패했을 것. 호출 URL 만 공식 호스트인지 검사한다.
   for (const [url] of fetchMock.mock.calls) {
     const href = String(url);
@@ -73,6 +73,7 @@ describe('원스토어 IAP 클라이언트', () => {
     expect(iapHost(creds)).toBe(HOSTS.commercial);
     expect(iapHost({ ...creds, environment: 'sandbox' })).toBe(HOSTS.sandbox);
     expect(iapHost({ ...creds, legacyHost: true })).toBe(HOSTS.legacy);
+    expect(iapHost({ ...creds, environment: 'sandbox', legacyHost: true })).toBe(HOSTS.sandbox);
   });
 
   it('토큰을 client_credentials 로 발급하고 잔여 600초가 넘으면 캐시한다', async () => {
@@ -92,7 +93,7 @@ describe('원스토어 IAP 클라이언트', () => {
     const body = String((init as RequestInit).body);
     expect(body).toContain('grant_type=client_credentials');
     expect(body).toContain('client_id=PID-ONE');
-    expect(body).toContain('client_secret=test-client-secret-not-real');
+    expect(new URLSearchParams(body).get('client_secret')).toBe(creds.clientSecret);
 
     const second = await getAccessToken(creds);
     expect(second.accessToken).toBe('tok-1');
@@ -133,6 +134,12 @@ describe('원스토어 IAP 클라이언트', () => {
     );
   });
 
+  it('rejects dot segments before sending an IAP call', async () => {
+    saveOnestoreCredentials(creds);
+    await expect(tools.getPurchase({ productId: 'sku', purchaseToken: '..' })).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('acknowledge 는 payload 가 없으면 본문을 보내지 않고, 있으면 developerPayload 를 보낸다', async () => {
     saveOnestoreCredentials(creds);
     fetchMock
@@ -171,9 +178,9 @@ describe('원스토어 IAP 클라이언트', () => {
   });
 
   it('getAppVersion 은 공개 API 라 자격증명 없이 pkgNm 만 붙인다', async () => {
-    fetchMock.mockResolvedValueOnce(jsonRes({ pkgNm: 'com.example.app', versionCode: 12 }));
+    fetchMock.mockResolvedValueOnce(jsonRes({ result: { code: '000' }, versionCode: 12 }));
     const result = await tools.getAppVersion({ packageName: 'com.example.app' });
-    expect(result).toMatchObject({ pkgNm: 'com.example.app', versionCode: 12 });
+    expect(result).toMatchObject({ result: { code: '000' }, versionCode: 12 });
     const url = new URL(String(fetchMock.mock.calls[0][0]));
     expect(`${url.origin}${url.pathname}`).toBe(APP_VERSION_URL);
     expect(url.searchParams.get('pkgNm')).toBe('com.example.app');
@@ -186,14 +193,41 @@ describe('원스토어 IAP 클라이언트', () => {
   });
 
   it('토큰 오류는 시크릿을 메시지에 싣지 않는다', async () => {
-    fetchMock.mockResolvedValueOnce(jsonRes({ error: { code: 'AuthenticationFailed', message: 'bad secret' } }, 401));
-    await expect(getAccessToken(creds)).rejects.toThrow(/AuthenticationFailed|액세스 토큰|access token/i);
-    try {
-      fetchMock.mockResolvedValueOnce(jsonRes({ error: { code: 'AuthenticationFailed', message: 'bad secret' } }, 401));
-      await getAccessToken({ ...creds, clientSecret: 'SUPER-SECRET-VALUE' });
-    } catch (e) {
-      expect(String(e)).not.toContain('SUPER-SECRET-VALUE');
-    }
+    fetchMock.mockResolvedValueOnce(jsonRes({ error: { code: 'AuthenticationFailed', message: creds.clientSecret } }, 401));
+    const rejected = getAccessToken(creds);
+    await expect(rejected).rejects.toThrow(/AuthenticationFailed/);
+    await expect(rejected).rejects.not.toThrow(creds.clientSecret);
+  });
+
+  it('does not expose malformed token response bodies', async () => {
+    const token = randomUUID();
+    fetchMock.mockResolvedValueOnce(jsonRes(JSON.stringify({ access_token: token }).slice(0, -1)));
+    const rejected = getAccessToken(creds);
+    await expect(rejected).rejects.toThrow(/액세스 토큰|access token/i);
+    await expect(rejected).rejects.not.toThrow(token);
+  });
+
+  it('does not reuse a token after the client secret changes', async () => {
+    const first = randomUUID();
+    const second = randomUUID();
+    fetchMock.mockResolvedValueOnce(jsonRes({ access_token: first })).mockResolvedValueOnce(jsonRes({ access_token: second }));
+    expect((await getAccessToken(creds)).accessToken).toBe(first);
+    expect((await getAccessToken({ ...creds, clientSecret: randomUUID() })).accessToken).toBe(second);
+  });
+
+  it('does not expose purchase tokens in transport errors', async () => {
+    saveOnestoreCredentials(creds);
+    const purchaseToken = randomUUID();
+    fetchMock.mockResolvedValueOnce(jsonRes({ access_token: randomUUID() }))
+      .mockRejectedValueOnce(new Error(`timed out: /purchases/inapp/products/sku/${purchaseToken}`));
+    const rejected = tools.consumePurchase({ productId: 'sku', purchaseToken });
+    await expect(rejected).rejects.toThrow(/구매 상태|purchase state/i);
+    await expect(rejected).rejects.not.toThrow(purchaseToken);
+  });
+
+  it('reports the public version API result code and description for HTTP 200 errors', async () => {
+    fetchMock.mockResolvedValueOnce(jsonRes({ result: { code: '509', desc: 'Server Busy' } }));
+    await expect(tools.getAppVersion({ packageName: 'com.example.app' })).rejects.toThrow(/509.*Server Busy/);
   });
 });
 
