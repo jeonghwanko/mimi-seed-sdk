@@ -1,7 +1,7 @@
 {
   "name": "@yoonion/mimi-seed-mcp",
   "version": "0.25.7",
-  "description": "Mimi Seed MCP server \u2014 Firebase + AdMob + Google Play + App Store management for Claude Code / Codex / Cursor / any MCP client.",
+  "description": "Mimi Seed MCP server — Firebase + AdMob + Google Play + App Store management for Claude Code / Codex / Cursor / any MCP client.",
   "type": "module",
   "imports": {
     "#core/*": "./dist/core/*"
@@ -11,6 +11,7 @@
     "mimi-seed-auth": "dist/auth/cli.js",
     "mimi-seed-appstore-auth": "dist/appstore/setup-cli.js",
     "mimi-seed-playstore-auth": "dist/auth/playstore-setup-cli.js",
+    "mimi-seed-onestore-auth": "dist/auth/onestore-setup-cli.js",
     "mimi-seed-bigquery-auth": "dist/auth/bigquery-setup-cli.js",
     "mimi-seed-drive-auth": "dist/auth/drive-setup-cli.js",
     "mimi-seed-jenkins-auth": "dist/jenkins/setup-cli.js",

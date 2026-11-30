@@ -23,6 +23,8 @@ All under `~/.mimi-seed/` (legacy `~/.preseed/` is still read as a fallback):
 | `appstore.json` | Primary App Store Connect API key, optional `vendorNumber`, and optional role-specific `reportsKey`; API keys are signed into short-lived JWTs at call time | `mimi-seed-appstore-auth` (`appstore/setup-cli.ts`) and the App Store credential helpers |
 | `play-service-accounts/<packageName>.json` | **Per-package** Play service account — wins over the default | `mimi-seed-playstore-auth` / `playstore_register_service_account` |
 | `play-service-account.json` | Default / legacy Play service account — fallback when no per-package match | same |
+| `onestore.json` | Default ONE store IAP OAuth client (`clientId`, `clientSecret`, `environment`, `marketCode`, optional `packageName` / `legacyHost`). Access tokens are **never** stored | `mimi-seed-onestore-auth` / `mimi-seed auth onestore` |
+| `onestore-apps/<clientId>.json` | **Per-app** ONE store IAP credentials — used when `clientId` is passed and this file exists; a broken per-app file does not fall back to `onestore.json` | same |
 | `bigquery-service-account.json` | BigQuery SA — exempt from Workspace reauth (`invalid_rapt`); OAuth is the fallback | `mimi-seed-bigquery-auth` |
 | `drive-service-account.json` | Drive SA — works in existing folders / shared drives shared with it (full `drive` scope, bounded by sharing). `MIMI_SEED_DRIVE_SA_JSON` (key JSON body) wins over the file; OAuth `drive.file` is the fallback and only sees files mimi-seed created | `mimi-seed-drive-auth` (`auth/drive-setup-cli.ts`) |
 | `jenkins.json`, `ci.json` | Jenkins / GitHub-GitLab CI connection config | `jenkins_save_config` / `ci_save_config` |

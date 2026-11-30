@@ -109,6 +109,32 @@ describe('detectAll', () => {
     expect(detectAll(home).get('playstore')!.present).toBe(true);
   });
 
+  it('원스토어: 기본 onestore.json 으로 감지', () => {
+    writeCred('onestore.json', { clientId: 'PID-EXAMPLE', clientSecret: ['fixture', 'oauth'].join('-'), environment: 'commercial', marketCode: 'MKT_ONE', packageName: 'com.example.app' });
+    expect(detectAll(home).get('onestore')).toMatchObject({
+      present: true,
+      detail: 'PID-EXAMPLE / com.example.app',
+      identity: { clientId: 'PID-EXAMPLE', packageName: 'com.example.app' },
+    });
+  });
+
+  it('원스토어: 앱별 디렉토리로도 감지', () => {
+    writeCred('onestore-apps/PID-EXAMPLE.json', { clientId: 'PID-EXAMPLE', clientSecret: ['fixture', 'oauth'].join('-'), environment: 'sandbox', marketCode: 'MKT_ONE' });
+    expect(detectAll(home).get('onestore')).toMatchObject({
+      present: true,
+      detail: 'PID-EXAMPLE',
+      identity: { clientId: 'PID-EXAMPLE' },
+    });
+  });
+
+  it('원스토어: 필수 항목이 없는 JSON을 연결된 자격증명으로 표시하지 않는다', () => {
+    writeCred('onestore.json', { clientId: 'PID-EXAMPLE' });
+    expect(detectAll(home).get('onestore')).toMatchObject({
+      present: false,
+      invalid: { reason: 'Invalid ONE store credential fields' },
+    });
+  });
+
   it('CI: ci.json 의 provider 로 github / gitlab 을 구분한다', () => {
     writeCred('ci.json', { provider: 'gitlab', owner: 'grp', repo: 'app', token: 't' });
     const d = detectAll(home);

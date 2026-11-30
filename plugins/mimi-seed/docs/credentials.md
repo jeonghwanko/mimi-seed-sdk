@@ -30,6 +30,7 @@ Most people need two or three of these. Find your goal, connect only what it lis
 | Push release notes / listings / screenshots to **Google Play** | [Google OAuth](#google-oauth) |
 | Run Play releases from **CI** (no browser) | [Google OAuth](#google-oauth) + [Play service account](#play-service-account) |
 | Anything on the **App Store** (metadata, TestFlight, review) | [App Store Connect](#app-store-connect) |
+| Look up or acknowledge **ONE store** in-app purchases | [ONE store IAP](#onestore-iap) |
 | Trigger builds | [GitHub / GitLab](#ci-github-gitlab) *or* [Jenkins](#jenkins) |
 | Query Crashlytics / analytics exports | [Google OAuth](#google-oauth), or [BigQuery SA](#bigquery) if OAuth keeps getting blocked |
 | Upload / replace files in **Google Drive** | [Drive service account](#drive) for existing or shared folders; [Google OAuth](#google-oauth) for folders mimi-seed creates |
@@ -143,6 +144,30 @@ Also make sure the **Android Publisher API is enabled** on the service account's
 → [`troubleshooting.md#403-but-permissions-look-fine`](troubleshooting.md#403-but-permissions-look-fine)
 
 **Verify:** ask for `playstore_verify_service_account`.
+
+---
+
+<a id="onestore-iap"></a>
+
+## ONE store IAP
+
+**Unlocks:** `onestore_*` — purchase lookup, acknowledge/consume, recurring and subscription cancel/reactivate/defer, voided and unconfirmed purchase lists, and the public `getAppVersion` lookup.
+
+**This is not a Play-style store API.** ONE store does not publish APIs for binary upload, store listing edits, review replies, IAP catalog CRUD, or sales/settlement. Those stay in ONEconsole.
+
+**Get it:**
+
+1. Open [ONEconsole](https://dev.onestore.net/) → **License Management** (라이선스 관리)
+2. Issue an OAuth `client_id` and `client_secret`
+   - For apps registered **after 2025-03-20**, `client_id` is the app's **PID**, not the package name
+   - For older apps, `client_id` may still be the package name
+3. Run `mimi-seed auth onestore` and paste the values (optional: package name, `sandbox` vs `commercial`, `MKT_ONE` / `MKT_GLB`)
+
+The CLI verifies the credentials by requesting an access token, then stores `client_id` and `client_secret` in `~/.mimi-seed/onestore.json` (or `~/.mimi-seed/onestore-apps/<clientId>.json` for additional apps). **Access tokens are kept in memory only and expire in 1 hour; they are never written to disk.**
+
+Use the sandbox host (`https://sbpp.onestore.net`) while testing; the commercial host is `https://iap-apis.onestore.net`. Pre-renewal apps that still need the legacy host can pass `--legacy-host`.
+
+**Verify:** ask for `onestore_verify_credentials`. Purchase-changing tools (`acknowledge`, `consume`, cancel/reactivate/defer) require `confirm: true`.
 
 ---
 

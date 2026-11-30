@@ -1,7 +1,7 @@
 # Tool catalog
 
 <!-- generated:catalog-total:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
-**257 tools across 25 domains** — per-domain counts below.
+**271 tools across 26 domains** — per-domain counts below.
 <!-- generated:catalog-total:end -->
 
 > The MCP server's "entities". One row per domain → register file → tools, with **W** (write) and **D**
@@ -29,6 +29,7 @@
 |--------|---------------|------:|
 | App Store Connect | `registers/appstore.ts` → `registers/appstore/*.ts` | 64 |
 | Google Play | `registers/playstore.ts` → `registers/playstore/*.ts` | 38 |
+| ONE store | `registers/onestore.ts` | 14 |
 | Firebase | `registers/firebase.ts` | 21 |
 | AdMob | `registers/admob.ts` | 7 |
 | CI (GitHub Actions / GitLab) | `registers/ci.ts` | 6 |
@@ -52,7 +53,7 @@
 | AI | `registers/ai.ts` | 2 |
 | Video production | `registers/video.ts` | 15 |
 | YouTube | `registers/youtube.ts` | 10 |
-| **Total** | **25 modules** | **257** |
+| **Total** | **26 modules** | **271** |
 <!-- generated:catalog-counts:end -->
 
 <!-- generated:catalog-domain:playstore:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
@@ -80,6 +81,18 @@
 <!-- generated:catalog-domain:playstore:end -->
 - `playstore_list_products` (서비스 계정 전용, 구독+일회성 요약) and `playstore_list_inapp_products` (OAuth 가능,
   `purchaseOptions` 포함 — 구매 옵션 활성화 토글의 입력) are **not** duplicates; both stay.
+
+<!-- generated:catalog-domain:onestore:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
+## ONE store — `registers/onestore.ts` (14) · impl `onestore/*.ts`
+
+- Read: `onestore_verify_credentials` · `onestore_get_app_version` (공개 API — 인증 불필요, 이미 출시된 앱만) ·
+  `onestore_get_purchase` · `onestore_get_recurring_purchase` · `onestore_get_subscription` ·
+  `onestore_list_voided_purchases` · `onestore_list_unconfirmed_purchases`
+- **D** `onestore_acknowledge_purchase` (3일 내 미확인 시 원스토어가 자동 취소) · `onestore_consume_purchase` (재구매를 열려면 소비 필요) ·
+  `onestore_cancel_recurring` · `onestore_reactivate_recurring` (공식 문서 철자는 reactiveRecurringPurchase) ·
+  `onestore_cancel_subscription` · `onestore_reactivate_subscription` ·
+  `onestore_defer_subscription` (상용은 일(1–365), 샌드박스는 분)
+<!-- generated:catalog-domain:onestore:end -->
 
 <!-- generated:catalog-domain:appstore:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
 ## App Store Connect — `registers/appstore.ts` → `registers/appstore/*.ts` (64) · impl `appstore/*.ts`

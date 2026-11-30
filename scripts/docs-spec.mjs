@@ -27,6 +27,11 @@ export const domains = {
     en: 'Google Play',
     highlights: ['playstore_submit_release', 'playstore_promote_release', 'playstore_replace_images', 'playstore_reply_review', 'playstore_verify_service_account'],
   },
+  onestore: {
+    en: 'ONE store',
+    ko: '원스토어',
+    highlights: ['onestore_verify_credentials', 'onestore_get_purchase', 'onestore_acknowledge_purchase', 'onestore_list_voided_purchases'],
+  },
   firebase: {
     en: 'Firebase',
     highlights: ['firebase_create_project', 'firebase_get_remote_config_overview', 'firebase_get_android_config', 'firebase_create_ios_app'],
@@ -145,6 +150,7 @@ export const catalog = {
    */
   sections: {
     playstore: { impl: 'playstore/*.ts', parts: 'registers/playstore/*.ts' },
+    onestore: { impl: 'onestore/*.ts' },
     appstore: {
       impl: 'appstore/*.ts',
       parts: 'registers/appstore/*.ts',
@@ -215,6 +221,12 @@ export const catalog = {
     playstore_upload_data_safety: '데이터 안전 CSV — 기존 제출 전체 덮어씀',
     playstore_reply_review: 'public',
     playstore_delete_service_account: '로컬 SA 파일 삭제',
+    // ONE store (IAP Server API V7 only — no listing / binary / review APIs)
+    onestore_get_app_version: '공개 API — 인증 불필요, 이미 출시된 앱만',
+    onestore_acknowledge_purchase: '3일 내 미확인 시 원스토어가 자동 취소',
+    onestore_consume_purchase: '재구매를 열려면 소비 필요',
+    onestore_reactivate_recurring: '공식 문서 철자는 reactiveRecurringPurchase',
+    onestore_defer_subscription: '상용은 일(1–365), 샌드박스는 분',
     // App Store Connect
     appstore_get_sales_report: 'Sales and Trends — sandbox 가 섞이지 않는 실매출 기준선',
     appstore_get_finance_report: '정산 — reportDate 는 **Apple 회계월**',
@@ -373,6 +385,17 @@ export const batches = [
       'playstore_update_product_listing', 'playstore_update_subscription_listing', 'playstore_update_product_state',
       'playstore_delete_product',
     ],
+  },
+  {
+    goal: 'ONE store IAP (purchases + subscriptions)',
+    tools: [
+      'onestore_verify_credentials', 'onestore_get_app_version', 'onestore_get_purchase',
+      'onestore_get_recurring_purchase', 'onestore_get_subscription', 'onestore_list_voided_purchases',
+      'onestore_list_unconfirmed_purchases', 'onestore_acknowledge_purchase', 'onestore_consume_purchase',
+      'onestore_cancel_recurring', 'onestore_reactivate_recurring', 'onestore_cancel_subscription',
+      'onestore_reactivate_subscription', 'onestore_defer_subscription',
+    ],
+    fallbackFor: ['onestore'],
   },
   {
     goal: 'App Store / TestFlight',

@@ -426,7 +426,7 @@ SDK에 기여한다면 **도메인 온톨로지** [`docs/domain/`](docs/domain/)
 ---
 
 <!-- generated:readme-tools-heading:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
-## 도구 목록 (Local MCP · 150+ 개 · 25개 영역)
+## 도구 목록 (Local MCP · 150+ 개 · 26개 영역)
 <!-- generated:readme-tools-heading:end -->
 
 > 아래 도구는 **Local MCP** — 로컬 Google OAuth — 로 동작합니다. Remote MCP는 더 작은 읽기/진단 subset과 App Store IAP 심사 노트/스크린샷 쓰기를 노출합니다. 항상 최신 카탈로그: [`docs/domain/tool-catalog.md`](docs/domain/tool-catalog.md).
@@ -436,6 +436,7 @@ SDK에 기여한다면 **도메인 온톨로지** [`docs/domain/`](docs/domain/)
 |------|---------|-----------|
 | **App Store Connect** | 64 | `appstore_submit_for_review` · `appstore_get_weekly_insight` · `appstore_update_product_review_note` · `appstore_upload_product_review_screenshot` |
 | **Google Play** | 38 | `playstore_submit_release` · `playstore_promote_release` · `playstore_replace_images` · `playstore_reply_review` · `playstore_verify_service_account` |
+| **원스토어** | 14 | `onestore_verify_credentials` · `onestore_get_purchase` · `onestore_acknowledge_purchase` · `onestore_list_voided_purchases` |
 | **Firebase** | 21 | `firebase_create_project` · `firebase_get_remote_config_overview` · `firebase_get_android_config` · `firebase_create_ios_app` |
 | **AdMob** | 7 | `admob_list_apps` · `admob_create_ad_unit` · `admob_get_today_earnings` · `admob_get_report` |
 | **CI (GitHub Actions / GitLab)** | 6 | `ci_trigger_build` · `ci_get_build_status` · `ci_list_workflows` · `ci_cancel_build` |

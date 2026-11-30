@@ -15,6 +15,7 @@ import type { Lang } from "#core/lang.js";
 import { resolveLang } from "#core/lang.js";
 import { t } from "./i18n.js";
 import { readJsonFile } from "#core/json-file.js";
+import { parseOnestoreCredentials } from "#core/onestore-credentials.js";
 import {
   lookupProjectManifest,
   MANIFEST_FILENAME,
@@ -39,6 +40,7 @@ export type CredId =
   | "oauth"
   | "appstore"
   | "playstore"
+  | "onestore"
   | "bigquery"
   | "drive"
   | "jenkins"
@@ -290,6 +292,36 @@ function playSaDetect(home: string): Detected {
   return invalid ? { present: false, invalid } : { present: false };
 }
 
+function onestoreDetect(home: string): Detected {
+  const detectFile = (file: string, expectedId?: string): Detected => {
+    const read = readJsonFile(file);
+    if (read.state === "missing") return { present: false };
+    if (read.state !== "ok") return { present: false, invalid: unusable(file, read) };
+    const cfg = parseOnestoreCredentials(read.value, expectedId);
+    if (!cfg) return { present: false, invalid: { file, reason: "Invalid ONE store credential fields" } };
+    const identity: Record<string, string> = { clientId: cfg.clientId };
+    if (cfg.packageName) identity.packageName = cfg.packageName;
+    return { present: true, detail: Object.values(identity).join(" / "), identity };
+  };
+
+  const defaultFile = detectFile(path.join(credDir(home), "onestore.json"));
+  if (defaultFile.present || defaultFile.invalid) return defaultFile;
+  const dir = path.join(credDir(home), "onestore-apps");
+  let names: string[];
+  try {
+    names = fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
+  } catch {
+    return { present: false };
+  }
+  let invalid: Detected["invalid"];
+  for (const name of names) {
+    const found = detectFile(path.join(dir, name), name.slice(0, -5));
+    if (found.present) return found;
+    invalid ??= found.invalid;
+  }
+  return invalid ? { present: false, invalid } : { present: false };
+}
+
 function ciDetect(home: string, want: "github" | "gitlab"): Detected {
   const ci = readJson<{ provider?: string; owner?: string; repo?: string }>(home, "ci.json");
   if (!ci || ci.provider !== want) return { present: false };
@@ -438,6 +470,38 @@ export const CREDENTIALS: readonly CredSpec[] = [
       en: "optional — OAuth covers local; required for CI / headless",
     },
     detect: (home) => playSaDetect(home),
+  },
+  {
+    id: "onestore",
+    label: {
+      ko: "원스토어 IAP",
+      en: "ONE store IAP",
+    },
+    requirement: "optional",
+    group: "core",
+    file: "~/.mimi-seed/onestore.json",
+    fix: "mimi-seed auth onestore",
+    setup: { kind: "mcp-bin", bin: "mimi-seed-onestore-auth" },
+    obtain: {
+      ko: [
+        "ONEconsole → 라이선스 관리에서 OAuth client_id(PID)와 client_secret을 발급받는다.",
+        "2025-03-20 이전에 등록한 앱은 client_id 가 패키지명일 수 있다. 이후 앱은 PID 다.",
+        "`mimi-seed auth onestore` 로 저장한다. 액세스 토큰은 디스크에 쓰지 않는다.",
+        "인앱 서버 API만 지원한다. 바이너리 업로드·리스팅·리뷰·상품 카탈로그·정산 API는 없다.",
+      ],
+      en: [
+        "Issue an OAuth client_id (PID) and client_secret from ONEconsole → License Management.",
+        "Apps registered before 2025-03-20 may still use the package name as client_id; newer apps use a PID.",
+        "Save them with `mimi-seed auth onestore`. Access tokens are never written to disk.",
+        "Only the IAP Server API is available. There is no official API for binary upload, listings, reviews, catalog CRUD, or settlements.",
+      ],
+    },
+    docsAnchor: "onestore-iap",
+    note: {
+      ko: "선택 — 원스토어 인앱 구매 조회·확인·해지",
+      en: "optional — ONE store in-app purchase lookup, acknowledge, and cancel",
+    },
+    detect: (home) => onestoreDetect(home),
   },
   {
     id: "bigquery",

@@ -21,10 +21,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - A `youtube_readonly` Google sign-in grant (`mimi-seed auth login --domains youtube_readonly`, or `mimi_seed_auth_start(domains=["youtube_readonly"])`) that asks only for read access to your YouTube account. Use it for channel, video-list and comment reads when you don't need upload permission or Analytics reports. Existing `youtube` and `youtube_analytics` grants keep working for reads.
+- ONE store IAP domain: save OAuth client credentials with `mimi-seed auth onestore`, then use `onestore_*` tools to look up purchases, acknowledge or consume them, cancel/reactivate recurring products and subscriptions, defer a billing date, and list voided or unconfirmed purchases. Only official IAP Server API V7 operations and the public `getAppVersion` API are implemented — there is no binary upload, listing, review, catalog, or settlement API. Purchase-changing tools require `confirm: true`. Access tokens are kept in memory and never written to disk.
 
 ### Tool changes
 
-- none
+- added: `onestore_verify_credentials`, `onestore_get_app_version`, `onestore_get_purchase`, `onestore_get_recurring_purchase`, `onestore_get_subscription`, `onestore_list_voided_purchases`, `onestore_list_unconfirmed_purchases`, `onestore_acknowledge_purchase`, `onestore_consume_purchase`, `onestore_cancel_recurring`, `onestore_reactivate_recurring`, `onestore_cancel_subscription`, `onestore_reactivate_subscription`, `onestore_defer_subscription`
 
 ## [0.25.7] - 2026-11-28
 
