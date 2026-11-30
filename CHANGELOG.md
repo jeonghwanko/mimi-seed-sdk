@@ -18,6 +18,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-01
+
 ### Added
 
 - A `youtube_readonly` Google sign-in grant (`mimi-seed auth login --domains youtube_readonly`, or `mimi_seed_auth_start(domains=["youtube_readonly"])`) that asks only for read access to your YouTube account. Use it for channel, video-list and comment reads when you don't need upload permission or Analytics reports. Existing `youtube` and `youtube_analytics` grants keep working for reads.
