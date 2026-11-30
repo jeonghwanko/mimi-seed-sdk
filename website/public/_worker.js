@@ -11,14 +11,18 @@ export default {
 
     // Old links may carry case, repeated slashes, /index.html, .html or an /en prefix — normalize before matching so a
     // store listing or OAuth consent screen that still points at the retired host lands on the policy, not the homepage.
-    const path = url.pathname
+    const normalized = url.pathname
       .toLowerCase()
       .replace(/\/{2,}/g, "/")
       .replace(/\/index\.html$/, "")
       .replace(/\.html$/, "")
-      .replace(/\/+$/, "")
-      .replace(/^\/en(?=\/)/, "");
-    const destination = ["/privacy", "/privacy/sdk-usage", "/terms"].includes(path) ? path + "/" : "/";
+      .replace(/\/+$/, "");
+    const english = /^\/en(?=\/)/.test(normalized);
+    const path = normalized.replace(/^\/en(?=\/)/, "");
+    // Privacy and terms have English editions; the SDK usage notice exists only at one path.
+    const destination = ["/privacy", "/terms"].includes(path)
+      ? (english ? "/en" : "") + path + "/"
+      : path === "/privacy/sdk-usage" ? path + "/" : "/";
     return new Response(null, {
       status: 301,
       headers: {
