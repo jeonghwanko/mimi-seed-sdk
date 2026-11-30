@@ -39,14 +39,14 @@ describe('auth/scopes — 도메인 → 스코프 매핑 SSOT', () => {
     );
   });
 
-  it('모든 도메인은 최소 1개 스코프를 갖고, 도메인 간 스코프 중복이 없다', () => {
-    const seen = new Map<string, string>();
+  it('채널 조회 권한만 YouTube 조회·분석 도메인이 공유하고, 복구 안내는 최소 권한을 먼저 제시한다', () => {
     for (const id of DOMAIN_IDS) {
       expect(AUTH_DOMAINS[id].scopes.length).toBeGreaterThan(0);
       for (const scope of AUTH_DOMAINS[id].scopes) {
-        // 한 스코프가 두 도메인에 속하면 "어느 도메인을 추가하라"는 안내가 모호해진다.
-        expect(seen.get(scope), `${scope} 이 ${seen.get(scope)} 와 ${id} 양쪽에 있음`).toBeUndefined();
-        seen.set(scope, id);
+        const expected = scope === AUTH_DOMAINS.youtube_readonly.scopes[0]
+          ? ['youtube_readonly', 'youtube_analytics']
+          : [id];
+        expect(domainsForScope(scope)).toEqual(expected);
       }
     }
   });
@@ -71,6 +71,7 @@ describe('auth/scopes — 도메인 → 스코프 매핑 SSOT', () => {
       'https://www.googleapis.com/auth/androidpublisher',
       'https://www.googleapis.com/auth/playdeveloperreporting',
     ]);
+    expect(scopesForDomains(['youtube_readonly'])).toEqual(['https://www.googleapis.com/auth/youtube.readonly']);
     expect(scopesForDomains(['youtube_analytics'])).toEqual([
       'https://www.googleapis.com/auth/youtube.readonly',
       'https://www.googleapis.com/auth/yt-analytics.readonly',

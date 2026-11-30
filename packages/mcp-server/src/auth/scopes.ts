@@ -31,6 +31,7 @@ const SUMMARY = catalog(
     gsc_readonly: '사이트·사이트맵·URL 색인 상태·검색 성과 조회',
     ga4: 'ga4_* — property/data stream 생성·조회 + 리포트',
     youtube: 'youtube_* — 영상 업로드·처리 상태 조회·공개 상태 변경',
+    youtube_readonly: 'YouTube 채널·영상 목록·댓글 조회',
     youtube_analytics: 'youtube_get_channel·youtube_list_videos·youtube_get_analytics_report — 채널·영상·성과 읽기',
     drive: 'drive_* — mimi-seed 가 만든 파일·폴더 업로드·갱신·정리 (기존 폴더·공유 드라이브는 Drive 서비스 계정)',
   },
@@ -44,6 +45,7 @@ const SUMMARY = catalog(
     gsc_readonly: 'Read sites, sitemaps, URL index status, and search performance',
     ga4: 'ga4_* — create/read properties and data streams + reports',
     youtube: 'youtube_* — video upload, processing status, privacy status changes',
+    youtube_readonly: 'Read YouTube channels, video lists and comments',
     youtube_analytics: 'youtube_get_channel·youtube_list_videos·youtube_get_analytics_report — read channel, videos, and performance',
     drive: 'drive_* — upload, update, and clean up files and folders mimi-seed created (existing folders and shared drives use the Drive service account)',
   },
@@ -56,6 +58,8 @@ export interface AuthDomainDef {
   /** 이 도메인이 여는 도구/작업 요약 — CLI·MCP 안내 문자열에 사용 */
   summary: string;
 }
+
+const YOUTUBE_READ_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
 
 export const AUTH_DOMAINS = {
   firebase: {
@@ -118,10 +122,15 @@ export const AUTH_DOMAINS = {
     scopes: ['https://www.googleapis.com/auth/youtube.force-ssl'],
     get summary() { return SUMMARY().youtube; },
   },
+  youtube_readonly: {
+    label: 'YouTube (read-only)',
+    scopes: [YOUTUBE_READ_SCOPE],
+    get summary() { return SUMMARY().youtube_readonly; },
+  },
   youtube_analytics: {
     label: 'YouTube Analytics (read-only)',
     scopes: [
-      'https://www.googleapis.com/auth/youtube.readonly',
+      YOUTUBE_READ_SCOPE,
       'https://www.googleapis.com/auth/yt-analytics.readonly',
     ],
     get summary() { return SUMMARY().youtube_analytics; },

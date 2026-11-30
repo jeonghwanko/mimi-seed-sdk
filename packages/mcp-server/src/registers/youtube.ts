@@ -13,7 +13,7 @@ import { getYouTubeContentInsights } from '../youtube/insights.js';
 
 const profile = z.string().regex(GOOGLE_PROFILE_ID).optional().describe('Google 로그인 프로필. 지정하면 이 프로필만 사용합니다.');
 const expectedChannelId = z.string().regex(YOUTUBE_CHANNEL_ID).optional().describe('조회 대상 채널 ID. 인증된 채널과 일치해야 합니다.');
-const readScope = AUTH_DOMAINS.youtube_analytics.scopes[0];
+const readScope = AUTH_DOMAINS.youtube_readonly.scopes[0];
 const analyticsScope = AUTH_DOMAINS.youtube_analytics.scopes[1];
 const writeChannelId = z.string().regex(YOUTUBE_CHANNEL_ID).describe('필수: 수정할 영상의 소유 채널 ID. 인증된 채널과 일치해야 합니다.');
 const videoId = z.string().min(1).max(64).describe('수정할 YouTube video ID');
@@ -25,7 +25,7 @@ async function requireYouTubeReadAuth(selectedProfile?: string) {
 
 export function registerYouTubeTools(server: ToolRegistrar): void {
   server.tool('youtube_get_channel',
-    '인증된 YouTube 채널의 기본 정보·통계·업로드 플레이리스트를 조회합니다. youtube 또는 youtube_analytics 권한이 필요합니다.',
+    '인증된 YouTube 채널의 기본 정보·통계·업로드 플레이리스트를 조회합니다. youtube_readonly, youtube_analytics 또는 youtube 권한이 필요합니다.',
     { profile, expectedChannelId },
     async ({ profile, expectedChannelId }) => jsonResult(await getYouTubeChannel(await requireYouTubeReadAuth(profile), expectedChannelId)));
 

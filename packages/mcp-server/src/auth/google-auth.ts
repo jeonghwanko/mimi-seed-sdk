@@ -302,7 +302,7 @@ export function startAuth(
   authAttempts.set(profile ?? '', attempt);
 
   const oauth2Client = createOAuth2Client(clientId, clientSecret);
-  const needsYouTubeDomain = expectedChannelId && options.domains && !options.domains.some((id) => id === 'youtube' || id === 'youtube_analytics');
+  const needsYouTubeDomain = expectedChannelId && options.domains && !options.domains.some((id) => id === 'youtube' || id === 'youtube_readonly' || id === 'youtube_analytics');
   const requestedScopes = [...new Set([
     ...scopesForDomains(needsYouTubeDomain ? [...new Set([...options.domains!, 'youtube'] as AuthDomainId[])] : options.domains),
     ...IDENTITY_SCOPES,

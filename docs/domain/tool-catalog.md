@@ -204,7 +204,7 @@
   metadata sample; it does not call an AI API or generate a storyboard.
 - All YouTube writes preview by default and require explicit confirmation before the provider write.
 - Analytics reports use the separate `youtube_analytics` OAuth domain (`youtube.readonly` and
-  `yt-analytics.readonly`); channel and video-list reads also accept the publishing `youtube` grant.
+  `yt-analytics.readonly`); channel and video-list reads accept `youtube_readonly` and the publishing `youtube` grant.
   The tools accept an optional named `profile` and channel expectation for multi-channel accounts;
   they do not grant or alter publishing access.
 

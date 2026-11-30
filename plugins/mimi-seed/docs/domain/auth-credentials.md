@@ -86,7 +86,7 @@ All under `~/.mimi-seed/` (legacy `~/.preseed/` is still read as a fallback):
 
 The Google OAuth login no longer forces the full scope list. The SSOT for the **auth-domain → scope**
 mapping is `mcp-server/src/auth/scopes.ts` (`AUTH_DOMAINS`: `firebase`, `gcp`, `admob`, `playstore`,
-`googleads`, `gsc`, `gsc_readonly`, `ga4`, `youtube`, `youtube_analytics`, `drive`) — least-privilege consent for the OAuth verification "minimum scopes" requirement:
+`googleads`, `gsc`, `gsc_readonly`, `ga4`, `youtube`, `youtube_readonly`, `youtube_analytics`, `drive`) — least-privilege consent for the OAuth verification "minimum scopes" requirement:
 
 - `mimi-seed-auth --domains ga4,googleads` (CLI) and `mimi_seed_auth_start(domains=[…])` (MCP) request only
   the selected domains' scopes; omitting the option requests everything (old behavior).
@@ -94,6 +94,7 @@ mapping is `mcp-server/src/auth/scopes.ts` (`AUTH_DOMAINS`: `firebase`, `gcp`, `
   `gsc`. A request that includes both domains uses the broader Search Console scope once.
 - The `youtube` domain unlocks video upload, processing/status reads, privacy changes, video management writes, and comment replies without introducing
   a second credential store.
+- The `youtube_readonly` domain requests `youtube.readonly` for channel, video-list and comment reads.
 - The `youtube_analytics` domain adds `youtube.readonly` and `yt-analytics.readonly` for Analytics
   reports. Channel and video-list reads also accept the existing publishing `youtube` grant; the
   analytics report requires `youtube_analytics`.
@@ -221,7 +222,7 @@ mimi-seed auth status --profile travel
 mimi-seed auth logout --profile travel
 ```
 
-For channel and Analytics reads, request `domains:["youtube_analytics"]` (or
+For channel and video-list reads, select `youtube_readonly`. For Analytics reports, request `domains:["youtube_analytics"]` (or
 `--domains youtube_analytics`). The optional `profile` and `expectedChannelId` select and verify the
 channel without adding publishing scopes.
 

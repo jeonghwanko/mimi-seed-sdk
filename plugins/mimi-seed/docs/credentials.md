@@ -54,7 +54,7 @@ For Search Console analysis, sign in with `mimi-seed auth login --domains gsc_re
 
 **YouTube posting:** `mimi-seed auth social` (or `mimi-seed setup`) connects YouTube to a separate `youtube` Google profile, so the channel's account can differ from the one you use for Play and Firebase. It reuses the OAuth client from your default login. Pass `profile: "youtube"` to the `youtube_*` tools. To do it by hand: `mimi-seed auth login --profile youtube --domains youtube`.
 
-YouTube Analytics reports use the separate `youtube_analytics` grant. Channel, video-list, and comment reads can use that grant or the existing publishing `youtube` grant; video management writes and comment replies use `youtube`.
+For channel, video and comment reads, use `mimi-seed auth login --domains youtube_readonly`. YouTube Analytics reports use the separate `youtube_analytics` grant. Channel, video-list, and comment reads can use that grant or the existing publishing `youtube` grant; video management writes and comment replies use `youtube`.
 
 For first sign-in, create a **Desktop app** OAuth client in Google Cloud and set `MIMI_SEED_GOOGLE_CLIENT_ID` and `MIMI_SEED_GOOGLE_CLIENT_SECRET` in the CLI or MCP server environment. A returning profile reuses its saved client, and a new named profile reuses the default login's client.
 
