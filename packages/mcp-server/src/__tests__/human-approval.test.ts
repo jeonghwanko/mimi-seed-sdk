@@ -290,6 +290,28 @@ describe('사람 승인 게이트 — elicitation 을 지원하는 클라이언�
     }
   });
 
+  // SDK 가 오류 메시지 앞에 붙이는 접두어 길이와 상관없이 자르는 지점이 쌍 한가운데 오도록 홀짝 두 경우를 돈다.
+  it.each(['', 'x'])('클라이언트 오류 문자열의 방향 제어·폭 없는 문자는 지우고, 길이 제한에서 서로게이트 쌍을 가르지 않는다 (pad=%j)', async (pad) => {
+    const err = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      const rlo = String.fromCharCode(0x202e);
+      const zwsp = String.fromCharCode(0x200b);
+      const emoji = String.fromCodePoint(0x1f600);
+      const t = await boot({ elicit: () => { throw new Error(`${pad}a${rlo}b${zwsp}c${emoji.repeat(300)}`); } });
+      const r = await t.call('store_delete', { id: 'same', confirm: true });
+      await t.close();
+      const written = err.mock.calls.map((c) => String(c[0])).join('');
+      for (const text of [r.text, written]) {
+        expect(text).not.toContain(rlo);
+        expect(text).not.toContain(zwsp);
+        expect(text).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+      }
+      expect(r.text).toContain(emoji);
+    } finally {
+      err.mockRestore();
+    }
+  });
+
   it('cancel 뒤에 사용자가 승인하면 실행되고, cancel 기록도 지운다', async () => {
     const answers: ElicitResult[] = [{ action: 'cancel' }, { action: 'accept', content: { approve: true } }, { action: 'cancel' }];
     const t = await boot({ elicit: () => answers.shift()! });

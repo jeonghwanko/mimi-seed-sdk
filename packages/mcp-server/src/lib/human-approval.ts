@@ -162,9 +162,12 @@ const stateOf = (server: McpServer): GateState => {
   return s;
 };
 
-/** 클라이언트가 보낸 문자열을 로그·결과 한 줄에 넣을 수 있게 — 제어 문자를 지우고 200자로 자른다. */
+/**
+ * 클라이언트가 보낸 문자열을 로그·결과 한 줄에 넣을 수 있게 — 제어 문자(Cc), 서식 문자(Cf: 방향 제어 · 폭 없는 문자),
+ * 줄·문단 구분자(Zl · Zp)를 공백으로 바꾸고, 코드 포인트 단위로 200개에서 자른다 (서로게이트 쌍을 가르지 않게).
+ */
 const oneLine = (text: string) =>
-  Array.from(text, (ch) => { const c = ch.codePointAt(0)!; return c < 0x20 || (c >= 0x7f && c <= 0x9f) || c === 0x2028 || c === 0x2029 ? ' ' : ch; }).join('').slice(0, 200);
+  Array.from(text, (ch) => (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(ch) ? ' ' : ch)).slice(0, 200).join('');
 
 /** 지난 기록을 버린다 — 인자를 바꿔 가며 부르는 호출이 프로세스 수명 내내 맵을 키우지 않게. */
 function prune(state: GateState, t: number) {
