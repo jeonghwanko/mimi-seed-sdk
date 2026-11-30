@@ -14,6 +14,4 @@ wrangler pages deploy public --project-name mimi-seed-project-site --branch main
 
 Cloudflare Pages serves [mimi-seed.oddbout.com](https://mimi-seed.oddbout.com/) from the production branch. The custom domain uses a CNAME to `mimi-seed-project-site.pages.dev`.
 
-The retired console hostname `mimi-seed.pryzm.gg` points to the same Pages project. Its Worker permanently redirects GET and HEAD requests for the privacy policy, SDK usage notice, and terms to the corresponding documents; an `/en` prefix keeps the English privacy policy and terms. For other paths it redirects to the Korean homepage. It discards query parameters on all redirects and returns HTTP 410 for other methods.
-
 The privacy policy and terms have Korean pages at `/privacy/` and `/terms/` and English translations at `/en/privacy/` and `/en/terms/`. Change both languages together, and keep each page's footer language picker pointing at its counterpart.

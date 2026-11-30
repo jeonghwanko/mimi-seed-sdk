@@ -20,7 +20,7 @@ describe('consoleBase / consoleBaseProblem', () => {
     ['https://console.example.test/?x=1', 'query'],
     ['http://console.example.test', 'not-https'],
     ['https://user:pw@console.example.test', 'credentials'],
-    ['https://mimi-seed.pryzm.gg', 'retired'],
+    ['https://mimi-seed.oddbout.com', 'retired'],
     ['not a url', 'invalid'],
   ] as const)('rejects %s (%s)', (value, problem) => {
     expect(consoleBase(value)).toBeNull();

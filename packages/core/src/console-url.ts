@@ -1,7 +1,8 @@
 /** Why a configured console value was rejected. Callers turn this into their own words (CLI catalog, MCP catalog). */
 export type ConsoleUrlProblem = 'invalid' | 'retired' | 'not-https' | 'credentials' | 'query' | 'path';
 
-const RETIRED_HOSTS = new Set(['mimi-seed.pryzm.gg', 'mimi-seed.oddbout.com']);
+// The project site host serves only static pages, so it is never a console.
+const RETIRED_HOSTS = new Set(['mimi-seed.oddbout.com']);
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 function inspect(value: string): { url: URL; problem: ConsoleUrlProblem | null } | null {
@@ -23,8 +24,8 @@ function inspect(value: string): { url: URL; problem: ConsoleUrlProblem | null }
 }
 
 /**
- * Accept an explicitly configured console URL or endpoint, including loopback development servers. Old
- * installations can still have the retired host in config.json; the project site is static. Paths are allowed here
+ * Accept an explicitly configured console URL or endpoint, including loopback development servers. The
+ * project site host is rejected because it is static. Paths are allowed here
  * because saved endpoints (`…/api/mcp`) go through this check too — a console *base* goes through consoleBase.
  */
 export function consoleUrl(value: string | undefined): string | null {

@@ -24,6 +24,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - ONE store IAP domain: save OAuth client credentials with `mimi-seed auth onestore`, then use `onestore_*` tools to look up purchases, acknowledge or consume them, cancel/reactivate recurring products and subscriptions, defer a billing date, and list voided or unconfirmed purchases. Only official IAP Server API V7 operations and the public `getAppVersion` API are implemented — there is no binary upload, listing, review, catalog, or settlement API. Purchase-changing tools require `confirm: true`. Access tokens are kept in memory and never written to disk.
 - `onestore-console` skill for APK upload, listing edits, pre-registration, and review requests through a signed-in ONEconsole session. It uses the host's browser controls and keeps draft saves separate from review submission.
 
+### Removed
+
+- Support for the old `mimi-seed.pryzm.gg` hostname. The CLI and MCP server no longer single it out as a retired console address, and the project site no longer redirects it. If your `config.json` or `MIMI_SEED_WEB_BASE` still names it, replace it with your team console address.
+
 ### Tool changes
 
 - added: `onestore_verify_credentials`, `onestore_get_app_version`, `onestore_get_purchase`, `onestore_get_recurring_purchase`, `onestore_get_subscription`, `onestore_list_voided_purchases`, `onestore_list_unconfirmed_purchases`, `onestore_acknowledge_purchase`, `onestore_consume_purchase`, `onestore_cancel_recurring`, `onestore_reactivate_recurring`, `onestore_cancel_subscription`, `onestore_reactivate_subscription`, `onestore_defer_subscription`
