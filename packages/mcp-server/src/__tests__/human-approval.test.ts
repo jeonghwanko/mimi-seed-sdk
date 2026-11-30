@@ -7,7 +7,7 @@ import { z } from 'zod';
 import type { ToolManifest } from '../lib/package-root.js';
 import { resolveToolsets } from '../lib/toolsets.js';
 import { CONFIRM_PREVIEW_MARKER, createToolRegistrar, type ToolRegistrar } from '../lib/tool-registrar.js';
-import { approvalMode, DECLINE_COOLDOWN_MS, requestHumanApproval } from '../lib/human-approval.js';
+import { approvalMode, DECLINE_COOLDOWN_MS, ONE_LINE_MAX, oneLine, requestHumanApproval } from '../lib/human-approval.js';
 
 /**
  * 사람 승인 게이트 — `confirm: true` 는 모델이 채우는 인자라, 그것만으로 파괴적 작업이 실행되면 프롬프트 인젝션을
@@ -326,6 +326,29 @@ describe('사람 승인 게이트 — elicitation 을 지원하는 클라이언�
     } finally {
       err.mockRestore();
     }
+  });
+
+  it('oneLine 은 긴 입력 전체를 훑지 않는다 — 코드 포인트로 나누는 입력은 앞부분으로 제한된다', () => {
+    const from = vi.spyOn(Array, 'from');
+    try {
+      const out = oneLine(`${'y'.repeat(2_000_000)}`);
+      expect(out).toBe('y'.repeat(ONE_LINE_MAX));
+      const scanned = from.mock.calls.map(([arg]) => (typeof arg === 'string' ? arg.length : 0));
+      expect(Math.max(...scanned)).toBeLessThanOrEqual(ONE_LINE_MAX * 2 + 1);
+    } finally {
+      from.mockRestore();
+    }
+  });
+
+  it('oneLine 은 줄바꿈을 공백으로, 보이지 않는 문자는 지워서 이모지 시퀀스를 가르지 않는다', () => {
+    const heart = `${String.fromCodePoint(0x2764)}${String.fromCodePoint(0xfe0f)}`;
+    const zwj = String.fromCodePoint(0x200d);
+    const man = String.fromCodePoint(0x1f468);
+    const woman = String.fromCodePoint(0x1f469);
+    expect(oneLine(`a\nb`)).toBe('a b');
+    expect(oneLine(`x${heart}y`)).toBe(`x${String.fromCodePoint(0x2764)}y`);
+    expect(oneLine(`${man}${zwj}${woman}`)).toBe(`${man}${woman}`);
+    expect(oneLine(`a${String.fromCharCode(0xd800)}b`)).toBe('ab');
   });
 
   it('cancel 뒤에 사용자가 승인하면 실행되고, cancel 기록도 지운다', async () => {
