@@ -30,6 +30,7 @@ mimi-seed setup
 | **Google Play** 에 릴리스 노트·리스팅·스크린샷 올리기 | [Google OAuth](#google-oauth) |
 | **CI 에서** Play 릴리스 실행 (브라우저 없음) | [Google OAuth](#google-oauth) + [Play 서비스 계정](#play-service-account) |
 | **App Store** 관련 전부 (메타데이터·TestFlight·심사) | [App Store Connect](#app-store-connect) |
+| **원스토어** 인앱 구매 조회·구매확인 | [원스토어 IAP](#onestore-iap) |
 | 빌드 트리거 | [GitHub / GitLab](#ci-github-gitlab) *또는* [Jenkins](#jenkins) |
 | Crashlytics / 애널리틱스 export 조회 | [Google OAuth](#google-oauth), OAuth 가 자꾸 막히면 [BigQuery SA](#bigquery) |
 | **Google Drive** 에 파일 올리기·교체 | 기존·공유 폴더는 [Drive 서비스 계정](#drive), mimi-seed 가 만드는 폴더는 [Google OAuth](#google-oauth) |
@@ -141,6 +142,30 @@ Google 계정으로 서비스 계정 생성 → 키 발급 → 등록까지 자�
 → [`troubleshooting.ko.md#403-but-permissions-look-fine`](troubleshooting.ko.md#403-but-permissions-look-fine)
 
 **확인:** `playstore_verify_service_account`.
+
+---
+
+<a id="onestore-iap"></a>
+
+## 원스토어 IAP
+
+**열리는 것:** `onestore_*` — 구매 조회, 구매확인/소비, 월정액·구독 해지/재개/결제일 연기, 취소·미확인 구매 목록, 공개 `getAppVersion` 조회.
+
+**Play 같은 스토어 API가 아니다.** 원스토어는 바이너리 업로드, 스토어 리스팅 수정, 리뷰 답변, IAP 카탈로그 CRUD, 매출/정산 API를 공개하지 않는다. 그 작업은 ONEconsole 에서 한다.
+
+**발급받기:**
+
+1. [ONEconsole](https://dev.onestore.net/) → **라이선스 관리**
+2. OAuth `client_id` 와 `client_secret` 을 발급받는다
+   - **2025-03-20 이후** 등록 앱의 `client_id` 는 패키지명이 아니라 **PID** 다
+   - 이전 앱은 `client_id` 가 패키지명일 수 있다
+3. `mimi-seed auth onestore` 를 실행하고 값을 붙여 넣는다 (선택: 패키지 네임, `sandbox`/`commercial`, `MKT_ONE`/`MKT_GLB`)
+
+CLI 는 액세스 토큰을 발급해 자격증명을 확인한 뒤 `client_id` 와 `client_secret` 을 `~/.mimi-seed/onestore.json` (추가 앱은 `~/.mimi-seed/onestore-apps/<clientId>.json`)에 저장한다. **액세스 토큰은 메모리에만 두며 1시간 뒤 만료되고, 디스크에는 쓰지 않는다.**
+
+테스트는 샌드박스 호스트(`https://sbpp.onestore.net`), 상용은 `https://iap-apis.onestore.net`. 개편 전 앱이 레거시 호스트가 필요하면 `--legacy-host` 를 붙인다.
+
+**확인:** `onestore_verify_credentials`. 구매를 바꾸는 도구(`acknowledge`, `consume`, 해지/재개/연기)는 `confirm: true` 가 필요하다.
 
 ---
 

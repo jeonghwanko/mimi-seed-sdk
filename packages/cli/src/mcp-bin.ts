@@ -30,6 +30,7 @@ export const MCP_BINS = [
   "mimi-seed-auth",
   "mimi-seed-appstore-auth",
   "mimi-seed-playstore-auth",
+  "mimi-seed-onestore-auth",
   "mimi-seed-bigquery-auth",
   "mimi-seed-drive-auth",
   "mimi-seed-jenkins-auth",

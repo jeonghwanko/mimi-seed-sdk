@@ -165,6 +165,7 @@ export async function cmdInit(args: string[]): Promise<void> {
     "- Google/Firebase/AdMob/Play OAuth: `npx -y @yoonion/mimi-seed-mcp mimi-seed-auth`",
     "- App Store Connect: `npx -y @yoonion/mimi-seed-mcp mimi-seed-appstore-auth`",
     "- Play service account: `npx -y @yoonion/mimi-seed-mcp mimi-seed-playstore-auth`",
+    "- ONE store IAP: `npx -y @yoonion/mimi-seed-mcp mimi-seed-onestore-auth`",
     "",
     "## 앱 정보",
     ...(appLines.length > 0 ? appLines : ["  (mimi-seed status 로 확인)"]),

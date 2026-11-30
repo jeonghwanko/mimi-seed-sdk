@@ -61,6 +61,7 @@ const ALLOW: Readonly<Record<string, ReadonlyArray<readonly [literal: string, re
     ["` : ''}리뷰: \"${reviewText}\"\\n\\n지침: ${SENTIMENT_PROMPTS[sentiment] ?? SENTIMENT_PROMPTS.neutral}\\n\\nJSON으로만 응답: { \"reply\": \"답변 텍스트\" }`", 'Claude 에 보내는 리뷰 답변 프롬프트 (모델 입력, #core/ai.ts 계약). 답변 언어는 language 파라미터가 정한다'],
   ],
   'lib/tool-menu.ts': [
+    ["'Mobile Store · 원스토어'", 'lang 인자로 고르는 메뉴의 ko 문구 — en 짝이 같은 객체에 있다'],
     ["'YouTube · 영상 제작'", 'lang 인자로 고르는 메뉴의 ko 문구 — en 짝이 같은 객체에 있다'],
     ["'YouTube · 업로드·채널 운영'", 'lang 인자로 고르는 메뉴의 ko 문구 — en 짝이 같은 객체에 있다'],
     ["'네이버 서치어드바이저'", 'lang 인자로 고르는 메뉴의 ko 문구 — en 짝이 같은 객체에 있다'],

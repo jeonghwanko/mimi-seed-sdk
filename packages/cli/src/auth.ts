@@ -28,6 +28,7 @@ ${kleur.bold("Google OAuth (Firebase / AdMob / Play):")}
 ${kleur.bold("플랫폼별 자격증명:")}
   ${kleur.cyan("mimi-seed auth appstore")}   App Store Connect API 키 (appstore.json)
   ${kleur.cyan("mimi-seed auth playstore")}  Play 서비스 계정 JSON 등록
+  ${kleur.cyan("mimi-seed auth onestore")}   원스토어 IAP OAuth (onestore.json)
   ${kleur.cyan("mimi-seed auth bigquery")}   BigQuery 서비스 계정 (Crashlytics export 등)
   ${kleur.cyan("mimi-seed auth drive")}      Google Drive 서비스 계정 (공유 폴더·공유 드라이브 업로드)
 
@@ -71,6 +72,7 @@ ${kleur.bold("Google OAuth (Firebase / AdMob / Play):")}
 ${kleur.bold("Per-platform credentials:")}
   ${kleur.cyan("mimi-seed auth appstore")}   App Store Connect API key (appstore.json)
   ${kleur.cyan("mimi-seed auth playstore")}  register a Play service-account JSON
+  ${kleur.cyan("mimi-seed auth onestore")}   ONE store IAP OAuth (onestore.json)
   ${kleur.cyan("mimi-seed auth bigquery")}   BigQuery service account (Crashlytics export, etc.)
   ${kleur.cyan("mimi-seed auth drive")}      Google Drive service account (uploads to shared folders / drives)
 
@@ -157,6 +159,7 @@ export async function cmdAuth(args: string[]): Promise<void> {
   // 자격증명별 셋업 CLI 위임 (각자 별도 bin — 쓰기·검증은 mcp-server 가 소유한다)
   if (sub === "appstore") return void exitWith(await runMcpBin("mimi-seed-appstore-auth", rest));
   if (sub === "playstore") return void exitWith(await runMcpBin("mimi-seed-playstore-auth", rest));
+  if (sub === "onestore") return void exitWith(await runMcpBin("mimi-seed-onestore-auth", rest));
   if (sub === "bigquery") return void exitWith(await runMcpBin("mimi-seed-bigquery-auth", rest));
   if (sub === "drive") return void exitWith(await runMcpBin("mimi-seed-drive-auth", rest));
   if (sub === "jenkins") return void exitWith(await runMcpBin("mimi-seed-jenkins-auth", rest));

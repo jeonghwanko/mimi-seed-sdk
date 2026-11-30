@@ -98,6 +98,7 @@ describe('자격증명 writer 가드', () => {
     'auth/bigquery-auth.ts',
     'auth/drive-auth.ts',
     'auth/google-auth.ts',
+    'auth/onestore-auth.ts',
     'auth/playstore-auth.ts',
     'ci/config.ts',
     'googleads/config.ts',

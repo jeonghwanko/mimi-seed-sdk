@@ -178,3 +178,32 @@ Apply only the reviewed ko-KR and en-US release notes, then read them back to ve
 ```
 
 For the full pipeline, see [End-to-end deploy](deploy.md). For auth issues, see [Connect accounts](accounts.md).
+
+## ONE store
+
+ONE store support covers the official **IAP Server API V7** and the public `getAppVersion` lookup only. There is
+no publisher API for binary upload, listing edits, review replies, in-app product catalog management, or
+sales/settlement. Those stay in ONEconsole.
+
+### Prerequisites
+
+- An OAuth `client_id` (PID, or the package name for apps registered before 2025-03-20) and `client_secret`
+  from ONEconsole → License Management
+- Credentials saved with `mimi-seed auth onestore`
+- For `onestore_get_app_version`, the app must already be published and you need its package name
+
+### Typical operations
+
+- Verify credentials: `onestore_verify_credentials`
+- Look up a managed / recurring / subscription purchase by `productId` + `purchaseToken`
+- List voided or unconfirmed purchases
+- Acknowledge or consume a purchase (`confirm: true`) — unacknowledged purchases are auto-cancelled after 3 days
+- Cancel or reactivate a recurring product or subscription (`confirm: true`)
+- Defer the next subscription billing date (`confirm: true`; `deferPeriod` is days in commercial, minutes in sandbox)
+
+### Risks
+
+- After 2025-03-20, path `{clientId}` is the PID, not the package name. Using the wrong identifier returns
+  `NoSuchData`.
+- A recurring (auto) `purchaseToken` cannot be used on the subscription endpoints, and vice versa.
+- Do not call commercial IAP write APIs against real user purchases without `confirm: true` and a clear intent.

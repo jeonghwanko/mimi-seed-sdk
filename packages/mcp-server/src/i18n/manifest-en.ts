@@ -46,6 +46,10 @@ export const MANIFEST_TEXT_EN: Readonly<Record<string, string>> = {
   'Jenkins URL + API 토큰 (mimi-seed auth jenkins)': 'Jenkins URL + API token (mimi-seed auth jenkins)',
   '크리덴셜·keystore 업로드·잡 생성/수정·빌드 실행(request_id 로 로컬 중복 방지, confirm 필요)·큐/빌드 상태 조회':
     'Upload credentials/keystore, create/update jobs, run builds (local dedup by request_id, confirm required), check queue/build status',
+  '원스토어': 'ONE store',
+  '원스토어 IAP OAuth (mimi-seed auth onestore)': 'ONE store IAP OAuth (mimi-seed auth onestore)',
+  '인앱 구매 조회·구매확인·소비·월정액/구독 해지 및 재개·결제일 연기·미확인/취소 내역. 바이너리·리스팅·리뷰 API는 없음':
+    'Look up in-app purchases; acknowledge/consume; cancel/reactivate recurring products and subscriptions; defer billing; list unconfirmed or voided purchases. No binary, listing, or review API',
   'Google OAuth (CI/헤드리스는 Play 서비스 계정)': 'Google OAuth (Play service account for CI/headless)',
   '리스팅·트랙 릴리스·이미지·리뷰 답변·통계·서비스 계정 등록·재무 리포트':
     'Listings, track releases, images, review replies, statistics, service account registration, financial reports',

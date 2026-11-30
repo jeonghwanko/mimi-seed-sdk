@@ -18,6 +18,7 @@ import iam from './iam.js';
 import instagram from './instagram.js';
 import jenkins from './jenkins.js';
 import playstore from './playstore.js';
+import onestore from './onestore.js';
 import crosspost from './crosspost.js';
 import threads from './threads.js';
 import tiktok from './tiktok.js';
@@ -51,6 +52,7 @@ export const TOOL_TEXT_EN_SOURCES: Readonly<Record<string, Readonly<Record<strin
   instagram,
   jenkins,
   playstore,
+  onestore,
   crosspost,
   threads,
   tiktok,

@@ -16,6 +16,7 @@ import {
 } from '../auth/google-auth.js';
 import { AUTH_DOMAINS, DOMAIN_IDS, summarizeGrantedDomains } from '../auth/scopes.js';
 import { listRegisteredServiceAccounts } from '../auth/playstore-auth.js';
+import { listOnestoreCredentialFiles } from '../auth/onestore-auth.js';
 import { getAppStoreCredentials } from '../appstore/auth.js';
 import { loadJenkinsConfig } from '../jenkins/config.js';
 import { loadCiConfig } from '../ci/config.js';
@@ -69,6 +70,10 @@ const A = catalog(
         svc.packageName
           ? `setup_playstore_connection(packageName="${svc.packageName}")`
           : 'setup_playstore_connection(packageName=...)',
+      onestore: (svc: ManifestService) =>
+        svc.clientId
+          ? `mimi-seed auth onestore --client-id ${svc.clientId}`
+          : 'mimi-seed auth onestore',
       appstore: () => 'npx -y @yoonion/mimi-seed-mcp mimi-seed-appstore-auth',
       jenkins: () => 'claude mcp add <your-jenkins-mcp> -s user  (개인 자격증명 — .mcp.json 금지)',
     },
@@ -94,6 +99,10 @@ const A = catalog(
       playBroken: (broken: number, total: number, names: string) =>
         `⚠️  Play Store SA     — ${total}개 중 ${broken}개를 읽을 수 없음 (${names}) — 그 패키지는 SA 로 동작하지 않는다. setup_playstore_connection 으로 다시 등록`,
       playMissing: '⚠️  Play Store SA     — 미설정 (선택 — 로컬은 OAuth 로 가능, CI/헤드리스는 필수) → setup_playstore_connection',
+      onestoreOk: (detail: string) => `✅ ONE store         — 연결됨 (${detail})`,
+      onestoreBroken: (broken: number, total: number, names: string) =>
+        `⚠️  ONE store         — ${total}개 중 ${broken}개를 읽을 수 없음 (${names}) — mimi-seed auth onestore 로 다시 등록`,
+      onestoreMissing: '⚠️  ONE store         — 미설정 (선택 — 원스토어 IAP) → mimi-seed auth onestore',
       ascOk: (keyId: string) => `✅ App Store Connect — 연결됨 (keyId: ${keyId})`,
       ascMissing: '❌ App Store Connect — 미설정 → npx -y @yoonion/mimi-seed-mcp mimi-seed-appstore-auth',
       jenkinsOk: (url: string) => `✅ Jenkins           — 연결됨 (${url})`,
@@ -177,6 +186,10 @@ const A = catalog(
         svc.packageName
           ? `setup_playstore_connection(packageName="${svc.packageName}")`
           : 'setup_playstore_connection(packageName=...)',
+      onestore: (svc: ManifestService) =>
+        svc.clientId
+          ? `mimi-seed auth onestore --client-id ${svc.clientId}`
+          : 'mimi-seed auth onestore',
       appstore: () => 'npx -y @yoonion/mimi-seed-mcp mimi-seed-appstore-auth',
       jenkins: () => 'claude mcp add <your-jenkins-mcp> -s user  (personal credentials — never in .mcp.json)',
     },
@@ -201,6 +214,10 @@ const A = catalog(
       playBroken: (broken: number, total: number, names: string) =>
         `⚠️  Play Store SA     — ${broken} of ${total} cannot be read (${names}) — those packages won't work with an SA. Re-register with setup_playstore_connection`,
       playMissing: '⚠️  Play Store SA     — not set up (optional — OAuth works locally; required for CI/headless) → setup_playstore_connection',
+      onestoreOk: (detail: string) => `✅ ONE store         — connected (${detail})`,
+      onestoreBroken: (broken: number, total: number, names: string) =>
+        `⚠️  ONE store         — ${broken} of ${total} cannot be read (${names}) — re-register with mimi-seed auth onestore`,
+      onestoreMissing: '⚠️  ONE store         — not set up (optional — ONE store IAP) → mimi-seed auth onestore',
       ascOk: (keyId: string) => `✅ App Store Connect — connected (keyId: ${keyId})`,
       ascMissing: '❌ App Store Connect — not set up → npx -y @yoonion/mimi-seed-mcp mimi-seed-appstore-auth',
       jenkinsOk: (url: string) => `✅ Jenkins           — connected (${url})`,
@@ -321,6 +338,9 @@ function manifestServiceDetail(id: ManifestServiceId, svc: ManifestService): str
     if (svc.dataset) parts.push(svc.dataset);
   } else if (id === 'playstore') {
     if (svc.packageName) parts.push(svc.packageName);
+  } else if (id === 'onestore') {
+    if (svc.clientId) parts.push(svc.clientId);
+    if (svc.packageName) parts.push(svc.packageName);
   } else if (id === 'appstore') {
     if (svc.keyId) parts.push(`keyId ${svc.keyId}`);
   } else if (id === 'jenkins') {
@@ -438,6 +458,17 @@ export function registerAuthTools(server: ToolRegistrar) {
         // SA 는 CI/헤드리스 전용 — 로컬은 OAuth(androidpublisher scope)로 대부분의 Play 작업이 된다.
         // (helpers.ts requirePlayStoreAuth 가 SA → OAuth 로 폴백한다.) "필수"로 표기하면 안 된다.
         lines.push(m.playMissing);
+      }
+
+      // 2b. ONE store IAP
+      const oneCreds = listOnestoreCredentialFiles();
+      const unreadableOne = oneCreds.filter((c) => !c.readable);
+      if (unreadableOne.length > 0) {
+        lines.push(m.onestoreBroken(unreadableOne.length, oneCreds.length, unreadableOne.map((c) => c.clientId).join(', ')));
+      } else if (oneCreds.length > 0) {
+        lines.push(m.onestoreOk(oneCreds.map((c) => c.clientId).join(', ')));
+      } else {
+        lines.push(m.onestoreMissing);
       }
 
       // 3. App Store Connect
@@ -585,10 +616,16 @@ export function registerAuthTools(server: ToolRegistrar) {
           saCount > 0 &&
           (!pkg || !!saInfo.default || saInfo.perPackage.some((p) => p.packageName === pkg));
 
+        const onestoreFiles = listOnestoreCredentialFiles().filter((c) => c.readable);
+        const onestoreCovers = (clientId?: string) =>
+          onestoreFiles.length > 0 &&
+          (!clientId || onestoreFiles.some((c) => c.clientId === clientId));
+
         const state: Record<ManifestServiceId, boolean> = {
           oauth: oauthOk,
           bigquery: !!bqAuth,
           playstore: playstoreCovers(),
+          onestore: onestoreCovers(),
           appstore: !!asc,
           jenkins: !!jenkins,
         };
@@ -600,7 +637,9 @@ export function registerAuthTools(server: ToolRegistrar) {
         for (const [id, svc] of manifestServiceEntries(loaded.manifest)) {
           const required = svc.required !== false;
           const connected =
-            id === 'playstore' ? playstoreCovers(svc.packageName) : state[id];
+            id === 'playstore' ? playstoreCovers(svc.packageName)
+              : id === 'onestore' ? onestoreCovers(svc.clientId)
+              : state[id];
           reqLines.push(renderManifestLine(id, svc, connected, required));
           if (required && !connected) anyMissing = true;
         }

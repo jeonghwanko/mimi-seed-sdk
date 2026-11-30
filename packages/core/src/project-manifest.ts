@@ -23,6 +23,7 @@ export type ManifestServiceId =
   | 'oauth'
   | 'bigquery'
   | 'playstore'
+  | 'onestore'
   | 'appstore'
   | 'jenkins';
 
@@ -34,7 +35,8 @@ export interface ManifestService {
   // 서비스별 식별자 — status 힌트에 그대로 끼워 넣어 "정확한 명령"을 만든다.
   projectId?: string;   // bigquery GCP project
   dataset?: string;     // bigquery dataset
-  packageName?: string; // playstore package
+  packageName?: string; // playstore / onestore package
+  clientId?: string;    // onestore client_id (PID)
   keyId?: string;       // appstore ASC key id
   issuerId?: string;    // appstore issuer id
   url?: string;         // jenkins url

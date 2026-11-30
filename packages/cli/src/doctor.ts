@@ -82,6 +82,9 @@ function manifestDetail(id: ManifestServiceId, svc: ManifestService): string {
     if (svc.dataset) parts.push(svc.dataset);
   } else if (id === "playstore" && svc.packageName) {
     parts.push(svc.packageName);
+  } else if (id === "onestore") {
+    if (svc.clientId) parts.push(svc.clientId);
+    if (svc.packageName) parts.push(svc.packageName);
   } else if (id === "appstore" && svc.keyId) {
     parts.push(`keyId ${svc.keyId}`);
   } else if (id === "jenkins" && svc.url) {

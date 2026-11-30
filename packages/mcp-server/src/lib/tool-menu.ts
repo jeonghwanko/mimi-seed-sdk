@@ -12,7 +12,7 @@ export interface ToolMenuArea {
 }
 
 const menuOrder = [
-  'ga4', 'bigquery', 'playstore', 'appstore', 'video', 'youtube', 'firebase', 'googleads',
+  'ga4', 'bigquery', 'playstore', 'appstore', 'onestore', 'video', 'youtube', 'firebase', 'googleads',
   'admob', 'drive', 'gsc', 'naver', 'instagram', 'threads', 'facebook', 'tiktok', 'crosspost',
   'ci', 'jenkins', 'checks', 'android', 'iam', 'billing', 'ai', 'auth',
 ];
@@ -21,6 +21,7 @@ const labels: Record<string, Record<MenuLanguage, string>> = {
   ga4: { ko: 'GA4', en: 'GA4' },
   playstore: { ko: 'Mobile Store · Google Play', en: 'Mobile Store · Google Play' },
   appstore: { ko: 'Mobile Store · Apple App Store', en: 'Mobile Store · Apple App Store' },
+  onestore: { ko: 'Mobile Store · 원스토어', en: 'Mobile Store · ONE store' },
   video: { ko: 'YouTube · 영상 제작', en: 'YouTube · Video production' },
   youtube: { ko: 'YouTube · 업로드·채널 운영', en: 'YouTube · Upload and channel management' },
   naver: { ko: '네이버 서치어드바이저', en: 'Naver Search Advisor' },

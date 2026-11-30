@@ -12,6 +12,7 @@ const { version } = JSON.parse(readPackageRootText('package.json')) as { version
 const SUBCOMMANDS: Record<string, () => Promise<unknown>> = {
   'mimi-seed-auth': () => import('./auth/cli.js'),
   'mimi-seed-playstore-auth': () => import('./auth/playstore-setup-cli.js'),
+  'mimi-seed-onestore-auth': () => import('./auth/onestore-setup-cli.js'),
   'mimi-seed-appstore-auth': () => import('./appstore/setup-cli.js'),
   'mimi-seed-bigquery-auth': () => import('./auth/bigquery-setup-cli.js'),
   'mimi-seed-drive-auth': () => import('./auth/drive-setup-cli.js'),
