@@ -164,10 +164,16 @@ const stateOf = (server: McpServer): GateState => {
 
 /**
  * 클라이언트가 보낸 문자열을 로그·결과 한 줄에 넣을 수 있게 — 제어 문자(Cc), 서식 문자(Cf: 방향 제어 · 폭 없는 문자),
- * 줄·문단 구분자(Zl · Zp)를 공백으로 바꾸고, 코드 포인트 단위로 200개에서 자른다 (서로게이트 쌍을 가르지 않게).
+ * 줄·문단 구분자(Zl · Zp), 짝 없는 서로게이트(Cs), 기본 무시 문자(한글 채움 문자 · 변이 선택자 등)를 공백으로 바꾸고,
+ * 코드 포인트 단위로 200개에서 자른다 (서로게이트 쌍을 가르지 않게). 아주 긴 입력도 앞부분만 본다.
  */
+const UNSAFE_CHAR = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Default_Ignorable_Code_Point}]/u;
+const ONE_LINE_MAX = 200;
 const oneLine = (text: string) =>
-  Array.from(text, (ch) => (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(ch) ? ' ' : ch)).slice(0, 200).join('');
+  Array.from(text.slice(0, ONE_LINE_MAX * 2 + 1))
+    .slice(0, ONE_LINE_MAX)
+    .map((ch) => (UNSAFE_CHAR.test(ch) ? ' ' : ch))
+    .join('');
 
 /** 지난 기록을 버린다 — 인자를 바꿔 가며 부르는 호출이 프로세스 수명 내내 맵을 키우지 않게. */
 function prune(state: GateState, t: number) {

@@ -297,16 +297,32 @@ describe('사람 승인 게이트 — elicitation 을 지원하는 클라이언�
       const rlo = String.fromCharCode(0x202e);
       const zwsp = String.fromCharCode(0x200b);
       const emoji = String.fromCodePoint(0x1f600);
-      const t = await boot({ elicit: () => { throw new Error(`${pad}a${rlo}b${zwsp}c${emoji.repeat(300)}`); } });
+      const lone = String.fromCharCode(0xd800); // 처음부터 짝이 없는 서로게이트
+      const filler = String.fromCodePoint(0x3164); // 한글 채움 문자 (기본 무시 문자)
+      const vs = String.fromCodePoint(0xfe0f); // 변이 선택자
+      const t = await boot({ elicit: () => { throw new Error(`${pad}a${rlo}b${zwsp}c${lone}d${filler}e${vs}f${emoji.repeat(300)}`); } });
       const r = await t.call('store_delete', { id: 'same', confirm: true });
       await t.close();
       const written = err.mock.calls.map((c) => String(c[0])).join('');
       for (const text of [r.text, written]) {
-        expect(text).not.toContain(rlo);
-        expect(text).not.toContain(zwsp);
+        for (const bad of [rlo, zwsp, filler, vs]) expect(text).not.toContain(bad);
         expect(text).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
       }
       expect(r.text).toContain(emoji);
+    } finally {
+      err.mockRestore();
+    }
+  });
+
+  it('아주 긴 클라이언트 오류 문자열도 앞부분만 짧게 남긴다', async () => {
+    const err = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      const t = await boot({ elicit: () => { throw new Error('y'.repeat(2_000_000)); } });
+      const r = await t.call('store_delete', { id: 'same', confirm: true });
+      await t.close();
+      expect(r.isError).toBe(true);
+      expect(r.text.length).toBeLessThan(600);
+      expect(t.ran).toEqual([]);
     } finally {
       err.mockRestore();
     }
