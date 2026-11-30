@@ -26,8 +26,16 @@ export const APPROVAL_ENV = 'MIMI_SEED_APPROVAL';
 export const APPROVAL_TIMEOUT_MS = 10 * 60 * 1000;
 
 /**
- * 사용자가 거절·취소한 **같은 호출**(도구 + 인자)은 이 시간 동안 대화상자 없이 거부한다 (시간 초과·중단·오류는 거절이 아니라 제외). 인젝션된 에이전트가
- * 같은 요청을 반복해 사용자가 지쳐 승인하게 만드는 것(approval fatigue)을 막는다. 인자를 바꾼 호출은 다시 묻는다.
+ * 사용자가 거절한 **같은 호출**(도구 + 인자)은 이 시간 동안 대화상자 없이 거부한다. 인젝션된 에이전트가 같은 요청을
+ * 반복해 사용자가 지쳐 승인하게 만드는 것(approval fatigue)을 막는다. 인자를 바꾼 호출은 다시 묻는다.
+ *
+ * "거절"은 대화상자를 **본** 사용자의 답이다 — `decline`, 또는 체크하지 않은 채 확인(`accept` + `approve: false`).
+ * (Claude Code 의 `decline` 은 사용자가 설정한 Elicitation 훅이 막았을 때도 온다 — 그것도 사용자 쪽 결정이라 거절로 친다.)
+ * `cancel` 은 다르다: 사용자가 Esc 로 닫았을 수도 있지만, 클라이언트가 대화상자를 **띄우지 못했을 때도** 이 값이 온다
+ * (form elicitation 을 선언해 놓고 화면에 그리지 못하는 클라이언트 — Claude Code 는 대화상자를 못 띄운 모든 경로의
+ * 기본 답이 `cancel` 이다). 그래서 같은 호출의 첫 `cancel` 은 쿨다운을 걸지 않고 "대화상자가 안 보였을 수 있다"고
+ * 알린다. 쿨다운 창 안에서 같은 호출이 **다시** `cancel` 되면 그때 쿨다운을 건다 — 피로 공격도 호출당 두 번에서 멈춘다.
+ * 시간 초과·중단·오류는 거절이 아니라 아예 제외한다.
  */
 export const DECLINE_COOLDOWN_MS = 5 * 60 * 1000;
 
@@ -42,10 +50,20 @@ const A = catalog(
     approveDescription: '체크하고 확인을 눌러야 실행된다. 거절·취소·체크 해제면 아무것도 바뀌지 않는다.',
     declined: (name: string) =>
       `⛔ 사용자가 \`${name}\` 실행을 승인하지 않아 아무것도 바꾸지 않았다. 자동으로 다시 시도하지 말고, 사용자에게 어떻게 할지 물을 것.`,
+    notShown: (name: string, env: string) =>
+      `⛔ \`${name}\` 승인 대화상자가 답 없이 닫혀 아무것도 바꾸지 않았다. ` +
+      `사용자가 대화상자를 보지 못했을 수 있다 — 승인 대화상자를 지원한다고 선언하고도 화면에 띄우지 못하는 MCP 클라이언트가 있다. ` +
+      `자동으로 다시 시도하지 말고, 사용자에게 승인 대화상자를 봤는지 물을 것. 봤는데 닫았다면 그대로 멈춘다. ` +
+      `못 봤다면 다시 호출해도 같은 결과다 — 대화상자를 띄우는 클라이언트(예: 터미널의 Claude Code)에서 실행하거나, ` +
+      `사용자가 직접 이 MCP 서버의 ${env} 설정을 정해야 한다. 에이전트가 이 설정을 바꾸지 말 것.`,
+    closedAgain: (name: string, minutes: number) =>
+      `⛔ \`${name}\` 승인 대화상자가 또 답 없이 닫혀 아무것도 바꾸지 않았다. 같은 요청은 ${minutes}분 동안 다시 묻지 않는다. ` +
+      `다시 시도하지 말고 사용자에게 물을 것 — 대화상자를 본 적이 없다고 하면 이 클라이언트가 띄우지 못하는 것이다.`,
     failed: (name: string, reason: string) =>
       `⛔ \`${name}\` 실행 승인을 받지 못해 아무것도 바꾸지 않았다 (${reason}). 자동으로 다시 시도하지 말 것.`,
     cooldown: (name: string, minutes: number) =>
-      `⛔ 같은 \`${name}\` 요청을 사용자가 방금 승인하지 않아 다시 묻지 않고 거부했다 (${minutes}분 후 다시 물을 수 있다). 다시 시도하지 말고 사용자에게 물을 것.`,
+      `⛔ 같은 \`${name}\` 요청을 사용자가 방금 승인하지 않아(거절했거나 대화상자가 두 번 답 없이 닫혔다) 다시 묻지 않고 거부했다 (${minutes}분 후 다시 물을 수 있다). ` +
+      `다시 시도하지 말고 사용자에게 물을 것. 대화상자를 본 적이 없다고 하면 이 클라이언트가 띄우지 못하는 것이다.`,
     busy: (name: string) =>
       `⛔ 다른 승인 요청이 이미 사용자 앞에 열려 있어 \`${name}\` 은(는) 실행하지 않았다. 앞의 요청이 끝난 뒤 사용자에게 물을 것.`,
     unsupported: (name: string, env: string) =>
@@ -57,7 +75,7 @@ const A = catalog(
       mode === 'off'
         ? 'off — 확정 작업도 묻지 않는다 (무인 실행 설정)'
         : can
-          ? `${mode} — 확정 작업마다 이 클라이언트에서 승인 대화상자를 띄운다`
+          ? `${mode} — 확정 작업마다 이 클라이언트에 승인 대화상자를 요청한다 (대화상자가 안 보이고 ⛔ 만 오면 이 클라이언트가 띄우지 못하는 것 — ${APPROVAL_ENV} 참고)`
           : mode === 'required'
             ? 'required — 이 클라이언트는 승인 대화상자를 지원하지 않아 확정 작업을 거부한다'
             : 'auto — 이 클라이언트는 승인 대화상자를 지원하지 않아 에이전트의 confirm 만으로 실행한다 (사람 확인 없음)',
@@ -72,10 +90,20 @@ const A = catalog(
     approveDescription: 'It runs only if this is checked and you confirm. Declining, cancelling, or leaving it unchecked changes nothing.',
     declined: (name: string) =>
       `⛔ The user did not approve \`${name}\`, so nothing was changed. Do not retry automatically — ask the user how to proceed.`,
+    notShown: (name: string, env: string) =>
+      `⛔ The approval dialog for \`${name}\` closed without an answer, so nothing was changed. ` +
+      `The user may never have seen it — some MCP clients declare approval-dialog support but cannot display it. ` +
+      `Do not retry automatically; ask the user whether they saw an approval dialog. If they saw it and closed it, stop there. ` +
+      `If they did not, calling again gives the same result — run it from a client that shows the dialog (e.g. Claude Code in a terminal), ` +
+      `or the user must decide the ${env} setting for this MCP server themselves. Do not change that setting yourself.`,
+    closedAgain: (name: string, minutes: number) =>
+      `⛔ The approval dialog for \`${name}\` closed without an answer again, so nothing was changed. This same request will not be asked again for ${minutes} min. ` +
+      `Do not retry — ask the user. If they never saw a dialog, this client cannot display it.`,
     failed: (name: string, reason: string) =>
       `⛔ Could not get approval for \`${name}\`, so nothing was changed (${reason}). Do not retry automatically.`,
     cooldown: (name: string, minutes: number) =>
-      `⛔ The user just did not approve this same \`${name}\` request, so it was refused without asking again (it can be asked again in ${minutes} min). Do not retry — ask the user.`,
+      `⛔ The user just did not approve this same \`${name}\` request (they declined, or the dialog closed without an answer twice), so it was refused without asking again (it can be asked again in ${minutes} min). ` +
+      `Do not retry — ask the user. If they never saw a dialog, this client cannot display it.`,
     busy: (name: string) =>
       `⛔ Another approval request is already open in front of the user, so \`${name}\` did not run. Ask the user after that one is answered.`,
     unsupported: (name: string, env: string) =>
@@ -87,7 +115,7 @@ const A = catalog(
       mode === 'off'
         ? 'off — confirmed actions are not asked about (unattended setting)'
         : can
-          ? `${mode} — every confirmed action opens an approval dialog in this client`
+          ? `${mode} — every confirmed action requests an approval dialog from this client (if only ⛔ comes back with no dialog, this client cannot display it — see ${APPROVAL_ENV})`
           : mode === 'required'
             ? 'required — this client has no approval dialog, so confirmed actions are refused'
             : 'auto — this client has no approval dialog, so the agent’s confirm alone runs them (no human check)',
@@ -124,13 +152,60 @@ const refuse = (text: string): CallToolResult => ({ isError: true, content: [{ t
 interface GateState {
   pending: boolean;
   refusedUntil: Map<string, number>;
+  /** 같은 호출이 답 없이 닫힌(cancel) 마지막 시각 — 두 번째 cancel 에 쿨다운을 건다. */
+  cancelledAt: Map<string, number>;
 }
 const states = new WeakMap<McpServer, GateState>();
 const stateOf = (server: McpServer): GateState => {
   let s = states.get(server);
-  if (!s) states.set(server, (s = { pending: false, refusedUntil: new Map() }));
+  if (!s) states.set(server, (s = { pending: false, refusedUntil: new Map(), cancelledAt: new Map() }));
   return s;
 };
+
+/**
+ * 클라이언트가 보낸 문자열을 로그·결과 한 줄에 넣을 수 있게 — 제어 문자(Cc), 서식 문자(Cf: 방향 제어 · 폭 없는 문자),
+ * 줄·문단 구분자(Zl · Zp)는 공백으로 바꾸고 — 단어가 붙지 않게 —, 짝 없는 서로게이트(Cs)와 보이지 않는 문자
+ * (서식 Cf · 기본 무시 문자: 방향 제어 · 폭 없는 문자 · 한글 채움 문자 · 변이 선택자)는 지운다 — 공백으로 바꾸면
+ * ❤️ 같은 이모지 시퀀스가 "❤ " 로 갈라진다. 코드 포인트 단위로 200개에서 자른다 (서로게이트 쌍을 가르지 않게).
+ * 아주 긴 입력도 앞부분만 본다 — 401 UTF-16 단위면 온전한 코드 포인트가 늘 200개 이상이다.
+ */
+const BREAK_CHAR = /[\p{Cc}\p{Zl}\p{Zp}]/u;
+const HIDDEN_CHAR = /[\p{Cf}\p{Cs}\p{Default_Ignorable_Code_Point}]/u;
+export const ONE_LINE_MAX = 200;
+export const oneLine = (text: string) =>
+  Array.from(text.slice(0, ONE_LINE_MAX * 2 + 1))
+    .slice(0, ONE_LINE_MAX)
+    .map((ch) => (BREAK_CHAR.test(ch) ? ' ' : HIDDEN_CHAR.test(ch) ? '' : ch))
+    .join('');
+
+/** 지난 기록을 버린다 — 인자를 바꿔 가며 부르는 호출이 프로세스 수명 내내 맵을 키우지 않게. */
+function prune(state: GateState, t: number) {
+  for (const [k, until] of state.refusedUntil) if (until <= t) state.refusedUntil.delete(k);
+  for (const [k, at] of state.cancelledAt) if (t - at >= DECLINE_COOLDOWN_MS) state.cancelledAt.delete(k);
+}
+
+/** 클라이언트 답의 분류 — 사용자가 본 거절(`declined`) 과 대화상자가 안 보였을 수도 있는 닫힘(`closed`) 을 가른다. */
+type Answer = 'approved' | 'declined' | 'closed';
+
+function classify(result: { action: string; content?: Record<string, unknown> }): Answer {
+  // accept 만으로는 부족하다 — 체크박스까지 true 여야 한다 (엔터 한 번에 실행되지 않게).
+  if (result.action === 'accept' && result.content?.approve === true) return 'approved';
+  // 거절 버튼, 또는 폼을 보고 체크하지 않은 채 제출 — 사용자가 대화상자를 본 답이다.
+  if (result.action === 'decline') return 'declined';
+  if (result.action === 'accept' && result.content?.approve === false) return 'declined';
+  // cancel, 또는 내용 없는 accept — 클라이언트가 폼을 그리지 못했을 때도 이렇게 온다.
+  return 'closed';
+}
+
+/** stderr 진단 한 줄 — 어떤 클라이언트가 무엇을 돌려주는지 남긴다. 인자 값은 절대 쓰지 않는다 (stdout 은 프로토콜 전용). */
+function logAnswer(name: string, result: { action: string; content?: Record<string, unknown> }, elapsedMs: number, answer: Answer) {
+  // decline/cancel 의 content 는 스키마 검증을 받지 않는다 — 클라이언트 문자열을 그대로 쓰면 로그 줄을 위조할 수 있다.
+  const v = result.content?.approve;
+  const approve = typeof v === 'boolean' ? String(v) : v === undefined ? 'absent' : `(${typeof v})`;
+  process.stderr.write(
+    `[mimi-seed] approval ${name}: client answered action=${result.action} approve=${approve} after ${elapsedMs}ms → ${answer}\n`,
+  );
+}
 
 const callKey = (name: string, args: Record<string, unknown>) =>
   createHash('sha256').update(name).update('\0').update(JSON.stringify(args)).digest('hex');
@@ -162,6 +237,7 @@ export async function requestHumanApproval(
   const now = options.now ?? Date.now;
   const state = stateOf(server);
   const key = callKey(call.name, call.args);
+  prune(state, now());
   const until = state.refusedUntil.get(key);
   if (until !== undefined && until > now()) {
     return refuse(m.cooldown(call.name, Math.ceil((until - now()) / 60_000)));
@@ -180,6 +256,7 @@ export async function requestHumanApproval(
   ].join('\n');
 
   state.pending = true;
+  const askedAt = now();
   try {
     const result = await server.server.elicitInput(
       {
@@ -193,18 +270,40 @@ export async function requestHumanApproval(
       },
       { timeout: APPROVAL_TIMEOUT_MS, signal: options.signal },
     );
-    // accept 만으로는 부족하다 — 체크박스까지 true 여야 한다 (엔터 한 번에 실행되지 않게).
-    if (result.action === 'accept' && result.content?.approve === true) {
+    // 턴이 중단(Esc)되면 클라이언트가 취소 통지보다 먼저 cancel 로 답할 수 있다 — 중단은 답이 아니므로 아무것도 기록하지 않는다.
+    if (options.signal?.aborted) {
+      process.stderr.write(`[mimi-seed] approval ${call.name}: call aborted after ${now() - askedAt}ms (client answered action=${result.action})\n`);
+      return refuse(m.failed(call.name, 'aborted'));
+    }
+    const answer = classify(result);
+    logAnswer(call.name, result, now() - askedAt, answer);
+    if (answer === 'approved') {
       state.refusedUntil.delete(key);
+      state.cancelledAt.delete(key);
       return null;
     }
-    state.refusedUntil.set(key, now() + DECLINE_COOLDOWN_MS);
-    return refuse(m.declined(call.name));
+    if (answer === 'declined') {
+      state.cancelledAt.delete(key);
+      state.refusedUntil.set(key, now() + DECLINE_COOLDOWN_MS);
+      return refuse(m.declined(call.name));
+    }
+    // closed — 첫 번째는 쿨다운 없이 "안 보였을 수 있다"고 알린다. 창 안의 두 번째는 거절처럼 쿨다운.
+    const prev = state.cancelledAt.get(key);
+    if (prev !== undefined && now() - prev < DECLINE_COOLDOWN_MS) {
+      state.cancelledAt.delete(key);
+      state.refusedUntil.set(key, now() + DECLINE_COOLDOWN_MS);
+      return refuse(m.closedAgain(call.name, Math.ceil(DECLINE_COOLDOWN_MS / 60_000)));
+    }
+    state.cancelledAt.set(key, now());
+    return refuse(m.notShown(call.name, APPROVAL_ENV));
   } catch (e) {
     // 지원을 선언한 클라이언트에서의 실패(타임아웃·중단·응답 오류)는 모드와 무관하게 거부한다 — 실패를 승인으로 치지 않는다.
     // 다만 쿨다운은 걸지 않는다: 사용자가 거절한 게 아니다. 클라이언트의 tools/call 타임아웃(SDK 기본 60초)이나
     // 사용자가 턴을 중단(Esc)한 경우를 거절로 기록하면, "응, 실행해" 라고 한 뒤의 같은 호출이 5분간 막혔다.
-    return refuse(m.failed(call.name, e instanceof Error ? e.message : String(e)));
+    // 오류 메시지는 클라이언트가 보낸 JSON-RPC 오류 문자열일 수 있다 — 제어 문자를 지우고 길이를 자른다 (줄 위조 방지).
+    const reason = oneLine(e instanceof Error ? e.message : String(e));
+    process.stderr.write(`[mimi-seed] approval ${call.name}: no answer after ${now() - askedAt}ms (${reason})\n`);
+    return refuse(m.failed(call.name, reason));
   } finally {
     state.pending = false;
   }

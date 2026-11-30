@@ -28,6 +28,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Support for the old `mimi-seed.pryzm.gg` hostname. The CLI and MCP server no longer single it out as a retired console address, and the project site no longer redirects it. If your `config.json` or `MIMI_SEED_WEB_BASE` still names it, replace it with your team console address.
 
+### Fixed
+
+- The human-approval check no longer treats an approval dialog that closed without an answer as your refusal. Some MCP clients (including the Claude desktop app's Code tab) say they support approval dialogs but never show one and report "cancel"; a confirmed call there used to fail with "the user did not approve" and was blocked for 5 minutes. Now the first such close says the dialog may not have been shown and asks the agent to check with you; only a second close of the same call within 5 minutes, or a real decline, starts the 5-minute block. Interrupting a turn no longer counts toward it. Nothing runs without your approval, and `MIMI_SEED_APPROVAL` works as before — in a client that can't show the dialog, run the action from Claude Code in a terminal or set that variable yourself.
+
 ### Tool changes
 
 - added: `onestore_verify_credentials`, `onestore_get_app_version`, `onestore_get_purchase`, `onestore_get_recurring_purchase`, `onestore_get_subscription`, `onestore_list_voided_purchases`, `onestore_list_unconfirmed_purchases`, `onestore_acknowledge_purchase`, `onestore_consume_purchase`, `onestore_cancel_recurring`, `onestore_reactivate_recurring`, `onestore_cancel_subscription`, `onestore_reactivate_subscription`, `onestore_defer_subscription`

@@ -403,8 +403,15 @@ So a call that arrives with a confirm-style flag set is held until the **user** 
   benign prefix. Strings render as JSON literals, format and default-ignorable characters (bidi controls, zero-width,
   the Unicode *tag* block that can smuggle hidden ASCII, variation selectors, the Hangul filler) as `\uXXXX` / `\u{…}`, and a long value as
   head + tail with an explicit "middle omitted — decline if you can't check it" warning. Secrets are still redacted.
-- **Repeated asks are refused, not re-asked — but only after a real decline.** After the user declines, cancels, or
-  leaves the box unticked, the same tool + args is refused for 5 min without a dialog. A timeout or an interrupted
+- **Repeated asks are refused, not re-asked — but only after a real decline.** After the user declines or submits
+  with the box unticked, the same tool + args is refused for 5 min without a dialog. `cancel` is **not** a decline on
+  its own: a client can declare form elicitation and still never draw it — Claude Code's elicitation handler (read
+  from its bundled code, not observed on the wire) falls back to `cancel` on every path where no dialog is shown,
+  and the desktop app's Code tab refused a YouTube upload three times with no dialog on screen. A `cancel` that
+  arrives after the call was aborted (Esc) is treated as an interruption and recorded nowhere. So the first `cancel` (or an `accept` with no content) says
+  "the dialog may not have been shown — ask the user", with no cooldown; a second `cancel` of the same call within
+  the window starts the cooldown, so fatigue stops at two dialogs per call. Each answer is logged to stderr
+  (`action`, whether `approve` was present, elapsed ms — never argument values). A timeout or an interrupted
   call (the client's `tools/call` timeout is 60 s by default; Esc aborts the turn) is *not* a decline — recording it as
   one blocked the retry right after the user said "go ahead". Also, and only one dialog is open at a time — an injected agent cannot wear the
   user down with 25 identical prompts or race two dialogs.
