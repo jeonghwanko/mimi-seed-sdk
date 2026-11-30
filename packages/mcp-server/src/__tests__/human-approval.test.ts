@@ -222,6 +222,74 @@ describe('사람 승인 게이트 — elicitation 을 지원하는 클라이언�
     await t.close();
   });
 
+  it('체크하지 않은 채 확인(사용자가 본 거절)도 쿨다운을 건다', async () => {
+    const t = await boot({ elicit: () => ({ action: 'accept', content: { approve: false } }) });
+    for (let i = 0; i < 3; i++) await t.call('store_delete', { id: 'same', confirm: true });
+    expect(t.elicitations).toHaveLength(1);
+    expect(t.ran).toEqual([]);
+    await t.close();
+  });
+
+  it('cancel 은 거절이 아니다 — 대화상자가 안 보였을 수 있다고 알리고, 첫 번째는 쿨다운 없이 다시 묻는다', async () => {
+    // 대화상자를 선언해 놓고 그리지 못하는 클라이언트는 cancel 을 돌려준다 (Claude Code 의 대화상자 기본 답).
+    const t = await boot({ elicit: () => ({ action: 'cancel' }) });
+    const first = await t.call('store_delete', { id: 'same', confirm: true });
+    expect(first.isError).toBe(true);
+    expect(first.text).toMatch(/⛔/);
+    expect(first.text).toMatch(/보지 못했을|never have seen/);
+    expect(first.text).toContain('MIMI_SEED_APPROVAL');
+    expect(first.text).toMatch(/다시 시도하지 말고|Do not retry/);
+    expect(first.text).not.toMatch(/분 후|min\)/);
+
+    // 두 번째 cancel 은 다시 물은 뒤 쿨다운을 건다 — 피로 공격은 호출당 두 번에서 멈춘다.
+    const second = await t.call('store_delete', { id: 'same', confirm: true });
+    expect(t.elicitations).toHaveLength(2);
+    expect(second.text).toMatch(/분 후|min\)/);
+    const third = await t.call('store_delete', { id: 'same', confirm: true });
+    expect(third.isError).toBe(true);
+    expect(t.elicitations).toHaveLength(2);
+    expect(t.ran).toEqual([]);
+    await t.close();
+  });
+
+  it('내용 없는 accept 는 승인도 거절도 아니다 — 실행하지 않고 대화상자가 안 보였을 수 있다고 알린다', async () => {
+    const t = await boot({ elicit: () => ({ action: 'accept' }) });
+    const r = await t.call('store_delete', { id: 'same', confirm: true });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/보지 못했을|never have seen/);
+    expect(t.ran).toEqual([]);
+    await t.close();
+  });
+
+  it('cancel 뒤에 사용자가 승인하면 실행되고, cancel 기록도 지운다', async () => {
+    const answers: ElicitResult[] = [{ action: 'cancel' }, { action: 'accept', content: { approve: true } }, { action: 'cancel' }];
+    const t = await boot({ elicit: () => answers.shift()! });
+    await t.call('store_delete', { id: 'same', confirm: true });
+    expect((await t.call('store_delete', { id: 'same', confirm: true })).isError).toBe(false);
+    // 승인 뒤의 cancel 은 다시 "첫 번째" — 쿨다운 없이 안내만.
+    expect((await t.call('store_delete', { id: 'same', confirm: true })).text).not.toMatch(/분 후|min\)/);
+    expect(t.ran).toEqual(['store_delete']);
+    await t.close();
+  });
+
+  it('클라이언트 답을 stderr 에만 남기고, 인자 값은 쓰지 않는다', async () => {
+    const err = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const out = vi.spyOn(process.stdout, 'write');
+    try {
+      const t = await boot({ elicit: () => ({ action: 'cancel' }) });
+      await t.call('store_delete', { id: 'secret-looking-id', confirm: true });
+      await t.close();
+      const lines = err.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('approval store_delete'));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatch(/action=cancel approve=absent after \d+ms → closed/);
+      expect(lines[0]).not.toContain('secret-looking-id');
+      expect(out).not.toHaveBeenCalled();
+    } finally {
+      err.mockRestore();
+      out.mockRestore();
+    }
+  });
+
   it('대화상자는 한 번에 하나 — 열려 있는 동안 온 다른 요청은 거부한다', async () => {
     let release!: () => void;
     const t = await boot({ elicit: () => new Promise((r) => { release = () => r({ action: 'accept', content: { approve: true } }); }) });
