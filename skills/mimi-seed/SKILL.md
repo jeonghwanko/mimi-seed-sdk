@@ -37,6 +37,7 @@ ToolSearch(query="select:<tool>[,<tool>...]")
 2. 작업 의도를 파악해 분기:
    - 처음 설정 / "뭘 할 수 있어?" 탐색 → `mimi-seed-onboarding` 스킬
    - Play 스토어 출시/승격/리스팅 → `playstore-publish` 스킬
+   - 원스토어 APK 업로드·상품정보·사전예약·검증 요청 → `onestore-console` 스킬과 로그인된 ONEconsole 브라우저
    - App Store 메타데이터/스크린샷/TestFlight → `appstore-publish` 스킬
    - CI 빌드→점검→노트→적용 풀 파이프라인 → `deploy` 스킬
    - story 기반 영상/쇼츠 제작·YouTube 게시 → `video-create-publish` 스킬

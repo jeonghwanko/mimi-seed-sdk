@@ -411,6 +411,7 @@ Bundled skills (auto-loaded by the Claude Code / Codex plugin from [`skills/`](s
 | `mimi-seed` | General entry — status → readiness → release notes → store apply |
 | `mimi-seed-onboarding` | First run — install check → what can it do → minimal credentials → first safe action |
 | `playstore-publish` | Play Store listing, images, release notes, track promote |
+| `onestore-console` | APK upload, listing edits, pre-registration and review submission through a signed-in ONEconsole browser |
 | `appstore-publish` | App Store Connect What's New + screenshots |
 | `deploy` | End-to-end: CI build → blocker check → notes → apply |
 | `video-create-publish` | Story/Shorts production → typography and crop review → render validation → optional YouTube publish |

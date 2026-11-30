@@ -22,6 +22,7 @@ codex plugin add mimi-seed@yoonion
   - `mimi-seed` — 범용 진입 (상태 점검 → 준비도 → 릴리스 노트 → 스토어 적용)
   - `mimi-seed-onboarding` — 처음 사용 (설치 확인 → 뭘 할 수 있는지 → 최소 자격증명 → 첫 안전한 액션)
   - `playstore-publish` — Google Play 등록정보·이미지·릴리스 노트·트랙 출시/승격
+  - `onestore-console` — 로그인된 ONEconsole에서 APK 업로드·상품정보 수정·사전예약·검증 요청
   - `appstore-publish` — App Store Connect What's New + 스크린샷 업로드
   - `deploy` — CI 빌드 → 블로커 점검 → 릴리스 노트 → 스토어 적용 풀 파이프라인
   - `video-create-publish` — story/쇼츠 제작 → 타이포·크롭 검수 → 렌더 검증 → 선택적 YouTube 게시

@@ -16,6 +16,7 @@ Each skill has a `SKILL.md` with YAML frontmatter (`name`, `description`) auto-d
 | `mimi-seed` | General entry point. Teaches deferred-tool loading (`ToolSearch select:`) and safety, then **branches** to the domain skills below |
 | `mimi-seed-onboarding` | First-run onboarding: install check → `mimi_seed_status` scan → goal-based minimal credentials (`mimi-seed setup`) → first read-only action → hand-off. Answers "what can mimi-seed do?" from `mimi-seed://tools/catalog` |
 | `playstore-publish` | Play Store listing / track release / image replace / review reply |
+| `onestore-console` | ONEconsole browser workflow for APK upload, listing edits, pre-registration and review submission |
 | `appstore-publish` | App Store Connect metadata, TestFlight builds, screenshots |
 | `deploy` | End-to-end: CI build → readiness check → release notes → store apply |
 | `video-create-publish` | Story/short-form video → typography and subject-safe crop review → render validation → optional YouTube publish |
