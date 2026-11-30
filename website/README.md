@@ -2,7 +2,9 @@
 
 The Korean homepage and its [English edition](https://mimi-seed.oddbout.com/en/) are static HTML. Edit the pages and shared assets in `public/`.
 
-The website uses the brown heart-shaped seed and Mimi Seed wordmark from the ODDBOUT portal’s Agent Tools listing. `public/mimi-wordmark.webp` is the original `src/creator/portal/art/mimi-seed-logo.webp` from kaito_web. The favicon and hero use its left-hand symbol in `public/mimi.svg`. Keep both assets in sync with that artwork when updating the site.
+The website uses the onion Mimi Seed mark, the same artwork as the repository's `icon.svg`. `public/mimi.svg` is a copy of it and serves as the favicon and the header logo next to the "Mimi Seed" wordmark text. Keep it in sync with `icon.svg`.
+
+The hero shows the one-minute intro video (YouTube `HZs3_Jx9hmM`) behind a click-to-load poster, `public/intro-poster.webp`. `public/intro-video.js` swaps in a `youtube-nocookie.com` player only when a visitor presses play; without JavaScript the poster links to the video on YouTube. To change the video, update the `data-youtube` id and link on both homepages and the poster.
 
 The published HTML includes the ODDBOUT directory footer so its links work without JavaScript. Before publishing, regenerate it from the ODDBOUT web checkout with `node sync-footer.mjs /path/to/kaito_web` from this directory. The command refreshes the marked HTML and the matching stylesheet and language switcher in `public/directory/`. Both homepages link to each other through the language switcher. Policy pages keep their own language.
 
