@@ -405,9 +405,10 @@ So a call that arrives with a confirm-style flag set is held until the **user** 
   head + tail with an explicit "middle omitted — decline if you can't check it" warning. Secrets are still redacted.
 - **Repeated asks are refused, not re-asked — but only after a real decline.** After the user declines or submits
   with the box unticked, the same tool + args is refused for 5 min without a dialog. `cancel` is **not** a decline on
-  its own: a client can declare form elicitation and still never draw it — Claude Code answers every path where it
-  could not show the dialog with `cancel` (the dialog's default), and the desktop app's Code tab refused a YouTube
-  upload three times that way with no dialog on screen. So the first `cancel` (or an `accept` with no content) says
+  its own: a client can declare form elicitation and still never draw it — Claude Code's elicitation handler (read
+  from its bundled code, not observed on the wire) falls back to `cancel` on every path where no dialog is shown,
+  and the desktop app's Code tab refused a YouTube upload three times with no dialog on screen. A `cancel` that
+  arrives after the call was aborted (Esc) is treated as an interruption and recorded nowhere. So the first `cancel` (or an `accept` with no content) says
   "the dialog may not have been shown — ask the user", with no cooldown; a second `cancel` of the same call within
   the window starts the cooldown, so fatigue stops at two dialogs per call. Each answer is logged to stderr
   (`action`, whether `approve` was present, elapsed ms — never argument values). A timeout or an interrupted
