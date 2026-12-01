@@ -29,6 +29,10 @@ describe('notes --apply 대상 앱', () => {
     expect(__testing.parseArgs(['--apply', '--app', 'app_2'])).toMatchObject({ apply: true, appId: 'app_2' });
   });
 
+  it.each([[['--app']], [['--app', '--apply']], [['--app', '']]])('값 없는 --app 은 오류 (%j)', (argv) => {
+    expect(__testing.parseArgs(argv)).toHaveProperty('error');
+  });
+
   it('앱이 하나면 그 앱을 고른다', () => {
     expect(__testing.pickSingleApp(JSON.stringify([{ id: 'app_1', name: 'One' }]))).toEqual({ app: { id: 'app_1', name: 'One' } });
   });

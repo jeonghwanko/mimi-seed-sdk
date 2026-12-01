@@ -44,8 +44,10 @@ const M = catalog(
     invalidRef: (ref: string) => `'-' 로 시작하는 ref 는 쓸 수 없습니다 (git 옵션으로 읽힘): ${ref}\n`,
     analyzing: (n: number) => `커밋 ${n}개 분석 중...\n\n`,
     rangeShas: (from: string | null, to: string) => `  커밋: ${from ?? "(시작)"} → ${to}\n`,
-    truncated: (used: number, total: number) =>
-      `범위의 커밋 ${total}개 중 최근 ${used}개만 노트에 씁니다. 전부 쓰려면 --limit ${total}\n`,
+    truncated: (used: number, total: number, suggest: number) =>
+      `범위의 커밋 ${total}개 중 최근 ${used}개만 노트에 씁니다. ${
+        suggest === total ? `전부 쓰려면 --limit ${total}` : `--limit 최대값은 ${suggest}입니다 — --from 으로 범위를 좁히세요`
+      }\n`,
     dirtyTree: "커밋되지 않은 변경이 있습니다. 이 노트에는 들어가지 않습니다 — 출시 후보라면 먼저 커밋하세요.\n",
     generating: "🤖 Claude AI로 생성 중...\n",
     aiFailed: (msg: string) => `AI 생성 실패, 템플릿 사용: ${msg}\n`,
@@ -60,6 +62,7 @@ const M = catalog(
     skipped: "건너뜀.\n",
     listAppsFailed: (msg: string) => `앱 목록 조회 실패: ${msg}\n`,
     noApps: "등록된 앱이 없습니다.\n",
+    invalidApp: (value: string) => `--app 뒤에 앱 ID를 입력하세요: ${value || "(값 없음)"}\n`,
     ambiguousApp: (n: number, rows: string) =>
       `등록된 앱이 ${n}개라 어느 앱에 적용할지 정할 수 없습니다. --app <id> 로 고르세요:\n${rows}\n`,
     toneToAllLocales: "선택한 톤을 모든 로케일에 적용합니다 (자동 번역 미적용).\n",
@@ -96,8 +99,10 @@ const M = catalog(
     invalidRef: (ref: string) => `A ref cannot start with '-' (git would read it as an option): ${ref}\n`,
     analyzing: (n: number) => `Analyzing ${n} commit(s)...\n\n`,
     rangeShas: (from: string | null, to: string) => `  Commits: ${from ?? "(start)"} → ${to}\n`,
-    truncated: (used: number, total: number) =>
-      `Using only the latest ${used} of ${total} commits in the range. To use them all: --limit ${total}\n`,
+    truncated: (used: number, total: number, suggest: number) =>
+      `Using only the latest ${used} of ${total} commits in the range. ${
+        suggest === total ? `To use them all: --limit ${total}` : `--limit goes up to ${suggest} — narrow the range with --from`
+      }\n`,
     dirtyTree: "There are uncommitted changes. They are not in these notes — commit them first if this is the release candidate.\n",
     generating: "🤖 Generating with Claude AI...\n",
     aiFailed: (msg: string) => `AI generation failed, falling back to the template: ${msg}\n`,
@@ -112,6 +117,7 @@ const M = catalog(
     skipped: "Skipped.\n",
     listAppsFailed: (msg: string) => `Failed to list apps: ${msg}\n`,
     noApps: "No apps registered.\n",
+    invalidApp: (value: string) => `Provide an app ID after --app: ${value || "(missing)"}\n`,
     ambiguousApp: (n: number, rows: string) =>
       `${n} apps are registered, so the target app is ambiguous. Choose one with --app <id>:\n${rows}\n`,
     toneToAllLocales:
@@ -143,7 +149,12 @@ function parseArgs(argv: string[]): NotesArgs | { error: string } {
     if (argv[i] === "--to" && argv[i + 1]) args.to = argv[++i];
     if (argv[i] === "--locale" && argv[i + 1]) args.locales = argv[++i].split(",").map((l) => l.trim());
     if (argv[i] === "--apply") args.apply = true;
-    if (argv[i] === "--app" && argv[i + 1]) args.appId = argv[++i];
+    if (argv[i] === "--app") {
+      // 적용 대상을 정하는 값이라 다음 플래그를 삼키거나 빈 채로 넘어가 자동 선택되지 않게 한다.
+      const raw = argv[++i] ?? "";
+      if (!raw || raw.startsWith("-")) return { error: M().invalidApp(raw) };
+      args.appId = raw;
+    }
     if (argv[i] === "--no-interactive") args.noInteractive = true;
     if (argv[i] === "--limit") {
       const raw = argv[++i] ?? "";
@@ -298,8 +309,12 @@ export async function cmdNotes(argv: string[]): Promise<void> {
   // 범위를 전체 SHA 로 남긴다 — 태그나 브랜치가 나중에 움직여도 이 초안이 어느 커밋에서 나왔는지 다시 찾을 수 있게.
   const toSha = resolveCommit(cwd, args.to);
   if (toSha) process.stdout.write(kleur.dim(M().rangeShas(fromForGit ? resolveCommit(cwd, fromForGit) : null, toSha)));
-  const total = countCommits(cwd, { from: fromForGit, to: args.to });
-  if (total !== null && total > commits.length) process.stdout.write(kleur.yellow(M().truncated(commits.length, total)));
+  // 범위를 정했을 때만 잘림을 알린다 — 범위 없이 "최근 N개"는 N개만 쓰는 것이 요청 그대로다.
+  // 잘림 판정은 git log 가 --limit 에 닿았는지로 한다: 제목 없는 커밋은 목록에서 빠지지만 rev-list 는 센다.
+  const total = fromForGit ? countCommits(cwd, { from: fromForGit, to: args.to }) : null;
+  if (total !== null && total > args.limit) {
+    process.stdout.write(kleur.yellow(M().truncated(commits.length, total, Math.min(total, MAX_LIMIT))));
+  }
   if (args.to === "HEAD" && hasUncommittedChanges(cwd)) process.stdout.write(kleur.yellow(M().dirtyTree));
 
   process.stdout.write(kleur.dim(M().analyzing(commits.length)));
@@ -342,13 +357,6 @@ export async function cmdNotes(argv: string[]): Promise<void> {
     return;
   }
 
-  // 적용할 앱은 톤을 고르기 전에 정한다 — 고른 뒤에 "어느 앱인지 모름"으로 멈추면 선택이 헛수고가 된다.
-  const app = await resolveApplyApp(cfg, args.appId);
-  if ("error" in app) {
-    process.stdout.write(kleur.red(app.error));
-    process.exit(1);
-  }
-
   let selectedText = result.concise;
   let userSelectedTone = false;
   if (shouldPrompt) {
@@ -357,6 +365,15 @@ export async function cmdNotes(argv: string[]): Promise<void> {
     if (choice === "2") selectedText = result.detailed;
     else if (choice === "3") selectedText = result.marketing;
     userSelectedTone = true;
+  }
+
+  // 적용하기로 한 뒤에야 대상 앱을 정한다 — 건너뛸 사용자에게 원격 호출 · 오류를 보이지 않는다.
+  // --apply 로 적용을 요청했는데 대상이 모호하면 실패(exit 1)다. 대화형에서는 안내만 하고 끝낸다.
+  const app = await resolveApplyApp(cfg, args.appId);
+  if ("error" in app) {
+    process.stdout.write(kleur.red(app.error));
+    if (args.apply) process.exit(1);
+    return;
   }
 
   // 사용자가 톤을 명시 선택하면 그 텍스트를 모든 로케일에 그대로 적용 (선택이 결과를 결정).
