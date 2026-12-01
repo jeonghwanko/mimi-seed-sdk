@@ -1404,6 +1404,28 @@ describe('Release Doctor local scan', () => {
         expect(ko).not.toMatch(/\[확인\]/);
       });
 
+      it('이번에 검사한 항목을 보여주고, 한국어 출력에는 영어 항목명이 남지 않는다', async () => {
+        const root = await fixture({
+          'android/app/build.gradle': 'apply plugin: "com.android.application"\nandroid { defaultConfig { applicationId "com.example.app"; targetSdkVersion 36 } }',
+          'android/app/src/main/java/App.kt': 'class App',
+          'ios/App.xcodeproj/project.pbxproj': 'SDKROOT = iphoneos;\nPRODUCT_BUNDLE_IDENTIFIER = com.example.app;\n',
+        });
+        const report = await scanReleaseDoctor(root, at);
+        const truncated = await scanReleaseDoctor(root, at, { maxSourceFiles: 0 });
+        const en = renderReleaseDoctor(report, 'en');
+        const ko = renderReleaseDoctor(report, 'ko');
+
+        expect(report.coverage.checked.length).toBeGreaterThan(3);
+        expect(en).toContain('Checked in this run:');
+        expect(ko).toContain('이번에 검사한 항목:');
+        for (const item of report.coverage.checked) {
+          expect(en).toContain(`  - ${item}`);
+          expect(ko).not.toContain(item);
+        }
+        expect(truncated.coverage.checked).toContain('Firebase Cloud Messaging legacy API usage (first 0 source files)');
+        for (const item of truncated.coverage.checked) expect(renderReleaseDoctor(truncated, 'ko')).not.toContain(item);
+      });
+
       it('모든 검사가 판정되면 성공 문구를 그대로 보여준다', async () => {
         const root = await fixture({
           'app/build.gradle.kts': 'plugins { id("com.android.application") }\nandroid { defaultConfig { applicationId = "com.example.app"; targetSdk = 36 } }',

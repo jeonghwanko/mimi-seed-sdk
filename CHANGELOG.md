@@ -18,6 +18,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- `mimi-seed check --local` now ends with the commit range `mimi-seed notes` would use for the same release candidate. It shows the latest tag → HEAD as full SHAs, the commit count, and a note when the count is over notes' default 30. It warns when uncommitted changes in the checked folder mean the check and the notes are looking at different candidates.
+- Release Doctor output lists what this run checked, including when the Firebase Cloud Messaging scan stopped at the source-file cap.
+- A `select:` batch in the agent guide for one release candidate: check → release-notes draft → apply notes.
+- `mimi-seed notes --apply` accepts `--app <id>`.
+
+### Changed
+
+- `mimi-seed notes` prints the range as full SHAs. It also says when `--limit` cut an explicit range short and warns about uncommitted changes when the range ends at HEAD.
+- `generate_release_notes_from_commits` says in its result when it analyzed only the first 50 commits it was given.
+- The `deploy` prompt and skill ask the agent to show the evidence for a release-notes draft (commit range, commit counts, uncommitted changes, skipped checks), and to say a value is unknown instead of inventing it.
+
+### Fixed
+
+- `mimi-seed notes --apply` no longer applies to the first registered app when several are registered. It uses `--app`, then the project link, then the only registered app, and otherwise stops and lists the apps.
+- Review-reply drafts for bug reports (`mimi-seed review`, `generate_review_reply`) no longer promise that a fix is coming or say when it will ship.
+
+### Tool changes
+
+- none
+
 ## [0.26.0] - 2026-12-01
 
 ### Added

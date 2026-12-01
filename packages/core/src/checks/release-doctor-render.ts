@@ -10,6 +10,7 @@ const COPY = {
     evidence: '근거',
     action: '조치',
     source: '출처',
+    checked: '이번에 검사한 항목',
     connected: '스토어 연결 후 추가 검사',
     connectedChecks: [
       '스토어 등록정보와 스크린샷',
@@ -30,6 +31,7 @@ const COPY = {
     evidence: 'Evidence',
     action: 'Action',
     source: 'Source',
+    checked: 'Checked in this run',
     connected: 'Checked after connecting stores',
     connectedChecks: undefined,
     ready: 'No submission blocker was found by the local checks.',
@@ -38,6 +40,23 @@ const COPY = {
     partial: 'This report checks deterministic repository evidence only. Store state is checked separately after connection.',
   },
 } as const;
+
+// `coverage.checked` is part of the JSON report (English, stable). Korean output translates the known rows and
+// falls back to the English row, so a check added in core without a translation still shows up instead of vanishing.
+const CHECKED_KO: Record<string, string> = {
+  'mobile project and app identifier detection': '모바일 프로젝트와 앱 식별자 감지',
+  'Android targetSdk policy': 'Android targetSdk 정책',
+  'Google Play Billing dependency policy': 'Google Play Billing 의존성 정책',
+  'App Store Connect Xcode / SDK minimum (pinned build tooling)': 'App Store Connect Xcode / SDK 최소 버전 (고정된 빌드 도구 기준)',
+  'Firebase Cloud Messaging legacy API usage': 'Firebase Cloud Messaging 구형 API 사용',
+};
+
+function checkedLabel(item: string, lang: 'ko' | 'en'): string {
+  if (lang === 'en') return item;
+  const truncated = /^Firebase Cloud Messaging legacy API usage \(first (\d+) source files\)$/.exec(item);
+  if (truncated) return `Firebase Cloud Messaging 구형 API 사용 (소스 파일 앞 ${truncated[1]}개만)`;
+  return CHECKED_KO[item] ?? item;
+}
 
 function renderFinding(
   finding: ReleaseDoctorFinding,
@@ -72,6 +91,8 @@ export function renderReleaseDoctor(report: ReleaseDoctorReport, lang: 'ko' | 'e
     copy.summary(report.counts.blocker, report.counts.warning),
     '',
   ];
+  const checked = report.coverage.checked ?? [];
+  if (checked.length > 0) lines.push(`${copy.checked}:`, ...checked.map((item) => `  - ${checkedLabel(item, lang)}`), '');
   for (const finding of report.findings) lines.push(...renderFinding(finding, copy, lang, unresolved), '');
   if (report.counts.blocker === 0) {
     lines.push(unresolved.size > 0

@@ -1,9 +1,13 @@
 import { createInterface } from "node:readline/promises";
 import kleur from "kleur";
 import { getEffectiveConfig } from "./config.js";
+import { findProjectLink, resolveLinkedAppId } from "./project-link.js";
 import { catalog } from "./i18n.js";
 import { mcpCall, MCP_WRITE_TIMEOUT_MS } from "./mcp-client.js";
-import { isGitRepo, isCommitRef, getLatestTag, getGitLog, formatCommitsForPrompt } from "./git.js";
+import {
+  isGitRepo, isCommitRef, getLatestTag, getGitLog, formatCommitsForPrompt, resolveCommit, countCommits, hasUncommittedChanges,
+  DEFAULT_NOTES_LIMIT, MAX_NOTES_LIMIT,
+} from "./git.js";
 import { AI_MODEL, RELEASE_NOTES_MAX_TOKENS, RELEASE_NOTE_TONES, type ReleaseNoteTone } from "#core/ai.js";
 import { loadAnthropic } from "./lib/anthropic.js";
 
@@ -40,6 +44,12 @@ const M = catalog(
     invalidLimit: (value: string) => `--limit 은 1~10000 사이의 정수여야 합니다: ${value || "(값 없음)"}\n`,
     invalidRef: (ref: string) => `'-' 로 시작하는 ref 는 쓸 수 없습니다 (git 옵션으로 읽힘): ${ref}\n`,
     analyzing: (n: number) => `커밋 ${n}개 분석 중...\n\n`,
+    rangeShas: (from: string | null, to: string) => `  커밋: ${from ?? "(시작)"} → ${to}\n`,
+    truncated: (used: number, total: number, suggest: number) =>
+      `범위의 커밋 ${total}개 중 최근 ${used}개만 노트에 씁니다. ${
+        suggest === total ? `전부 쓰려면 --limit ${total}` : `--limit 최대값은 ${suggest}입니다 — --from 으로 범위를 좁히세요`
+      }\n`,
+    dirtyTree: "커밋되지 않은 변경이 있습니다. 이 노트에는 들어가지 않습니다 — 출시 후보라면 먼저 커밋하세요.\n",
     generating: "🤖 Claude AI로 생성 중...\n",
     aiFailed: (msg: string) => `AI 생성 실패, 템플릿 사용: ${msg}\n`,
     noAnthropicKey: "ANTHROPIC_API_KEY 없음 — 자동 포맷팅 사용\n",
@@ -53,6 +63,9 @@ const M = catalog(
     skipped: "건너뜀.\n",
     listAppsFailed: (msg: string) => `앱 목록 조회 실패: ${msg}\n`,
     noApps: "등록된 앱이 없습니다.\n",
+    invalidApp: (value: string) => `--app 뒤에 앱 ID를 입력하세요: ${value || "(값 없음)"}\n`,
+    ambiguousApp: (n: number, rows: string) =>
+      `등록된 앱이 ${n}개라 어느 앱에 적용할지 정할 수 없습니다. --app <id> 로 고르세요:\n${rows}\n`,
     toneToAllLocales: "선택한 톤을 모든 로케일에 적용합니다 (자동 번역 미적용).\n",
     applying: "Play Store에 적용 중...\n",
     applyFailed: (locale: string, msg: string) => `${locale} 적용 실패: ${msg}\n`,
@@ -86,6 +99,12 @@ const M = catalog(
     invalidLimit: (value: string) => `--limit must be an integer from 1 to 10000: ${value || "(missing)"}\n`,
     invalidRef: (ref: string) => `A ref cannot start with '-' (git would read it as an option): ${ref}\n`,
     analyzing: (n: number) => `Analyzing ${n} commit(s)...\n\n`,
+    rangeShas: (from: string | null, to: string) => `  Commits: ${from ?? "(start)"} → ${to}\n`,
+    truncated: (used: number, total: number, suggest: number) =>
+      `Using only the latest ${used} of ${total} commits in the range. ${
+        suggest === total ? `To use them all: --limit ${total}` : `--limit goes up to ${suggest} — narrow the range with --from`
+      }\n`,
+    dirtyTree: "There are uncommitted changes. They are not in these notes — commit them first if this is the release candidate.\n",
     generating: "🤖 Generating with Claude AI...\n",
     aiFailed: (msg: string) => `AI generation failed, falling back to the template: ${msg}\n`,
     noAnthropicKey: "No ANTHROPIC_API_KEY — using automatic formatting\n",
@@ -99,6 +118,9 @@ const M = catalog(
     skipped: "Skipped.\n",
     listAppsFailed: (msg: string) => `Failed to list apps: ${msg}\n`,
     noApps: "No apps registered.\n",
+    invalidApp: (value: string) => `Provide an app ID after --app: ${value || "(missing)"}\n`,
+    ambiguousApp: (n: number, rows: string) =>
+      `${n} apps are registered, so the target app is ambiguous. Choose one with --app <id>:\n${rows}\n`,
     toneToAllLocales:
       "Applying the selected tone to every locale (no automatic translation).\n",
     applying: "Applying to Play Store...\n",
@@ -114,19 +136,25 @@ interface NotesArgs {
   apply: boolean;
   noInteractive: boolean;
   limit: number;
+  appId?: string;
 }
 
-/** `git log --max-count` 상한 — 릴리즈 노트 한 번에 이보다 많은 커밋은 의미가 없고, 큰 수는 git 이 거부한다. */
-const MAX_LIMIT = 10000;
+const MAX_LIMIT = MAX_NOTES_LIMIT;
 
 /** 인자 해석. 잘못된 `--limit` · `-` 로 시작하는 ref 는 "커밋 없음" 으로 조용히 넘기지 않고 오류로 돌려준다. */
 function parseArgs(argv: string[]): NotesArgs | { error: string } {
-  const args: NotesArgs = { to: "HEAD", locales: ["ko", "en-US"], apply: false, noInteractive: false, limit: 30 };
+  const args: NotesArgs = { to: "HEAD", locales: ["ko", "en-US"], apply: false, noInteractive: false, limit: DEFAULT_NOTES_LIMIT };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--from" && argv[i + 1]) args.from = argv[++i];
     if (argv[i] === "--to" && argv[i + 1]) args.to = argv[++i];
     if (argv[i] === "--locale" && argv[i + 1]) args.locales = argv[++i].split(",").map((l) => l.trim());
     if (argv[i] === "--apply") args.apply = true;
+    if (argv[i] === "--app") {
+      // 적용 대상을 정하는 값이라 다음 플래그를 삼키거나 빈 채로 넘어가 자동 선택되지 않게 한다.
+      const raw = argv[++i] ?? "";
+      if (!raw || raw.startsWith("-")) return { error: M().invalidApp(raw) };
+      args.appId = raw;
+    }
     if (argv[i] === "--no-interactive") args.noInteractive = true;
     if (argv[i] === "--limit") {
       const raw = argv[++i] ?? "";
@@ -197,15 +225,46 @@ function generateTemplate(commits: { message: string }[], locales: string[]): Re
   return { concise, detailed, marketing, localized };
 }
 
-function parseFirstApp(text: string): { id: string; packageName?: string; name?: string } | null {
+type RemoteApp = { id: string; packageName?: string; name?: string };
+
+/**
+ * 원격 `list_apps` 결과에서 적용 대상을 고른다. 앱이 하나일 때만 자동으로 고르고, 여럿이면 고르지 않는다 —
+ * 예전엔 첫 번째 앱에 조용히 적용해서, 앱이 둘 이상인 계정에선 다른 앱의 릴리즈 노트를 덮어쓸 수 있었다.
+ */
+function pickSingleApp(text: string): { app: RemoteApp } | { error: string } {
+  let apps: unknown;
   try {
-    const apps = JSON.parse(text);
-    if (Array.isArray(apps) && apps.length > 0) return apps[0] as { id: string; packageName?: string; name?: string };
-  } catch { /* ignore */ }
-  return null;
+    apps = JSON.parse(text);
+  } catch {
+    // 형식이 다르면 고를 수 없다 — 아무 앱에나 적용하지 않고 멈춘다
+    return { error: M().noApps };
+  }
+  if (!Array.isArray(apps) || apps.length === 0) return { error: M().noApps };
+  if (apps.length > 1) {
+    const rows = (apps as RemoteApp[]).map((a) => `  ${a.id}  ${a.name ?? a.packageName ?? ""}`.trimEnd()).join("\n");
+    return { error: M().ambiguousApp(apps.length, rows) };
+  }
+  return { app: apps[0] as RemoteApp };
 }
 
-export const __testing = { parseArgs };
+/** `--app` → 프로젝트 링크(.mimi-seed-link.json) → 등록된 앱이 하나뿐일 때 그 앱. 그 밖에는 적용하지 않는다. */
+async function resolveApplyApp(
+  cfg: { endpoint: string; token: string; webBase: string },
+  explicitAppId?: string,
+): Promise<{ id: string } | { error: string }> {
+  try {
+    const linked = resolveLinkedAppId(await findProjectLink(process.cwd()), cfg.webBase, explicitAppId);
+    if (linked) return { id: linked };
+  } catch (e) {
+    return { error: `${(e as Error).message}\n` };
+  }
+  const appsResult = await mcpCall(cfg.endpoint, cfg.token, "list_apps", {});
+  if (appsResult.isError) return { error: M().listAppsFailed(appsResult.text) };
+  const picked = pickSingleApp(appsResult.text);
+  return "error" in picked ? picked : { id: picked.app.id };
+}
+
+export const __testing = { parseArgs, pickSingleApp };
 
 export async function cmdNotes(argv: string[]): Promise<void> {
   const parsed = parseArgs(argv);
@@ -246,6 +305,17 @@ export async function cmdNotes(argv: string[]): Promise<void> {
     process.stdout.write(kleur.yellow(M().noCommits));
     process.exit(0);
   }
+
+  // 범위를 전체 SHA 로 남긴다 — 태그나 브랜치가 나중에 움직여도 이 초안이 어느 커밋에서 나왔는지 다시 찾을 수 있게.
+  const toSha = resolveCommit(cwd, args.to);
+  if (toSha) process.stdout.write(kleur.dim(M().rangeShas(fromForGit ? resolveCommit(cwd, fromForGit) : null, toSha)));
+  // 범위를 정했을 때만 잘림을 알린다 — 범위 없이 "최근 N개"는 N개만 쓰는 것이 요청 그대로다.
+  // 잘림 판정은 git log 가 --limit 에 닿았는지로 한다: 제목 없는 커밋은 목록에서 빠지지만 rev-list 는 센다.
+  const total = fromForGit ? countCommits(cwd, { from: fromForGit, to: args.to }) : null;
+  if (total !== null && total > args.limit) {
+    process.stdout.write(kleur.yellow(M().truncated(commits.length, total, Math.min(total, MAX_LIMIT))));
+  }
+  if (args.to === "HEAD" && hasUncommittedChanges(cwd)) process.stdout.write(kleur.yellow(M().dirtyTree));
 
   process.stdout.write(kleur.dim(M().analyzing(commits.length)));
 
@@ -297,15 +367,12 @@ export async function cmdNotes(argv: string[]): Promise<void> {
     userSelectedTone = true;
   }
 
-  const appsResult = await mcpCall(cfg.endpoint, cfg.token, "list_apps", {});
-  if (appsResult.isError) {
-    process.stdout.write(kleur.red(M().listAppsFailed(appsResult.text)));
-    return;
-  }
-
-  const app = parseFirstApp(appsResult.text);
-  if (!app) {
-    process.stdout.write(kleur.yellow(M().noApps));
+  // 적용하기로 한 뒤에야 대상 앱을 정한다 — 건너뛸 사용자에게 원격 호출 · 오류를 보이지 않는다.
+  // --apply 로 적용을 요청했는데 대상이 모호하면 실패(exit 1)다. 대화형에서는 안내만 하고 끝낸다.
+  const app = await resolveApplyApp(cfg, args.appId);
+  if ("error" in app) {
+    process.stdout.write(kleur.red(app.error));
+    if (args.apply) process.exit(1);
     return;
   }
 

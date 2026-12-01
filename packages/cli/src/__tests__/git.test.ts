@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getGitLog, getLatestTag, gitBinary, isCommitRef, isGitRepo } from '../git.js';
+import { countCommits, getGitLog, getLatestTag, gitBinary, hasUncommittedChanges, isCommitRef, isGitRepo, resolveCommit } from '../git.js';
 import { absoluteWindowsPathDirs } from '../lib/windows-path.js';
 
 let root: string;
@@ -124,3 +124,90 @@ describe('mimi-seed notes with a bad ref', () => {
   });
 });
 
+
+describe('release range evidence', () => {
+  it('resolves refs to full SHAs and counts the whole range regardless of --limit', () => {
+    git('tag', 'v1.0.0');
+    commit('fix: a');
+    commit('fix: b');
+    commit('fix: c');
+    const head = git('rev-parse', 'HEAD').toString().trim();
+    expect(resolveCommit(repo, 'HEAD')).toBe(head);
+    expect(resolveCommit(repo, 'HEAD')).toHaveLength(40);
+    expect(resolveCommit(repo, 'no-such-ref')).toBeNull();
+    expect(resolveCommit(repo, '--output=x')).toBeNull();
+    expect(getGitLog(repo, { from: 'v1.0.0', limit: 2 })).toHaveLength(2);
+    expect(countCommits(repo, { from: 'v1.0.0' })).toBe(3);
+    expect(countCommits(repo, { from: 'missing' })).toBeNull();
+  });
+
+  it('reports uncommitted changes, including new files', () => {
+    expect(hasUncommittedChanges(repo)).toBe(false);
+    fs.writeFileSync(path.join(repo, 'new.txt'), 'x');
+    expect(hasUncommittedChanges(repo)).toBe(true);
+  });
+});
+
+describe('check: release-notes range block', () => {
+  it('names the tag range with full SHAs and the commit count', async () => {
+    const { renderNotesRange } = await import('../check.js');
+    vi.stubEnv('MIMI_SEED_LANG', 'en');
+    git('tag', 'v1.0.0');
+    commit('fix: a');
+    commit('fix: b');
+    const head = git('rev-parse', 'HEAD').toString().trim();
+    const tagSha = git('rev-parse', 'v1.0.0^{commit}').toString().trim();
+    const out = renderNotesRange(repo, repo);
+    expect(out).toContain(`v1.0.0 (${tagSha}) → HEAD (${head}), 2 commit(s)`);
+    expect(out).not.toContain('uncommitted');
+    fs.writeFileSync(path.join(repo, 'dirty.txt'), 'x');
+    expect(renderNotesRange(repo, repo)).toContain('uncommitted changes');
+    vi.unstubAllEnvs();
+  });
+
+  it('says there is no tag, and is empty outside a git repository', async () => {
+    const { renderNotesRange } = await import('../check.js');
+    vi.stubEnv('MIMI_SEED_LANG', 'en');
+    expect(renderNotesRange(repo, repo)).toContain('No tag yet, so at most the latest 30 commits');
+    expect(renderNotesRange(root)).toBe('');
+    vi.unstubAllEnvs();
+  });
+});
+
+describe('check: release-notes range block edge cases', () => {
+  it('warns when the tag range is longer than the notes default limit', async () => {
+    const { renderNotesRange } = await import('../check.js');
+    vi.stubEnv('MIMI_SEED_LANG', 'en');
+    git('tag', 'v1.0.0');
+    for (let i = 0; i < 31; i++) commit(`fix: ${i}`);
+    expect(renderNotesRange(repo, repo)).toContain('notes uses only the latest 30 by default. To use all 31: --limit 31');
+    vi.unstubAllEnvs();
+  });
+
+  it('points at the checked folder when it is not the current folder', async () => {
+    const { renderNotesRange } = await import('../check.js');
+    vi.stubEnv('MIMI_SEED_LANG', 'en');
+    expect(renderNotesRange(repo, root)).toContain(`run mimi-seed notes in the checked folder (${repo})`);
+    expect(renderNotesRange(repo, repo)).toContain('Draft them: mimi-seed notes');
+    if (process.platform === 'win32') {
+      expect(renderNotesRange(repo, repo.toUpperCase())).toContain('Draft them: mimi-seed notes');
+    }
+    vi.unstubAllEnvs();
+  });
+
+  it('only counts uncommitted changes under the checked folder', async () => {
+    const { renderNotesRange } = await import('../check.js');
+    vi.stubEnv('MIMI_SEED_LANG', 'en');
+    const app = path.join(repo, 'apps', 'mobile');
+    fs.mkdirSync(app, { recursive: true });
+    fs.writeFileSync(path.join(app, 'keep.txt'), 'x');
+    git('add', '.');
+    commit('chore: app folder');
+    fs.writeFileSync(path.join(repo, 'sibling.txt'), 'x');
+    expect(hasUncommittedChanges(repo)).toBe(true);
+    expect(renderNotesRange(app, app)).not.toContain('uncommitted');
+    fs.writeFileSync(path.join(app, 'changed.txt'), 'x');
+    expect(renderNotesRange(app, app)).toContain('uncommitted');
+    vi.unstubAllEnvs();
+  });
+});

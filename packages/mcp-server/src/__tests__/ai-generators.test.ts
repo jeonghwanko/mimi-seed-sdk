@@ -64,6 +64,9 @@ describe('generateReviewReply', () => {
     await generateReviewReply({ reviewText: '업데이트 후 자꾸 crash 나요' });
 
     expect(prompts().user).toContain('버그 리포트입니다');
+    // 이 도구는 수정이 배포됐는지 모른다 — 근거 없이 수정 · 일정을 약속하게 하지 않는다.
+    expect(prompts().user).toContain('수정했다거나 언제 고쳐진다고는 쓰지 마세요');
+    expect(prompts().user).not.toContain('수정 예정');
   });
 
   it('칭찬 리뷰는 긍정 지침으로 간다', async () => {
@@ -175,6 +178,8 @@ describe('generateReleaseNotesFromCommits', () => {
     expect(prompt).toContain('commit-49');
     expect(prompt).not.toContain('commit-50');
     expect(r.rawCommitsUsed).toBe(50);
+    expect(r.rawCommitsGiven).toBe(60);
+    expect(formatGeneratedNotes(r)).toContain('받은 커밋 60개 중 앞 50개만 분석');
   });
 });
 
@@ -195,5 +200,6 @@ describe('formatGeneratedNotes', () => {
   it('다국어가 없으면 빈 섹션을 만들지 않는다', () => {
     const out = formatGeneratedNotes({ tones: [], localized: {}, rawCommitsUsed: 0 });
     expect(out).not.toContain('다국어');
+    expect(out).not.toContain('⚠');
   });
 });

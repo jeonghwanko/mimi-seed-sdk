@@ -7,14 +7,21 @@ const M = catalog(
   {
     toneLabels: { concise: '간결한 버전', detailed: '상세 버전', marketing: '마케팅 버전' } satisfies Record<ReleaseNoteTone, string>,
     header: (n: number) => `🤖 AI 릴리즈 노트 생성 완료 (커밋 ${n}개 분석)\n`,
+    truncated: (used: number, given: number) =>
+      `⚠ 받은 커밋 ${given}개 중 앞 ${used}개만 분석했습니다. 나머지 ${given - used}개는 이 초안에 반영되지 않았습니다.\n`,
     localized: '─── 다국어 ───',
   },
   {
     toneLabels: { concise: 'Concise', detailed: 'Detailed', marketing: 'Marketing' },
     header: (n: number) => `🤖 AI release notes generated (${n} commits analyzed)\n`,
+    truncated: (used: number, given: number) =>
+      `⚠ Only the first ${used} of ${given} commits were analyzed. The other ${given - used} are not reflected in this draft.\n`,
     localized: '─── Localized ───',
   },
 );
+
+/** 프롬프트에 넣는 커밋 상한. 넘으면 앞쪽(호출자가 준 순서)만 쓰고, 결과에 잘렸다고 표시한다. */
+export const MAX_RELEASE_NOTE_COMMITS = 50;
 
 export interface CommitEntry {
   hash?: string;
@@ -32,6 +39,8 @@ export interface GeneratedReleaseNotes {
   tones: ReleaseNotesTone[];
   localized: Record<string, string>;
   rawCommitsUsed: number;
+  /** 호출자가 넘긴 커밋 수. `rawCommitsUsed` 보다 크면 잘린 것이다 (없으면 잘리지 않은 것으로 본다). */
+  rawCommitsGiven?: number;
 }
 
 const TONE_DESCRIPTIONS: Record<string, string> = {
@@ -56,7 +65,7 @@ export async function generateReleaseNotesFromCommits(
   const client = await requireApiKey();
   const { appName = '앱', tones = [...RELEASE_NOTE_TONES], locales = [], maxTokens = RELEASE_NOTES_MAX_TOKENS } = opts;
 
-  const usedCommits = commits.slice(0, 50);
+  const usedCommits = commits.slice(0, MAX_RELEASE_NOTE_COMMITS);
   const commitsText = commitsToText(usedCommits);
   const localeList = locales.length > 0
     ? locales.map((l) => `"${l}": "${LOCALE_NAMES[l] ?? l}로 번역된 간결한 버전"`).join(',\n    ')
@@ -91,12 +100,15 @@ ${commitsText}
     tones: parsed.tones ?? [],
     localized: parsed.localized ?? {},
     rawCommitsUsed: usedCommits.length,
+    rawCommitsGiven: commits.length,
   };
 }
 
 export function formatGeneratedNotes(result: GeneratedReleaseNotes): string {
   const toneLabels: Record<string, string> = M().toneLabels;
   const lines: string[] = [M().header(result.rawCommitsUsed)];
+  const given = result.rawCommitsGiven ?? result.rawCommitsUsed;
+  if (given > result.rawCommitsUsed) lines.push(M().truncated(result.rawCommitsUsed, given));
 
   for (const tone of result.tones) {
     lines.push(`─── ${toneLabels[tone.name] ?? tone.name} ───`);

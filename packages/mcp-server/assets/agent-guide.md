@@ -59,6 +59,7 @@ Use the table to find tool names, then select only the active tools needed for t
 |------|--------------------|
 | First contact / "what's connected?" | `select:mimi_seed_status,mimi_seed_auth_status,mimi_seed_auth_start,mimi_seed_remote_sync_credentials` |
 | Release readiness (either store) | `select:release_status,playstore_check_submission_risks,appstore_check_submission_risks,screenshot_validate` |
+| Release candidate: check → notes draft → apply notes (either store) | `select:release_status,playstore_check_submission_risks,appstore_check_submission_risks,generate_release_notes_from_commits,playstore_update_release_notes,appstore_update_whats_new` |
 | Android Billing compliance | `select:android_check_billing_compliance,playstore_check_submission_risks` |
 | Play Store release | `select:playstore_get_app,playstore_list_tracks,playstore_update_release_notes,playstore_promote_release,playstore_submit_release,playstore_check_submission_risks,playstore_plan_release` |
 | Play Store listing + images | `select:playstore_get_listing,playstore_update_listing,playstore_update_details,playstore_upload_image,playstore_list_images,playstore_replace_images,playstore_delete_all_images` |

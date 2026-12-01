@@ -41,6 +41,7 @@ CI 실행 번호는 스토어 빌드 번호가 아니다. 실제 산출물 버�
    iOS 빌드 연결도 요청받았다면 대상 버전과 빌드를 확인하고, 사용자 승인 후 `appstore_attach_build`로 연결한다.
    준비도 점검에 확인한 Play 트랙과 버전 코드 또는 App Store 버전 ID를 전달한다. 블로커나 점검 미완료가 있으면 노트 적용과 출시를 중단하고 보고한다.
 4. **노트**. Git 커밋을 근거로 초안을 작성한다. SDK 생성을 요청받으면 `generate_release_notes_from_commits`를 사용한다. 정확한 적용 대상, 로캘, 문안을 보여주고 명시 승인을 받는다.
+   초안과 함께 근거를 보여준다: 쓴 커밋 범위(시작·끝 커밋의 전체 SHA), 범위의 커밋 수와 실제로 쓴 수(생성기가 잘랐다고 하면 그 사실), 커밋되지 않은 변경 여부, 3단계에서 확인하지 못했거나 건너뛴 점검과 그 이유. git을 읽을 수 없어 확인하지 못한 값은 지어내지 말고 모른다고 적는다. 범위 끝이 점검·빌드한 커밋과 다르면 적용 전에 사용자에게 알린다.
 5. **적용**:
    - Android는 확인한 트랙과 `versionCode`로 `playstore_update_release_notes`를 호출한다. 요청 범위에 따라 `playstore_promote_release` 또는 `playstore_submit_release`를 진행한다.
    - iOS는 확인한 `versionId`로 `appstore_update_whats_new`를 호출한다. 사용자가 심사 제출도 요청한 경우 `appstore_submit_for_review`를 진행한다.
