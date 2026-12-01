@@ -6,6 +6,7 @@ import { catalog } from "./i18n.js";
 import { mcpCall, MCP_WRITE_TIMEOUT_MS } from "./mcp-client.js";
 import {
   isGitRepo, isCommitRef, getLatestTag, getGitLog, formatCommitsForPrompt, resolveCommit, countCommits, hasUncommittedChanges,
+  DEFAULT_NOTES_LIMIT, MAX_NOTES_LIMIT,
 } from "./git.js";
 import { AI_MODEL, RELEASE_NOTES_MAX_TOKENS, RELEASE_NOTE_TONES, type ReleaseNoteTone } from "#core/ai.js";
 import { loadAnthropic } from "./lib/anthropic.js";
@@ -138,12 +139,11 @@ interface NotesArgs {
   appId?: string;
 }
 
-/** `git log --max-count` 상한 — 릴리즈 노트 한 번에 이보다 많은 커밋은 의미가 없고, 큰 수는 git 이 거부한다. */
-const MAX_LIMIT = 10000;
+const MAX_LIMIT = MAX_NOTES_LIMIT;
 
 /** 인자 해석. 잘못된 `--limit` · `-` 로 시작하는 ref 는 "커밋 없음" 으로 조용히 넘기지 않고 오류로 돌려준다. */
 function parseArgs(argv: string[]): NotesArgs | { error: string } {
-  const args: NotesArgs = { to: "HEAD", locales: ["ko", "en-US"], apply: false, noInteractive: false, limit: 30 };
+  const args: NotesArgs = { to: "HEAD", locales: ["ko", "en-US"], apply: false, noInteractive: false, limit: DEFAULT_NOTES_LIMIT };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--from" && argv[i + 1]) args.from = argv[++i];
     if (argv[i] === "--to" && argv[i + 1]) args.to = argv[++i];

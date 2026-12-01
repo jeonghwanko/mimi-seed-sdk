@@ -93,20 +93,27 @@ export function countCommits(cwd: string, opts: { from?: string; to?: string } =
 }
 
 /** 커밋되지 않은 변경(추적 파일 수정 · 새 파일)이 있는가. HEAD 기준 노트에 그 변경은 들어가지 않는다. */
-export function hasUncommittedChanges(cwd: string): boolean {
+export function hasUncommittedChanges(cwd: string, opts: { here?: boolean } = {}): boolean {
   try {
-    return git(cwd, ["status", "--porcelain"]).trim().length > 0;
+    // here: cwd 아래 변경만 본다 (모노레포에서 이 폴더만 검사했을 때). 기본은 저장소 전체.
+    return git(cwd, ["status", "--porcelain", ...(opts.here ? ["--", "."] : [])]).trim().length > 0;
   } catch {
     // status 를 못 읽으면 경고하지 않는다 — 저장소 여부는 notes 가 isGitRepo 로 먼저 확인했다
     return false;
   }
 }
 
+/** `mimi-seed notes` 가 기본으로 쓰는 최대 커밋 수. `check` 의 범위 블록도 이 값으로 설명한다. */
+export const DEFAULT_NOTES_LIMIT = 30;
+
+/** `notes --limit` 상한 — 이보다 큰 값은 git 이 거부한다. */
+export const MAX_NOTES_LIMIT = 10000;
+
 export function getGitLog(
   cwd: string,
   opts: { from?: string; to?: string; limit?: number } = {},
 ): GitCommit[] {
-  const { from, to = "HEAD", limit = 30 } = opts;
+  const { from, to = "HEAD", limit = DEFAULT_NOTES_LIMIT } = opts;
   // ref 는 --from/--to 인자나 레포의 태그 이름에서 온다. 태그 이름엔 `$(…)`·`;`·`|` 가 허용되므로
   // 셸을 거치지 않는다. `-` 로 시작하면 git 이 옵션(`--output=…`)으로 읽으니 여기서 거부한다 —
   // `--end-of-options` 는 git 2.24+ 라 그 전 버전에선 조용히 커밋 0개가 된다. 끝의 `--` 는 경로와 구분.

@@ -157,19 +157,54 @@ describe('check: release-notes range block', () => {
     commit('fix: b');
     const head = git('rev-parse', 'HEAD').toString().trim();
     const tagSha = git('rev-parse', 'v1.0.0^{commit}').toString().trim();
-    const out = renderNotesRange(repo);
+    const out = renderNotesRange(repo, repo);
     expect(out).toContain(`v1.0.0 (${tagSha}) → HEAD (${head}), 2 commit(s)`);
     expect(out).not.toContain('uncommitted');
     fs.writeFileSync(path.join(repo, 'dirty.txt'), 'x');
-    expect(renderNotesRange(repo)).toContain('uncommitted changes');
+    expect(renderNotesRange(repo, repo)).toContain('uncommitted changes');
     vi.unstubAllEnvs();
   });
 
   it('says there is no tag, and is empty outside a git repository', async () => {
     const { renderNotesRange } = await import('../check.js');
     vi.stubEnv('MIMI_SEED_LANG', 'en');
-    expect(renderNotesRange(repo)).toContain('No tag yet');
+    expect(renderNotesRange(repo, repo)).toContain('No tag yet, so the latest 30 commits');
     expect(renderNotesRange(root)).toBe('');
+    vi.unstubAllEnvs();
+  });
+});
+
+describe('check: release-notes range block edge cases', () => {
+  it('warns when the tag range is longer than the notes default limit', async () => {
+    const { renderNotesRange } = await import('../check.js');
+    vi.stubEnv('MIMI_SEED_LANG', 'en');
+    git('tag', 'v1.0.0');
+    for (let i = 0; i < 31; i++) commit(`fix: ${i}`);
+    expect(renderNotesRange(repo, repo)).toContain('notes uses only the latest 30 by default. To use all 31: --limit 31');
+    vi.unstubAllEnvs();
+  });
+
+  it('points at the checked folder when it is not the current folder', async () => {
+    const { renderNotesRange } = await import('../check.js');
+    vi.stubEnv('MIMI_SEED_LANG', 'en');
+    expect(renderNotesRange(repo, root)).toContain(`run mimi-seed notes in the checked folder (${repo})`);
+    expect(renderNotesRange(repo, repo)).toContain('Draft them: mimi-seed notes');
+    vi.unstubAllEnvs();
+  });
+
+  it('only counts uncommitted changes under the checked folder', async () => {
+    const { renderNotesRange } = await import('../check.js');
+    vi.stubEnv('MIMI_SEED_LANG', 'en');
+    const app = path.join(repo, 'apps', 'mobile');
+    fs.mkdirSync(app, { recursive: true });
+    fs.writeFileSync(path.join(app, 'keep.txt'), 'x');
+    git('add', '.');
+    commit('chore: app folder');
+    fs.writeFileSync(path.join(repo, 'sibling.txt'), 'x');
+    expect(hasUncommittedChanges(repo)).toBe(true);
+    expect(renderNotesRange(app, app)).not.toContain('uncommitted');
+    fs.writeFileSync(path.join(app, 'changed.txt'), 'x');
+    expect(renderNotesRange(app, app)).toContain('uncommitted');
     vi.unstubAllEnvs();
   });
 });
