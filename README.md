@@ -17,6 +17,12 @@
 
 ---
 
+<p align="center">
+  <a href="https://youtu.be/Q0pFAnTo3Yg"><img src="https://i.ytimg.com/vi/Q0pFAnTo3Yg/maxresdefault.jpg" width="480" alt="Mimi Seed introduction video thumbnail" /></a>
+  <br />
+  <a href="https://youtu.be/Q0pFAnTo3Yg">▶ Watch the 1-minute intro on YouTube</a>
+</p>
+
 ## From a code change to a customer reply
 
 Mimi Seed uses **what actually shipped in a version** to guide release, marketing and support work. For example, trace a sign-in fix from its commit to the build that contains it. That version gives the team a common reference for the update announcement, store listing and reply to the customer who reported the issue.

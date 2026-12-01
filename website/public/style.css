@@ -63,10 +63,15 @@ html:lang(en) .hero h1 { font-size: clamp(3.65rem, 5.85vw, 6rem); line-height: .
 .product { position: relative; aspect-ratio: 16 / 9; background: var(--ink); box-shadow: 0 18px 40px -22px rgb(24 42 36 / .45); }
 .video-play, .product iframe { display: block; width: 100%; height: 100%; border: 0; }
 .video-play img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .4s ease; }
+.video-play { position: relative; }
+/* A dimmed poster and a big centred button: the old corner pill sat on the poster's own command pill and read as part of the picture. */
+.video-play::after { content: ""; position: absolute; inset: 0; background: rgb(24 42 36 / .28); transition: background .2s; }
 .video-play:hover img { transform: scale(1.02); }
-.play { position: absolute; left: 16px; bottom: 16px; display: inline-flex; align-items: center; gap: 10px; padding: 9px 16px 9px 12px; border-radius: 999px; color: #fff; background: rgb(24 42 36 / .9); font: 700 .95rem/1 var(--display); letter-spacing: -.01em; transition: background .2s, transform .2s; }
-.play::before { content: ""; width: 26px; height: 26px; border-radius: 50%; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Cpath d='M10 7.5v11l9-5.5z' fill='%23182a24'/%3E%3C/svg%3E") center / 100% no-repeat; }
-.video-play:hover .play, .video-play:focus-visible .play { background: var(--green); transform: translateY(-2px); }
+.play { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: #fff; font: 700 1rem/1 var(--display); letter-spacing: -.01em; text-shadow: 0 1px 8px rgb(24 42 36 / .6); }
+.play::before { content: ""; width: clamp(64px, 9vw, 92px); aspect-ratio: 1; border-radius: 50%; background: var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Cpath d='M10 7.5v11l9-5.5z' fill='%23fff'/%3E%3C/svg%3E") center / 100% no-repeat; box-shadow: 0 0 0 6px rgb(255 255 255 / .35), 0 12px 28px -8px rgb(24 42 36 / .7); transition: transform .2s, box-shadow .2s; }
+.play-label { padding: 7px 14px; border-radius: 999px; background: rgb(24 42 36 / .88); text-shadow: none; }
+.video-play:hover::after, .video-play:focus-visible::after { background: rgb(24 42 36 / .4); }
+.video-play:hover .play::before, .video-play:focus-visible .play::before { transform: scale(1.08); box-shadow: 0 0 0 10px rgb(255 255 255 / .45), 0 14px 32px -8px rgb(24 42 36 / .75); }
 .video-play:focus-visible { outline: 3px solid var(--green); outline-offset: -3px; }
 
 .check { display: grid; grid-template-columns: 1fr minmax(0, .98fr); align-items: center; gap: clamp(24px, 5vw, 76px); padding: clamp(24px, 3vw, 46px); border-radius: 16px; color: #f8faef; background: #203c31; scroll-margin-top: 16px; }
@@ -126,8 +131,7 @@ html:lang(en) .hero h1 { font-size: clamp(3.65rem, 5.85vw, 6rem); line-height: .
   header .lang { padding-left: 12px; }
   .brand { font-size: 1.31rem; gap: 6px; }
   .brand img { width: 32px; height: 32px; }
-  .play { left: 8px; bottom: 8px; padding: 4px; gap: 0; font-size: 0; }
-  .play::before { width: 30px; height: 30px; }
+  .play { gap: 8px; font-size: .9rem; }
   .check { padding: 22px 16px 12px; }
   .command code { font-size: .83rem; }
   .command { padding-left: 10px; gap: 6px; }
