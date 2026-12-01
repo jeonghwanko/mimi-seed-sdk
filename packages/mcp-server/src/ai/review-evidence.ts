@@ -1,6 +1,8 @@
 import { requirePlayStoreAuth } from '../helpers.js';
 import { listTracks } from '../playstore/tools.js';
 import { getReleaseStatus } from '../checks/release-status.js';
+import { friendlyPlayError } from '../playstore/errors.js';
+import type { AppStorePlatform } from '../appstore/release-target.js';
 import { catalog } from '#core/lang.js';
 
 /**
@@ -72,21 +74,27 @@ export async function checkPlayFix(packageName: string, fixedVersionCode: number
     return { ...base, ...judgePlayFix(tracks, fixedVersionCode, reviewVersionCode) };
   } catch (error) {
     // 확인하지 못하면 근거가 없는 것으로 본다 (fail closed).
-    return { ...base, claim: 'none', observed: T().lookupFailed(error instanceof Error ? error.message : String(error)) };
+    return { ...base, claim: 'none', observed: T().lookupFailed(friendlyPlayError(error, packageName).message) };
   }
 }
 
-/** App Store 는 그 버전이 판매 중(READY_FOR_SALE)일 때만 배포된 것으로 본다. 리뷰에 버전 정보가 없어 리뷰어 비교는 없다. */
-export async function checkAppStoreFix(appId: string, version: string): Promise<FixEvidence> {
+/**
+ * App Store 에서 그 버전이 배포된 상태로 보는 값. 판매 중(appStoreState READY_FOR_SALE · appVersionState
+ * READY_FOR_DISTRIBUTION)이거나, 이미 배포됐다가 더 새 버전으로 바뀐 경우(REPLACED_WITH_NEW_VERSION —
+ * 새 버전이 수정을 이어받았다고 본다). 리뷰에 버전 정보가 없어 리뷰어 비교는 없다.
+ */
+const APP_STORE_LIVE = new Set(['READY_FOR_SALE', 'READY_FOR_DISTRIBUTION', 'REPLACED_WITH_NEW_VERSION']);
+
+export async function checkAppStoreFix(appId: string, version: string, platform?: AppStorePlatform): Promise<FixEvidence> {
   const base = { store: 'appstore' as const, fixedIn: version };
   try {
-    const { appStore } = await getReleaseStatus({ appId, version });
+    const { appStore } = await getReleaseStatus({ appId, version, appStorePlatform: platform });
     if (!appStore || 'error' in appStore) {
       return { ...base, claim: 'none', observed: T().lookupFailed(appStore && 'error' in appStore ? String(appStore.error) : '-') };
     }
     if ('found' in appStore && appStore.found === false) return { ...base, claim: 'none', observed: T().appStoreAbsent(version) };
     const state = 'state' in appStore ? String(appStore.state ?? '-') : '-';
-    return { ...base, claim: state === 'READY_FOR_SALE' ? 'shipped' : 'none', observed: T().appStoreState(version, state) };
+    return { ...base, claim: APP_STORE_LIVE.has(state) ? 'shipped' : 'none', observed: T().appStoreState(version, state) };
   } catch (error) {
     return { ...base, claim: 'none', observed: T().lookupFailed(error instanceof Error ? error.message : String(error)) };
   }

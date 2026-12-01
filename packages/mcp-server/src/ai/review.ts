@@ -64,8 +64,10 @@ const SENTIMENT_PROMPTS: Record<string, string> = {
  * 스토어에서 확인한 근거에 따라 수정에 대해 말해도 되는 범위. 감정 지침보다 뒤에 붙여 우선하게 한다 —
  * 근거가 없으면 부정 · 버그 리뷰 어느 쪽이든 수정을 약속하지 않는다.
  */
-function claimPrompt(evidence: FixEvidence): string {
-  const v = evidence.fixedIn;
+function claimPrompt(evidence: FixEvidence | undefined): string {
+  if (!evidence) return NO_FIX_CLAIM;
+  // Play 의 versionCode 는 사용자가 보지 못하는 내부 번호라 답글에는 "최신 버전"으로 쓰게 한다.
+  const v = evidence.store === 'playstore' ? '최신 버전' : evidence.fixedIn;
   switch (evidence.claim) {
     case 'shipped':
       return `수정이 든 버전(${v})이 스토어에 배포됐습니다. 그 버전에 수정이 포함됐다고 알리고 업데이트를 권해도 됩니다. 이 사용자의 문제가 해결됐다고 단정하지는 마세요.`;
@@ -74,9 +76,14 @@ function claimPrompt(evidence: FixEvidence): string {
     case 'reviewer_has_fix':
       return `리뷰어는 이미 수정이 든 버전(${v}) 이상을 쓰고 있습니다. 업데이트하면 해결된다고 쓰지 말고, 문제를 다시 살펴보겠다고 하세요.`;
     default:
-      return '수정이 배포됐다는 근거가 없습니다. 수정했다거나 언제 고쳐진다고 쓰지 마세요.';
+      return NO_FIX_CLAIM;
   }
 }
+
+const NO_FIX_CLAIM = '수정이 배포됐다는 근거가 없습니다. 수정했다거나 언제 고쳐진다고 쓰지 마세요.';
+
+/** 근거가 있으면 버그 리포트 지침에서 "수정 · 일정을 쓰지 말라"는 문장을 빼고 근거 지침에 맡긴다 — 둘이 부딪치지 않게. */
+const BUG_REPORT_WITH_EVIDENCE = '버그 리포트입니다. 제보에 감사하세요.';
 
 export async function generateReviewReply(opts: {
   reviewText: string;
@@ -93,7 +100,9 @@ export async function generateReviewReply(opts: {
 
   const sentiment = detectReviewSentiment(reviewText);
   const sentimentGuide = SENTIMENT_PROMPTS[sentiment] ?? SENTIMENT_PROMPTS.neutral;
-  const guidance = opts.evidence ? `${sentimentGuide} ${claimPrompt(opts.evidence)}` : sentimentGuide;
+  // 근거 지침은 감정과 상관없이 늘 붙인다 — 부정 리뷰 · professional 톤도 근거 없이 "고쳤다"고 쓰지 않게.
+  const baseGuide = opts.evidence && sentiment === 'bug_report' ? BUG_REPORT_WITH_EVIDENCE : sentimentGuide;
+  const guidance = `${baseGuide} ${claimPrompt(opts.evidence)}`;
   const langName = LOCALE_NAMES[language] ?? language;
 
   const response = await client.messages.create({

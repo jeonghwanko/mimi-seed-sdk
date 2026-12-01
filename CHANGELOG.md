@@ -20,7 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- `generate_review_reply` can check a fix version before the reply mentions it. Pass `packageName` + `fixedInVersionCode` (and optionally `reviewVersionCode`) for Play, or `appId` + `fixedInVersion` for the App Store. The tool reads the store itself and sets what the reply may say:
+- `generate_review_reply` can check a fix version before the reply mentions it. Pass `packageName` + `fixedInVersionCode` (and optionally `reviewVersionCode`) for Play, or `appId` + `fixedInVersion` (+ `appStorePlatform` when several Apple platforms share the version) for the App Store. Unpaired arguments are rejected instead of ignored, and Play version codes never appear in the reply. The tool reads the store itself and sets what the reply may say:
   - shipped: "the version with the fix is out"
   - rolling out: "it is rolling out"
   - reviewer already on that build: "we'll look into it again"

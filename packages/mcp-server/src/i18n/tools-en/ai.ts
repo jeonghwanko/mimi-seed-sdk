@@ -30,4 +30,6 @@ export default {
     'App ID for an App Store review. Use together with fixedInVersion.',
   '수정이 들어간 App Store 버전명 (사용자 진술, 예: 1.4.9). 도구가 판매 중인지 확인합니다.':
     'App Store version name that contains the fix (stated by the user, e.g. 1.4.9). The tool checks whether it is on sale.',
+  '같은 버전명이 여러 Apple 플랫폼에 있을 때 확인할 플랫폼.':
+    'Platform to check when the same version name exists on several Apple platforms.',
 } satisfies Record<string, string>;

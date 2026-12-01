@@ -6,9 +6,10 @@ const mocks = vi.hoisted(() => ({
   getReleaseStatus: vi.fn(),
 }));
 
-vi.mock('../playstore/tools.js', () => ({ listTracks: mocks.listTracks }));
-vi.mock('../helpers.js', () => ({ requirePlayStoreAuth: mocks.requirePlayStoreAuth }));
-vi.mock('../checks/release-status.js', () => ({ getReleaseStatus: mocks.getReleaseStatus }));
+// 서버 전체를 띄우는 테스트도 있어 나머지 export 는 원본을 쓴다.
+vi.mock('../playstore/tools.js', async (orig) => ({ ...(await orig<object>()), listTracks: mocks.listTracks }));
+vi.mock('../helpers.js', async (orig) => ({ ...(await orig<object>()), requirePlayStoreAuth: mocks.requirePlayStoreAuth }));
+vi.mock('../checks/release-status.js', async (orig) => ({ ...(await orig<object>()), getReleaseStatus: mocks.getReleaseStatus }));
 
 import { checkAppStoreFix, checkPlayFix, judgePlayFix } from '../ai/review-evidence.js';
 
@@ -62,7 +63,13 @@ describe('checkPlayFix', () => {
 });
 
 describe('checkAppStoreFix', () => {
-  it('판매 중(READY_FOR_SALE)일 때만 shipped', async () => {
+  it.each(['READY_FOR_SALE', 'READY_FOR_DISTRIBUTION', 'REPLACED_WITH_NEW_VERSION'])('%s 면 shipped, 플랫폼을 넘긴다', async (state) => {
+    mocks.getReleaseStatus.mockResolvedValue({ appStore: { state } });
+    expect((await checkAppStoreFix('123', '1.4.9', 'IOS')).claim).toBe('shipped');
+    expect(mocks.getReleaseStatus).toHaveBeenCalledWith({ appId: '123', version: '1.4.9', appStorePlatform: 'IOS' });
+  });
+
+  it('판매 중이 아니면 none', async () => {
     mocks.getReleaseStatus.mockResolvedValue({ appStore: { state: 'READY_FOR_SALE' } });
     expect((await checkAppStoreFix('123', '1.4.9')).claim).toBe('shipped');
     mocks.getReleaseStatus.mockResolvedValue({ appStore: { state: 'PENDING_DEVELOPER_RELEASE' } });
@@ -76,5 +83,37 @@ describe('checkAppStoreFix', () => {
     expect((await checkAppStoreFix('123', '1.4.9')).claim).toBe('none');
     mocks.getReleaseStatus.mockRejectedValue(new Error('401'));
     expect((await checkAppStoreFix('123', '1.4.9')).claim).toBe('none');
+  });
+});
+
+// 서버 전체를 띄워 첫 호출이 느리다 — 전체 스위트를 병렬로 돌릴 때 기본 5초에 걸리지 않게 한다.
+describe('generate_review_reply 인자 짝', { timeout: 30_000 }, () => {
+  // 짝이 안 맞는 인자를 조용히 무시하면, 호출자는 근거를 확인했다고 믿고 근거 없는 답글을 받는다.
+  it.each([
+    [{ packageName: 'com.example.app' }],
+    [{ fixedInVersionCode: 373 }],
+    [{ reviewVersionCode: 372 }],
+    [{ appId: '123' }],
+    [{ fixedInVersion: '1.4.9' }],
+    [{ appId: '123', appStorePlatform: 'IOS' }],
+    [{ packageName: 'com.example.app', fixedInVersionCode: 373, appId: '123', fixedInVersion: '1.4.9' }],
+  ])('%j 는 생성 전에 오류', async (args) => {
+    const { withClient } = await import('./helpers.js');
+    await withClient(async (client) => {
+      const result = await client.callTool({ name: 'generate_review_reply', arguments: { reviewText: 'crash', ...args } });
+      expect(result.isError).toBe(true);
+    });
+    expect(mocks.listTracks).not.toHaveBeenCalled();
+    expect(mocks.getReleaseStatus).not.toHaveBeenCalled();
+  });
+
+  it('versionCode 를 release_status 처럼 숫자 문자열로 줘도 받는다', async () => {
+    const { withClient } = await import('./helpers.js');
+    mocks.listTracks.mockResolvedValue([]);
+    await withClient(async (client) => {
+      // ANTHROPIC_API_KEY 가 없어 생성 단계에서 멈추지만, 그 전에 스토어 확인까지는 간다.
+      await client.callTool({ name: 'generate_review_reply', arguments: { reviewText: 'crash', packageName: 'com.example.app', fixedInVersionCode: '373' } });
+    });
+    expect(mocks.listTracks).toHaveBeenCalled();
   });
 });
