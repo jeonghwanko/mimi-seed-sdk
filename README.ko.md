@@ -17,6 +17,12 @@
 
 ---
 
+<p align="center">
+  <a href="https://youtu.be/ghYQ3xeETak"><img src="https://i.ytimg.com/vi/ghYQ3xeETak/maxresdefault.jpg" width="480" alt="Mimi Seed 소개 영상 썸네일" /></a>
+  <br />
+  <a href="https://youtu.be/ghYQ3xeETak">▶ YouTube에서 1분 소개 영상 보기</a>
+</p>
+
 ## 개발 코드에서 출시와 고객 응대까지
 
 Mimi Seed는 **이번 버전에 실제로 들어간 변경**을 근거로 앱을 운영하는 SDK입니다. 예를 들어 로그인 오류를 고쳤다면, 수정 커밋과 그 수정이 포함된 빌드를 확인합니다. 그다음 같은 버전 정보를 업데이트 공지, 스토어 등록정보, 해당 오류를 신고한 고객에게 보낼 답변에 사용합니다.
