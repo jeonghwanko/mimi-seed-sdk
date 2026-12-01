@@ -8,8 +8,8 @@ export default {
     'App name (for prompt context)',
   '다국어 로케일 목록 (예: ["ko", "en-US", "ja"])':
     'List of locales (e.g. ["ko", "en-US", "ja"])',
-  'Play Store / App Store 리뷰에 대한 AI 답변 초안을 생성합니다. ANTHROPIC_API_KEY 환경변수가 필요합니다. tone: friendly(친근) / professional(정중) / empathetic(공감) / brief(간결) — 기본: friendly language: ko / en / ja / zh 등 — 기본: ko ⚠ 생성된 답변은 초안입니다. 게시 전 반드시 검토하세요. 게시 요청은 해당 리뷰가 속한 스토어에서 미리보기와 명시 승인을 거쳐 처리합니다.':
-    'Generates an AI draft reply to a Play Store / App Store review. Requires the ANTHROPIC_API_KEY environment variable. tone: friendly / professional (polite) / empathetic / brief — default: friendly. language: ko / en / ja / zh, etc. — default: ko. ⚠ The generated reply is a draft. You must review it before posting. A request to post is handled through the store the review belongs to, with a preview and explicit approval.',
+  'Play Store / App Store 리뷰에 대한 AI 답변 초안을 생성합니다. ANTHROPIC_API_KEY 환경변수가 필요합니다. tone: friendly(친근) / professional(정중) / empathetic(공감) / brief(간결) — 기본: friendly language: ko / en / ja / zh 등 — 기본: ko ⚠ 생성된 답변은 초안입니다. 게시 전 반드시 검토하세요. 게시 요청은 해당 리뷰가 속한 스토어에서 미리보기와 명시 승인을 거쳐 처리합니다. 수정 버전을 주면(Play: packageName + fixedInVersionCode, App Store: appId + fixedInVersion) 스토어에서 그 버전의 배포 상태를 직접 확인하고, 확인된 만큼만 수정에 대해 쓰게 합니다. 주지 않으면 수정 · 일정을 언급하지 않습니다.':
+    'Generates an AI draft reply to a Play Store / App Store review. Requires the ANTHROPIC_API_KEY environment variable. tone: friendly / professional (polite) / empathetic / brief — default: friendly. language: ko / en / ja / zh, etc. — default: ko. ⚠ The generated reply is a draft. You must review it before posting. A request to post is handled through the store the review belongs to, with a preview and explicit approval. If you pass the fix version (Play: packageName + fixedInVersionCode, App Store: appId + fixedInVersion), the tool checks the rollout of that version in the store itself and lets the reply mention the fix only as far as that check supports. Without it, the reply mentions no fix or timeline.',
   '리뷰 원문':
     'Original review text',
   '별점 (1~5)':
@@ -20,4 +20,14 @@ export default {
     'Reply language code (default: ko)',
   '개발자/팀 이름':
     'Developer/team name',
+  'Play 리뷰일 때 패키지명. fixedInVersionCode 와 함께 씁니다.':
+    'Package name for a Play review. Use together with fixedInVersionCode.',
+  '수정이 들어간 Play versionCode (사용자 진술). 도구가 프로덕션 트랙 배포 여부를 확인합니다.':
+    'Play versionCode that contains the fix (stated by the user). The tool checks whether it is on the production track.',
+  '리뷰를 쓴 빌드의 versionCode (playstore_list_reviews 의 appVersionCode).':
+    'versionCode of the build the review was written on (appVersionCode from playstore_list_reviews).',
+  'App Store 리뷰일 때 앱 ID. fixedInVersion 과 함께 씁니다.':
+    'App ID for an App Store review. Use together with fixedInVersion.',
+  '수정이 들어간 App Store 버전명 (사용자 진술, 예: 1.4.9). 도구가 판매 중인지 확인합니다.':
+    'App Store version name that contains the fix (stated by the user, e.g. 1.4.9). The tool checks whether it is on sale.',
 } satisfies Record<string, string>;

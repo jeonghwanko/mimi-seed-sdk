@@ -58,7 +58,11 @@ const ALLOW: Readonly<Record<string, ReadonlyArray<readonly [literal: string, re
     ["'앱'", 'Claude 에 보내는 리뷰 답변 프롬프트 (모델 입력, #core/ai.ts 계약). 답변 언어는 language 파라미터가 정한다'],
     ["`앱 개발자를 대신해 스토어 리뷰에 답변하는 전문가입니다. ${langName}로 150자 이내로 답변하세요. ${TONE_GUIDES[tone] ?? TONE_GUIDES.friendly} 개발자 이름: ${developerName ?? '개발팀'}`", 'Claude 에 보내는 리뷰 답변 프롬프트 (모델 입력, #core/ai.ts 계약). 답변 언어는 language 파라미터가 정한다'],
     ["`앱: ${appName}\\n${rating !== undefined ? `", 'Claude 에 보내는 리뷰 답변 프롬프트 (모델 입력, #core/ai.ts 계약). 답변 언어는 language 파라미터가 정한다'],
-    ["` : ''}리뷰: \"${reviewText}\"\\n\\n지침: ${SENTIMENT_PROMPTS[sentiment] ?? SENTIMENT_PROMPTS.neutral}\\n\\nJSON으로만 응답: { \"reply\": \"답변 텍스트\" }`", 'Claude 에 보내는 리뷰 답변 프롬프트 (모델 입력, #core/ai.ts 계약). 답변 언어는 language 파라미터가 정한다'],
+    ["` : ''}리뷰: \"${reviewText}\"\\n\\n지침: ${guidance}\\n\\nJSON으로만 응답: { \"reply\": \"답변 텍스트\" }`", 'Claude 에 보내는 리뷰 답변 프롬프트 (모델 입력, #core/ai.ts 계약). 답변 언어는 language 파라미터가 정한다'],
+    ["`수정이 든 버전(${v})이 스토어에 배포됐습니다. 그 버전에 수정이 포함됐다고 알리고 업데이트를 권해도 됩니다. 이 사용자의 문제가 해결됐다고 단정하지는 마세요.`", 'Claude 에 보내는 수정 근거 지침 (모델 입력). 답변 언어는 language 파라미터가 정한다'],
+    ["`수정이 든 버전(${v})이 순차 배포 중입니다. 그 버전에 수정이 포함돼 순차적으로 배포되고 있다고까지만 쓰고, 해결됐다고 단정하지 마세요.`", 'Claude 에 보내는 수정 근거 지침 (모델 입력). 답변 언어는 language 파라미터가 정한다'],
+    ["`리뷰어는 이미 수정이 든 버전(${v}) 이상을 쓰고 있습니다. 업데이트하면 해결된다고 쓰지 말고, 문제를 다시 살펴보겠다고 하세요.`", 'Claude 에 보내는 수정 근거 지침 (모델 입력). 답변 언어는 language 파라미터가 정한다'],
+    ["'수정이 배포됐다는 근거가 없습니다. 수정했다거나 언제 고쳐진다고 쓰지 마세요.'", 'Claude 에 보내는 수정 근거 지침 (모델 입력). 답변 언어는 language 파라미터가 정한다'],
   ],
   'lib/tool-menu.ts': [
     ["'Mobile Store · 원스토어'", 'lang 인자로 고르는 메뉴의 ko 문구 — en 짝이 같은 객체에 있다'],

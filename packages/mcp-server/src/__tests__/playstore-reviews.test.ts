@@ -82,7 +82,7 @@ describe('listReviews', () => {
       reviewId: 'review-1',
       authorName: 'Reviewer',
       comments: [
-        { userComment: { text: 'Points disappeared', starRating: 1, lastModified: { seconds: '100' } } },
+        { userComment: { text: 'Points disappeared', starRating: 1, lastModified: { seconds: '100' }, appVersionCode: 372, appVersionName: '1.4.8' } },
         { developerComment: { text: 'Please contact support', lastModified: { seconds: '200' } } },
       ],
     }] } });
@@ -92,7 +92,7 @@ describe('listReviews', () => {
       authorName: 'Reviewer',
       developerComment: { text: 'Please contact support', lastModified: '200' },
       comments: [
-        { text: 'Points disappeared', starRating: 1, lastModified: '100', deviceMetadata: undefined },
+        { text: 'Points disappeared', starRating: 1, lastModified: '100', deviceMetadata: undefined, appVersionCode: 372, appVersionName: '1.4.8' },
         { developerComment: { text: 'Please contact support', lastModified: '200' } },
       ],
     }]);

@@ -20,6 +20,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- `generate_review_reply` can check a fix version before the reply mentions it. Pass `packageName` + `fixedInVersionCode` (and optionally `reviewVersionCode`) for Play, or `appId` + `fixedInVersion` for the App Store. The tool reads the store itself and sets what the reply may say:
+  - shipped: "the version with the fix is out"
+  - rolling out: "it is rolling out"
+  - reviewer already on that build: "we'll look into it again"
+  - otherwise: nothing about a fix or timeline
+
+  The result shows the store check separately from the user-stated "fix is in this version", which the tool cannot verify.
+- `playstore_list_reviews` includes `appVersionCode` / `appVersionName`, the build each review was written on.
+- The `review-inbox` prompt and the `playstore-publish` skill tell agents to confirm the fix version, show the review's build, and say only what the store confirms.
 - `mimi-seed check --local` now ends with the commit range `mimi-seed notes` would use for the same release candidate. It shows the latest tag → HEAD as full SHAs, the commit count, and a note when the count is over notes' default 30. It warns when uncommitted changes in the checked folder mean the check and the notes are looking at different candidates.
 - Release Doctor output lists what this run checked, including when the Firebase Cloud Messaging scan stopped at the source-file cap.
 - A `select:` batch in the agent guide for one release candidate: check → release-notes draft → apply notes.

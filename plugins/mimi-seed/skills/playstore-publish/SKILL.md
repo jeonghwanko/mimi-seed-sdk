@@ -68,6 +68,9 @@ mimi-seed MCP 서버(`@yoonion/mimi-seed-mcp`)의 Google Play 도구로 스토�
 미답변 리뷰는 `playstore_list_reviews`의 미답변 필터와 페이지 크기를 지정해 조회한다.
 결과가 비어 있어도 다음 페이지가 있을 수 있다. 더 읽어야 하면 페이지 토큰을 사용하되 이미 사용한 토큰이 다시 나오면 중단하고 확인한 범위를 보고한다. 중복 리뷰 ID는 건너뛴다.
 초안은 리뷰 내용으로 직접 작성한다. 사용자가 SDK 생성을 지정하면 `generate_review_reply`를 사용한다.
+수정 소식은 확인된 만큼만 쓴다. 리뷰의 `appVersionCode`(리뷰를 쓸 때의 빌드)를 함께 보여주고, 수정이 든 versionCode를 사용자에게 확인받는다.
+생성기에 `packageName` · `fixedInVersionCode` · `reviewVersionCode`를 넘기면 도구가 프로덕션 트랙 배포 상태를 직접 확인해 허용 표현을 정한다. 직접 쓸 때는 `release_status`로 확인한다.
+배포가 확인돼도 "그 버전에 수정이 포함됐다"까지만 쓰고, 이 사용자의 문제가 해결됐다고 단정하지 않는다. 리뷰어가 이미 수정 버전 이상을 쓰고 있으면 업데이트로 해결된다고 쓰지 않는다.
 게시 요청이 들어오면 `playstore_reply_review`로 미리보기를 받고 명시 승인 후 게시한다.
 기존 답변이 있는 리뷰에 게시하면 해당 답변이 교체된다.
 설치·평점 추이는 `playstore_get_statistics`로 읽는다.

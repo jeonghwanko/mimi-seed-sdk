@@ -131,6 +131,40 @@ describe('generateReviewReply', () => {
     expect(output).toContain('명시 승인');
     expect(output).not.toMatch(/(?:playstore|appstore)_reply_review/);
   });
+
+  // 수정에 대해 말해도 되는 범위는 도구가 스토어에서 확인한 근거로만 정해진다.
+  describe('수정 근거', () => {
+    const evidence = (claim: 'none' | 'rolling_out' | 'shipped' | 'reviewer_has_fix') =>
+      ({ claim, store: 'playstore' as const, fixedIn: '373', observed: 'store said so' });
+
+    it.each([
+      ['shipped', '수정이 든 버전(373)이 스토어에 배포됐습니다', '해결됐다고 단정하지는 마세요'],
+      ['rolling_out', '순차 배포 중입니다', '해결됐다고 단정하지 마세요'],
+      ['reviewer_has_fix', '이미 수정이 든 버전(373) 이상', '업데이트하면 해결된다고 쓰지 말고'],
+      ['none', '수정이 배포됐다는 근거가 없습니다', '언제 고쳐진다고 쓰지 마세요'],
+    ] as const)('%s 이면 그 범위만 허용하는 지침을 감정 지침 뒤에 붙인다', async (claim, allowed, limit) => {
+      mocks.create.mockResolvedValue(reply('{"reply":"ok"}'));
+      await generateReviewReply({ reviewText: '업데이트 후 crash 나요', evidence: evidence(claim) });
+      const user = prompts().user;
+      expect(user).toContain(allowed);
+      expect(user).toContain(limit);
+      expect(user.indexOf('버그 리포트입니다')).toBeLessThan(user.indexOf(allowed));
+    });
+
+    it('근거가 있으면 결과에 확인 내용과 사용자 진술을 구분해 보여준다', async () => {
+      mocks.create.mockResolvedValue(reply('{"reply":"ok"}'));
+      const out = formatReviewReply(await generateReviewReply({ reviewText: 'crash', evidence: evidence('shipped') }));
+      expect(out).toContain('─── 수정 근거 ───');
+      expect(out).toContain('스토어 확인: store said so');
+      expect(out).toContain('사용자 진술(확인 안 됨): 수정이 373에 들어 있음');
+    });
+
+    it('근거가 없으면 근거 블록을 만들지 않는다', async () => {
+      mocks.create.mockResolvedValue(reply('{"reply":"ok"}'));
+      const out = formatReviewReply(await generateReviewReply({ reviewText: 'crash' }));
+      expect(out).not.toContain('수정 근거');
+    });
+  });
 });
 
 describe('generateReleaseNotesFromCommits', () => {
