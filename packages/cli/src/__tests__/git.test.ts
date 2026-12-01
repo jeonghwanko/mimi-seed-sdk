@@ -168,7 +168,7 @@ describe('check: release-notes range block', () => {
   it('says there is no tag, and is empty outside a git repository', async () => {
     const { renderNotesRange } = await import('../check.js');
     vi.stubEnv('MIMI_SEED_LANG', 'en');
-    expect(renderNotesRange(repo, repo)).toContain('No tag yet, so the latest 30 commits');
+    expect(renderNotesRange(repo, repo)).toContain('No tag yet, so at most the latest 30 commits');
     expect(renderNotesRange(root)).toBe('');
     vi.unstubAllEnvs();
   });
@@ -189,6 +189,9 @@ describe('check: release-notes range block edge cases', () => {
     vi.stubEnv('MIMI_SEED_LANG', 'en');
     expect(renderNotesRange(repo, root)).toContain(`run mimi-seed notes in the checked folder (${repo})`);
     expect(renderNotesRange(repo, repo)).toContain('Draft them: mimi-seed notes');
+    if (process.platform === 'win32') {
+      expect(renderNotesRange(repo, repo.toUpperCase())).toContain('Draft them: mimi-seed notes');
+    }
     vi.unstubAllEnvs();
   });
 

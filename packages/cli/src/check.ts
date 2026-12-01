@@ -49,7 +49,7 @@ const M = catalog(
     rangeOverLimit: (limit: number, count: number, canRaise: boolean) =>
       `  ! notes 는 기본으로 최근 ${limit}개만 씁니다. ${canRaise ? `${count}개 모두 쓰려면 --limit ${count}, 아니면 ` : ""}--from 으로 범위를 좁히세요.`,
     rangeNoTag: (head: string, limit: number) =>
-      `  태그가 없어 HEAD (${head}) 기준 최근 ${limit}개 커밋을 씁니다. 지난 출시 지점이 있으면 --from 으로 정하세요.`,
+      `  태그가 없어 HEAD (${head}) 기준 최근 커밋을 최대 ${limit}개까지 씁니다. 지난 출시 지점이 있으면 --from 으로 정하세요.`,
     rangeDirty:
       "  ! 이 폴더에 커밋되지 않은 변경이 있습니다. 위 점검은 이 변경까지 봤지만 공지 초안은 커밋만 봅니다 — 같은 후보를 보려면 먼저 커밋하세요.",
     rangeNext: "  초안 만들기: mimi-seed notes",
@@ -92,7 +92,7 @@ const M = catalog(
     rangeOverLimit: (limit: number, count: number, canRaise: boolean) =>
       `  ! notes uses only the latest ${limit} by default. ${canRaise ? `To use all ${count}: --limit ${count}, or n` : "N"}arrow the range with --from.`,
     rangeNoTag: (head: string, limit: number) =>
-      `  No tag yet, so the latest ${limit} commits up to HEAD (${head}) are used. Set the last release point with --from.`,
+      `  No tag yet, so at most the latest ${limit} commits ending at HEAD (${head}) are used. Set the last release point with --from.`,
     rangeDirty:
       "  ! This folder has uncommitted changes. The check above saw them, but release notes only see commits — commit first so both look at the same candidate.",
     rangeNext: "  Draft them: mimi-seed notes",
@@ -126,6 +126,16 @@ export function devEnginesCheckCommand(platform: NodeJS.Platform): string {
  * 같은 출시 후보를 보도록 `notes` 가 쓸 커밋 범위를 점검 결과 옆에 보여준다. 점검은 작업 트리를 보고 노트는
  * 커밋을 보므로, 커밋되지 않은 변경이 있으면 둘이 다른 대상을 본다는 것도 함께 알린다. git 저장소가 아니면 비운다.
  */
+/** 같은 폴더인가 — 심볼릭 링크와 Windows 드라이브 · 대소문자 차이를 맞춘 뒤 비교한다. */
+function sameFolder(a: string, b: string): boolean {
+  const norm = (p: string) => {
+    let real = path.resolve(p);
+    try { real = fs.realpathSync.native(real); } catch { /* 없는 경로면 resolve 결과로 비교한다 */ }
+    return process.platform === "win32" ? real.toLowerCase() : real;
+  };
+  return norm(a) === norm(b);
+}
+
 export function renderNotesRange(projectPath: string, cwd: string = process.cwd()): string {
   if (!isGitRepo(projectPath)) return "";
   const head = resolveCommit(projectPath, "HEAD");
@@ -145,7 +155,7 @@ export function renderNotesRange(projectPath: string, cwd: string = process.cwd(
   // 점검은 projectPath 아래만 봤다 — 모노레포 옆 패키지의 변경으로 "점검이 본 변경"이라고 말하지 않게 범위를 맞춘다.
   if (hasUncommittedChanges(projectPath, { here: true })) lines.push(m.rangeDirty);
   // notes 에는 --path 가 없어 현재 폴더의 저장소를 쓴다. 다른 폴더를 점검했다면 그 폴더에서 실행하라고 안내한다.
-  lines.push(path.resolve(projectPath) === path.resolve(cwd) ? m.rangeNext : m.rangeNextAt(projectPath));
+  lines.push(sameFolder(projectPath, cwd) ? m.rangeNext : m.rangeNextAt(projectPath));
   return `\n${lines.join("\n")}\n`;
 }
 
