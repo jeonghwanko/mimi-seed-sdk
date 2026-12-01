@@ -147,3 +147,29 @@ describe('release range evidence', () => {
     expect(hasUncommittedChanges(repo)).toBe(true);
   });
 });
+
+describe('check: release-notes range block', () => {
+  it('names the tag range with full SHAs and the commit count', async () => {
+    const { renderNotesRange } = await import('../check.js');
+    vi.stubEnv('MIMI_SEED_LANG', 'en');
+    git('tag', 'v1.0.0');
+    commit('fix: a');
+    commit('fix: b');
+    const head = git('rev-parse', 'HEAD').toString().trim();
+    const tagSha = git('rev-parse', 'v1.0.0^{commit}').toString().trim();
+    const out = renderNotesRange(repo);
+    expect(out).toContain(`v1.0.0 (${tagSha}) → HEAD (${head}), 2 commit(s)`);
+    expect(out).not.toContain('uncommitted');
+    fs.writeFileSync(path.join(repo, 'dirty.txt'), 'x');
+    expect(renderNotesRange(repo)).toContain('uncommitted changes');
+    vi.unstubAllEnvs();
+  });
+
+  it('says there is no tag, and is empty outside a git repository', async () => {
+    const { renderNotesRange } = await import('../check.js');
+    vi.stubEnv('MIMI_SEED_LANG', 'en');
+    expect(renderNotesRange(repo)).toContain('No tag yet');
+    expect(renderNotesRange(root)).toBe('');
+    vi.unstubAllEnvs();
+  });
+});

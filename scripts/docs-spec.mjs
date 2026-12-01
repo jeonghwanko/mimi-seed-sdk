@@ -355,6 +355,14 @@ export const batches = [
     fallbackFor: ['checks'],
   },
   {
+    // 한 출시 후보를 점검 → 노트 초안 → 노트 적용까지 한 번에 다룰 때. 스토어별 출시 배치보다 좁다.
+    goal: 'Release candidate: check → notes draft → apply notes (either store)',
+    tools: [
+      'release_status', 'playstore_check_submission_risks', 'appstore_check_submission_risks',
+      'generate_release_notes_from_commits', 'playstore_update_release_notes', 'appstore_update_whats_new',
+    ],
+  },
+  {
     goal: 'Android Billing compliance',
     tools: ['android_check_billing_compliance', 'playstore_check_submission_risks'],
   },

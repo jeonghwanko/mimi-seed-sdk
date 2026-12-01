@@ -5,6 +5,7 @@ import { getEffectiveConfig } from "./config.js";
 import { renderReleaseDoctor } from "#core/checks/release-doctor-render.js";
 import { scanReleaseDoctor } from "#core/checks/release-doctor.js";
 import { catalog } from "./i18n.js";
+import { countCommits, getLatestTag, hasUncommittedChanges, isGitRepo, resolveCommit } from "./git.js";
 import { mcpCall } from "./mcp-client.js";
 import { resolveLang } from "#core/lang.js";
 import { telemetryNotice, usageRun } from "./telemetry.js";
@@ -42,6 +43,14 @@ const M = catalog(
     preview: "  미리보기: mimi-seed deploy --dry-run\n\n",
     ready: "✓ 출시 준비 완료!\n",
     notReady: (score: number) => `아직 ${score}/100 — 위 다음 단계를 진행하세요.\n`,
+    rangeTitle: "공지 초안 범위 (mimi-seed notes 기준):",
+    rangeFromTag: (tag: string, from: string, head: string, count: number | null) =>
+      `  ${tag} (${from}) → HEAD (${head})${count === null ? "" : `, 커밋 ${count}개`}`,
+    rangeNoTag: (head: string) =>
+      `  태그가 없어 HEAD (${head}) 기준 최근 커밋을 씁니다. 지난 출시 지점이 있으면 --from 으로 정하세요.`,
+    rangeDirty:
+      "  ! 커밋되지 않은 변경이 있습니다. 위 점검은 이 변경까지 봤지만 공지 초안은 커밋만 봅니다 — 같은 후보를 보려면 먼저 커밋하세요.",
+    rangeNext: "  초안 만들기: mimi-seed notes",
   },
   {
     noAccount: "For remote commands, set MIMI_SEED_WEB_BASE to your team console and run `mimi-seed init`.\n",
@@ -74,6 +83,14 @@ const M = catalog(
     preview: "  Preview: mimi-seed deploy --dry-run\n\n",
     ready: "✓ Ready to launch!\n",
     notReady: (score: number) => `Still ${score}/100 — work through the next steps above.\n`,
+    rangeTitle: "Release-notes range (what mimi-seed notes would use):",
+    rangeFromTag: (tag: string, from: string, head: string, count: number | null) =>
+      `  ${tag} (${from}) → HEAD (${head})${count === null ? "" : `, ${count} commit(s)`}`,
+    rangeNoTag: (head: string) =>
+      `  No tag yet, so recent commits up to HEAD (${head}) are used. Set the last release point with --from.`,
+    rangeDirty:
+      "  ! There are uncommitted changes. The check above saw them, but release notes only see commits — commit first so both look at the same candidate.",
+    rangeNext: "  Draft them: mimi-seed notes",
   },
 );
 
@@ -97,6 +114,29 @@ export function devEnginesCheckCommand(platform: NodeJS.Platform): string {
     ? "$p = New-Item -ItemType Directory (Join-Path $env:TEMP ([guid]::NewGuid())); "
       + "npx -y --prefix $p.FullName mimi-seed check --local --path . --fail-on-blocker"
     : "npx -y --prefix \"$(mktemp -d)\" mimi-seed check --local --path . --fail-on-blocker";
+}
+
+/**
+ * 같은 출시 후보를 보도록 `notes` 가 쓸 커밋 범위를 점검 결과 옆에 보여준다. 점검은 작업 트리를 보고 노트는
+ * 커밋을 보므로, 커밋되지 않은 변경이 있으면 둘이 다른 대상을 본다는 것도 함께 알린다. git 저장소가 아니면 비운다.
+ */
+export function renderNotesRange(projectPath: string): string {
+  if (!isGitRepo(projectPath)) return "";
+  const head = resolveCommit(projectPath, "HEAD");
+  if (!head) return "";
+  const m = M();
+  const tag = getLatestTag(projectPath);
+  const lines = [m.rangeTitle];
+  if (tag) {
+    const from = resolveCommit(projectPath, `refs/tags/${tag}`);
+    const count = countCommits(projectPath, { from: `refs/tags/${tag}`, to: "HEAD" });
+    lines.push(m.rangeFromTag(tag, from ?? "?", head, count));
+  } else {
+    lines.push(m.rangeNoTag(head));
+  }
+  if (hasUncommittedChanges(projectPath)) lines.push(m.rangeDirty);
+  lines.push(m.rangeNext);
+  return `\n${lines.join("\n")}\n`;
 }
 
 export interface CheckArgs {
@@ -182,6 +222,7 @@ export async function cmdCheck(argv: string[]): Promise<void> {
         ? `${JSON.stringify(report, null, 2)}\n`
         : renderReleaseDoctor(report, resolveLang()));
       if (!args.json && !process.env.CI) {
+        process.stdout.write(renderNotesRange(args.projectPath));
         process.stdout.write((declaresDevEngines(args.projectPath)
           ? M().localNextDevEngines(devEnginesCheckCommand(process.platform))
           : M().localNext) + telemetryNotice());
