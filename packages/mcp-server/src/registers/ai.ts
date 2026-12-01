@@ -11,7 +11,7 @@ export function registerAiTools(server: ToolRegistrar) {
       'git 커밋 내역을 받아 Claude AI로 앱 스토어용 릴리즈 노트를 생성합니다.',
       '3가지 톤(간결/상세/마케팅)과 다국어 버전을 동시에 생성합니다.',
       'ANTHROPIC_API_KEY 환경변수가 필요합니다.',
-      'commits: [{ message, author?, date? }] 형태로 전달하세요.',
+      'commits: [{ message, author?, date? }] 형태로 전달하세요. 앞에서부터 최대 50개만 분석하며, 넘으면 결과에 잘렸다고 표시합니다.',
       'locales: 다국어 생성할 로케일 배열 (예: ["ko", "en-US", "ja"])',
       '초안을 반환합니다. 적용 요청은 대상 스토어와 버전, 문안을 확인하고 승인받은 뒤 처리합니다.',
     ].join(' '),

@@ -68,6 +68,40 @@ export function isCommitRef(cwd: string, ref: string): boolean {
   }
 }
 
+/** ref 를 전체 커밋 SHA 로 푼다. 출력에 남기는 범위가 나중에 태그 이동 · 브랜치 이동과 상관없이 같은 커밋을 가리키게. */
+export function resolveCommit(cwd: string, ref: string): string | null {
+  if (ref.startsWith("-")) return null;
+  try {
+    return git(cwd, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).trim() || null;
+  } catch {
+    // 없는 ref · 커밋 없는 새 저장소 — 범위 줄에 SHA 를 붙이지 않을 뿐이다
+    return null;
+  }
+}
+
+/** 범위 안의 커밋 수 (`--limit` 과 무관한 전체). 사용한 커밋이 이보다 적으면 잘렸다고 알려야 한다. */
+export function countCommits(cwd: string, opts: { from?: string; to?: string } = {}): number | null {
+  const { from, to = "HEAD" } = opts;
+  if (from?.startsWith("-") || to.startsWith("-")) return null;
+  try {
+    const n = Number(git(cwd, ["rev-list", "--count", from ? `${from}..${to}` : to, "--"]).trim());
+    return Number.isInteger(n) ? n : null;
+  } catch {
+    // 셀 수 없으면 잘림 안내만 생략한다 — 커밋 목록 자체는 getGitLog 가 따로 읽는다
+    return null;
+  }
+}
+
+/** 커밋되지 않은 변경(추적 파일 수정 · 새 파일)이 있는가. HEAD 기준 노트에 그 변경은 들어가지 않는다. */
+export function hasUncommittedChanges(cwd: string): boolean {
+  try {
+    return git(cwd, ["status", "--porcelain"]).trim().length > 0;
+  } catch {
+    // status 를 못 읽으면 경고하지 않는다 — 저장소 여부는 notes 가 isGitRepo 로 먼저 확인했다
+    return false;
+  }
+}
+
 export function getGitLog(
   cwd: string,
   opts: { from?: string; to?: string; limit?: number } = {},

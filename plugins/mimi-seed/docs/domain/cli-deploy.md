@@ -23,7 +23,7 @@ Routed by `main()` in `cli/src/index.ts`:
 | `doctor` | `doctor.ts` | environment diagnostics (token · Node · Git · project · CI). Exits `0` by default even with ✗ rows — it is the final "verify" step of the install skill and getting-started guide, where a ✗ is often expected. `--strict` exits `1` on any ✗ (the CI gate); `--json` prints the report (with `ok`) instead. The cloud token is only a failure when remote use is configured (a usable console URL in `MIMI_SEED_WEB_BASE` or the project link) — local-stdio-only users get a ⚠. A platform credential (App Store Connect) fails only when that platform is detected in the project, the same rule as `setup` / `missingRequired()` |
 | `check` | `check.ts` | pre-release readiness. With no connected remote account (or `--local`), runs the bundled no-login Release Doctor in-process; connected users retain the remote score. `--fail-on-blocker` is the CI gate |
 | `telemetry` | `telemetry.ts` | opt-in SDK usage measurement and consent settings; projects are represented by installation-salted hashes |
-| `notes` | `notes.ts` | release notes: git log → AI → optional store apply |
+| `notes` | `notes.ts` | release notes: git log → AI → optional store apply. Prints the range as full SHAs, says when `--limit` cut the range short, and warns about uncommitted changes when the range ends at HEAD. `--apply` targets `--app`, else the project link, else the only registered app — it refuses when several apps are registered, never picking the first |
 | `review` | `review.ts` | AI review-reply draft → optional Play post |
 | `deploy` | `deploy.ts` | full pipeline: CI build → check → notes → apply |
 | `mcp` | `mcp-config.ts` | print / write Claude Code & Codex MCP registration |

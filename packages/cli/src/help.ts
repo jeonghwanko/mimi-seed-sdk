@@ -73,9 +73,10 @@ ${kleur.dim("setup 마법사가 첫 실행 때 물어보므로 보통은 직접 
   --from <ref>        시작 커밋/태그 (기본: 최신 태그)
   --to <ref>          끝 커밋 (기본: HEAD)
   --locale ko,en-US   대상 로케일 (쉼표 구분)
-  --apply             생성 후 스토어에 바로 적용
+  --apply             생성 후 Play Store 릴리즈 노트에 바로 적용
+  --app <id>          적용할 앱 (없으면 프로젝트 링크, 앱이 하나뿐일 때만 자동 선택)
   --no-interactive    CI 모드 (프롬프트 없음)
-  --limit <n>         최대 커밋 수 (기본: 30)`,
+  --limit <n>         최대 커밋 수 (기본: 30, 범위가 더 길면 잘렸다고 표시)`,
       check: `${kleur.bold("mimi-seed check")} — 출시 전 Readiness 점검
 
 옵션:
@@ -227,9 +228,10 @@ Options:
   --from <ref>        start commit/tag (default: latest tag)
   --to <ref>          end commit (default: HEAD)
   --locale ko,en-US   target locales (comma-separated)
-  --apply             push to the stores right after generating
+  --apply             push to the Play Store release notes right after generating
+  --app <id>          app to apply to (else the project link; auto-picked only when one app is registered)
   --no-interactive    CI mode (no prompts)
-  --limit <n>         max commits (default: 30)`,
+  --limit <n>         max commits (default: 30; the output says when the range was longer)`,
       check: `${kleur.bold("mimi-seed check")} — pre-release readiness check
 
 Options:

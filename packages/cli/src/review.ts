@@ -29,7 +29,7 @@ const M = catalog(
       negative:
         "부정적인 리뷰. 먼저 불편을 사과하고, 문제 해결 의지를 보여줘. 가능하면 지원 채널로 유도.",
       neutral: "중립적인 리뷰. 피드백에 감사하고 개선 노력을 약속.",
-      bug_report: "버그 리포트. 문제를 확인했음을 알리고, 수정 예정임을 전달.",
+      bug_report: "버그 리포트. 제보에 감사하고 살펴보겠다고 알려. 수정했다거나 언제 고쳐진다고는 쓰지 마.",
       feature_request: "기능 요청. 피드백에 감사하고, 검토하겠다고 약속.",
     } satisfies Record<ReviewSentiment, string>,
     localeNames: { ko: "한국어", en: "영어", ja: "일본어", "en-US": "영어", "zh-TW": "번체중국어" },
@@ -81,7 +81,7 @@ const M = catalog(
       negative:
         "A negative review. Apologize for the trouble first, then show a commitment to fixing it. Point to a support channel if you can.",
       neutral: "A neutral review. Thank them for the feedback and promise to keep improving.",
-      bug_report: "A bug report. Confirm the issue is known and say a fix is coming.",
+      bug_report: "A bug report. Thank them for reporting it and say you will look into it. Do not say it is fixed or when a fix will ship.",
       feature_request: "A feature request. Thank them for the feedback and promise to consider it.",
     },
     localeNames: {
@@ -280,3 +280,5 @@ export async function cmdReview(argv: string[]): Promise<void> {
 
   process.stdout.write(r.isError ? kleur.red(M().postFailed(r.text)) : kleur.green(M().posted));
 }
+
+export const __testing = { sentimentPrompts: () => M().sentimentPrompts };

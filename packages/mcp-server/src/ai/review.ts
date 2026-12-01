@@ -36,7 +36,7 @@ const SENTIMENT_PROMPTS: Record<string, string> = {
   positive:        '긍정적인 리뷰입니다. 감사 인사와 함께 앞으로도 좋은 경험을 제공하겠다는 의지를 표현하세요.',
   negative:        '부정적인 리뷰입니다. 먼저 불편을 사과하고, 문제 해결 의지를 보여주세요. 가능하면 지원 채널로 유도하세요.',
   neutral:         '중립적인 리뷰입니다. 피드백에 감사하고 개선 노력을 약속하세요.',
-  bug_report:      '버그 리포트입니다. 문제를 확인했음을 알리고, 수정 예정임을 전달하세요.',
+  bug_report:      '버그 리포트입니다. 제보에 감사하고 살펴보겠다고 알리세요. 수정했다거나 언제 고쳐진다고는 쓰지 마세요.',
   feature_request: '기능 요청입니다. 피드백에 감사하고, 검토하겠다고 약속하세요.',
 } satisfies Record<ReviewSentiment, string>;
 

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getGitLog, getLatestTag, gitBinary, isCommitRef, isGitRepo } from '../git.js';
+import { countCommits, getGitLog, getLatestTag, gitBinary, hasUncommittedChanges, isCommitRef, isGitRepo, resolveCommit } from '../git.js';
 import { absoluteWindowsPathDirs } from '../lib/windows-path.js';
 
 let root: string;
@@ -124,3 +124,26 @@ describe('mimi-seed notes with a bad ref', () => {
   });
 });
 
+
+describe('release range evidence', () => {
+  it('resolves refs to full SHAs and counts the whole range regardless of --limit', () => {
+    git('tag', 'v1.0.0');
+    commit('fix: a');
+    commit('fix: b');
+    commit('fix: c');
+    const head = git('rev-parse', 'HEAD').toString().trim();
+    expect(resolveCommit(repo, 'HEAD')).toBe(head);
+    expect(resolveCommit(repo, 'HEAD')).toHaveLength(40);
+    expect(resolveCommit(repo, 'no-such-ref')).toBeNull();
+    expect(resolveCommit(repo, '--output=x')).toBeNull();
+    expect(getGitLog(repo, { from: 'v1.0.0', limit: 2 })).toHaveLength(2);
+    expect(countCommits(repo, { from: 'v1.0.0' })).toBe(3);
+    expect(countCommits(repo, { from: 'missing' })).toBeNull();
+  });
+
+  it('reports uncommitted changes, including new files', () => {
+    expect(hasUncommittedChanges(repo)).toBe(false);
+    fs.writeFileSync(path.join(repo, 'new.txt'), 'x');
+    expect(hasUncommittedChanges(repo)).toBe(true);
+  });
+});
