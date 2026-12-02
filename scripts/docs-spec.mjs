@@ -63,6 +63,11 @@ export const domains = {
     ko: '네이버 서치어드바이저',
     highlights: ['naver_check_page', 'naver_indexnow_submit'],
   },
+  market: {
+    en: 'App Store public data (competitors)',
+    ko: 'App Store 공개 데이터 (경쟁 앱)',
+    highlights: ['market_search_apps', 'market_lookup_app', 'market_list_reviews', 'market_watch_app'],
+  },
   googleads: {
     en: 'Google Ads',
     highlights: ['googleads_list_campaigns', 'googleads_get_uac_report', 'googleads_get_campaign_report'],
@@ -187,7 +192,7 @@ export const catalog = {
     cloud: {
       header: 'Tools (W = write, D = destructive)',
       rows: [
-        ['admob'], ['iam'], ['billing'], ['bigquery'], ['ga4'], ['gsc'], ['naver', '— no public Search Advisor API: crawler-view check + IndexNow'], ['googleads'], ['facebook'], ['instagram'],
+        ['admob'], ['iam'], ['billing'], ['bigquery'], ['ga4'], ['gsc'], ['naver', '— no public Search Advisor API: crawler-view check + IndexNow'], ['market', '— iOS public data only, no credential; `market_watch_app` saves a baseline only with `save: true`'],['googleads'], ['facebook'], ['instagram'],
         ['threads', '— Meta Threads Graph API, **text-first** (IG 와 별개 계정·토큰)'],
         ['crosspost', '— one post to Facebook / Instagram / Threads / YouTube / TikTok through the per-platform functions'],
       ],
@@ -561,6 +566,10 @@ export const batches = [
   {
     goal: 'Search indexing (Search Console / Naver)',
     domains: ['gsc', 'naver'],
+  },
+  {
+    goal: 'Competitor apps (App Store public data)',
+    domains: ['market'],
   },
   {
     goal: 'Social posting (Facebook / Instagram / Threads)',
