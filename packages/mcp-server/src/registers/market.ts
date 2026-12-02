@@ -8,6 +8,7 @@ import { jsonResult } from '../lib/mcp-response.js';
 // 소문자 pattern 은 toLowerCase 가 돌기 전에 'KR' 을 거절한다. 검사 뒤에 소문자로 바꾼다.
 const country = z
   .string()
+  .trim()
   .regex(market.COUNTRY_INPUT_RE)
   .toLowerCase()
   .default('us')

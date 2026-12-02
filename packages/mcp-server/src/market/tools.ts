@@ -15,7 +15,7 @@ import { encodePathSegment } from '../lib/url-path.js';
  * 약관상 애매하고 마크업이 바뀌면 조용히 틀린 값을 낸다.
  *
  * 변화 감지(watchApp)는 `~/.mimi-seed/market-watch/<country>-<appId>.json` 의 기준점과 비교한다.
- * 기준점은 `save: true` 일 때만 바뀐다 — 확인만 한 호출이 기준점을 덮으면, 아무도 읽지 않은 실행이
+ * 기준점은 market_save_baseline(save: true)일 때만 바뀐다 — 확인만 한 호출이 기준점을 덮으면, 아무도 읽지 않은 실행이
  * 그 사이의 변화를 지워 버린다.
  */
 
@@ -26,6 +26,7 @@ export const COUNTRY_INPUT_RE = /^[A-Za-z]{2}$/;
 export const APP_ID_RE = /^[1-9][0-9]{0,14}$/;
 /** 리뷰 RSS 는 페이지당 50개, 최대 10페이지(최근 500개)까지만 준다. */
 export const REVIEW_MAX_PAGE = 10;
+export const REVIEW_PAGE_SIZE = 50;
 export const SEARCH_MAX_LIMIT = 50;
 
 const M = catalog(
@@ -37,7 +38,9 @@ const M = catalog(
       `${country.toUpperCase()} 스토어에서 ${q} 앱을 찾지 못했습니다 — 그 나라에 출시되지 않았거나 ID 가 틀렸습니다.`,
     httpFailed: (what: string, status: number) => `${what} 요청 실패 (HTTP ${status}).`,
     badJson: (what: string) => `${what} 응답이 JSON 이 아닙니다 — Apple 이 형식을 바꿨을 수 있습니다.`,
-    badBaseline: (file: string) => `기준점 파일을 읽지 못했습니다(${file}) — 지우고 save: true 로 다시 저장하세요.`,
+    badBaseline: (file: string) => `기준점 파일을 읽지 못했습니다(${file}) — 지우고 market_save_baseline 으로 다시 저장하세요.`,
+    reviewPageFailed: (page: number, reason: string) =>
+      `리뷰 ${page}페이지를 읽지 못해 기준점을 저장하지 않았습니다 — 저장하면 그 페이지의 새 리뷰를 건너뛰게 됩니다. 잠시 뒤 다시 시도하세요. (${reason})`,
     lookup: '앱 조회',
     search: '앱 검색',
     reviews: '리뷰 RSS',
@@ -50,7 +53,9 @@ const M = catalog(
       `App ${q} was not found in the ${country.toUpperCase()} store — it is not released there or the ID is wrong.`,
     httpFailed: (what: string, status: number) => `${what} request failed (HTTP ${status}).`,
     badJson: (what: string) => `${what} response is not JSON — Apple may have changed the format.`,
-    badBaseline: (file: string) => `Could not read the baseline file (${file}) — delete it and save again with save: true.`,
+    badBaseline: (file: string) => `Could not read the baseline file (${file}) — delete it and save again with market_save_baseline.`,
+    reviewPageFailed: (page: number, reason: string) =>
+      `Could not read review page ${page}, so the baseline was not saved — saving would skip the new reviews on that page. Try again shortly. (${reason})`,
     lookup: 'App lookup',
     search: 'App search',
     reviews: 'Reviews RSS',
@@ -228,6 +233,12 @@ export async function lookupApp(opts: { appId?: string; bundleId?: string; count
 const label = (v: unknown): string => str((v as { label?: unknown } | null)?.label);
 
 export function parseReviewFeed(body: unknown): { reviews: MarketReview[]; lastPage: number } {
+  const { reviews, lastPage } = parseReviewFeedDetail(body);
+  return { reviews, lastPage };
+}
+
+/** lastPageKnown: lastPage 를 rel=last 링크에서 읽었는가. 링크가 없으면 lastPage 는 추정(1)일 뿐이다. */
+function parseReviewFeedDetail(body: unknown): { reviews: MarketReview[]; lastPage: number; lastPageKnown: boolean } {
   const feed = (body as { feed?: Raw } | null)?.feed ?? {};
   const raw = feed.entry;
   // 항목이 하나뿐이면 RSS→JSON 변환기가 배열 대신 객체 하나를 준다.
@@ -247,14 +258,18 @@ export function parseReviewFeed(body: unknown): { reviews: MarketReview[]; lastP
       voteCount: Number(label(e['im:voteCount'])) || 0,
     }));
   let lastPage = reviews.length > 0 ? 1 : 0;
+  let lastPageKnown = false;
   const links = Array.isArray(feed.link) ? (feed.link as Raw[]) : [];
   for (const l of links) {
     const attrs = (l.attributes ?? {}) as Raw;
     if (attrs.rel !== 'last') continue;
     const m = /\/page=(\d+)\//.exec(str(attrs.href));
-    if (m) lastPage = Math.min(Number(m[1]), REVIEW_MAX_PAGE);
+    if (m) {
+      lastPage = Math.min(Number(m[1]), REVIEW_MAX_PAGE);
+      lastPageKnown = true;
+    }
   }
-  return { reviews, lastPage };
+  return { reviews, lastPage, lastPageKnown };
 }
 
 export async function listReviews(opts: {
@@ -262,14 +277,19 @@ export async function listReviews(opts: {
   country: string;
   page: number;
 }): Promise<{ page: number; lastPage: number; reviews: MarketReview[] }> {
+  const page = Math.min(Math.max(Math.trunc(opts.page), 1), REVIEW_MAX_PAGE);
+  const { reviews, lastPage } = await fetchReviewPage(opts);
+  return { page, lastPage, reviews };
+}
+
+async function fetchReviewPage(opts: { appId: string; country: string; page: number }) {
   assertCountry(opts.country);
   assertAppId(opts.appId);
   const page = Math.min(Math.max(Math.trunc(opts.page), 1), REVIEW_MAX_PAGE);
   const url =
     `${ITUNES_BASE}/${encodePathSegment(opts.country)}/rss/customerreviews` +
     `/page=${page}/id=${encodePathSegment(opts.appId)}/sortby=mostrecent/json`;
-  const { reviews, lastPage } = parseReviewFeed(await getJson(url, M().reviews));
-  return { page, lastPage, reviews };
+  return parseReviewFeedDetail(await getJson(url, M().reviews));
 }
 
 // ─── 변화 감지 ───
@@ -376,8 +396,10 @@ export interface WatchResult {
   changes: FieldChange[];
   /** 기준점 이후 새로 달린 리뷰 — 이미 본 리뷰에 닿을 때까지 페이지를 넘겨 모은다. */
   newReviews: MarketReview[];
-  /** 피드가 주는 최근 500개가 전부 새 리뷰였다 — 그보다 오래된 새 리뷰는 피드로 볼 수 없다. */
+  /** 새 리뷰를 끝까지 모으지 못했다 — 피드가 주는 최근 500개가 전부 새 리뷰였거나, 2페이지 이후를 읽다 실패했다. */
   newReviewsMayBeTruncated: boolean;
+  /** 2페이지 이후를 읽다 난 오류 (없으면 null). 이때 market_save_baseline 은 저장하지 않고 실패한다. */
+  reviewPageError: string | null;
   current: AppSnapshot;
   saved: boolean;
   baselineFile: string;
@@ -398,28 +420,49 @@ export async function watchApp(opts: {
   // 새 리뷰가 한 페이지를 꽉 채우면 다음 페이지도 읽는다 — 1페이지만 보고 기준점을 옮기면
   // 그 뒤 페이지의 리뷰는 영영 보고되지 않는다. 피드가 주는 끝(최대 10페이지)에서 멈춘다.
   const newReviews: MarketReview[] = [];
+  // 페이지는 위치(offset)로 나뉜다 — 읽는 사이 새 리뷰가 달리면 한 칸씩 밀려 같은 리뷰가 다음 페이지에 또 온다.
+  const collected = new Set<string>();
+  let reviewPageError: string | null = null;
   let latestReviewId = since;
-  /** 피드 끝(최근 500개)까지 전부 새 리뷰였다 — 그보다 오래된 새 리뷰는 피드가 주지 않는다. */
+  /** 새 리뷰를 끝까지 모으지 못했다 (피드 끝까지 전부 새 리뷰였거나, 다음 페이지를 읽지 못했다). */
   let truncated = false;
   for (let page = 1; page <= REVIEW_MAX_PAGE; page += 1) {
-    const r = await listReviews({ appId: String(current.appId), country: opts.country, page });
+    let r: Awaited<ReturnType<typeof fetchReviewPage>>;
+    try {
+      r = await fetchReviewPage({ appId: String(current.appId), country: opts.country, page });
+    } catch (error) {
+      // 1페이지가 안 되면 비교할 것이 없다. 그 뒤 페이지는 필드 변화까지 버리지 않고 "잘렸을 수 있음"으로 알린다.
+      if (page === 1) throw error;
+      reviewPageError = M().reviewPageFailed(page, error instanceof Error ? error.message : String(error));
+      truncated = true;
+      break;
+    }
     for (const review of r.reviews) {
       if (isNewer(review.id, latestReviewId)) latestReviewId = review.id;
     }
     if (baseline === null) break; // 첫 기준점: 최신 id 만 있으면 된다
     const fresh = r.reviews.filter((review) => isNewer(review.id, since));
-    newReviews.push(...fresh);
+    for (const review of fresh) {
+      if (collected.has(review.id)) continue;
+      collected.add(review.id);
+      newReviews.push(review);
+    }
     if (r.reviews.length === 0 || fresh.length < r.reviews.length) break; // 이미 본 리뷰에 닿았다
-    if (page >= r.lastPage) {
-      truncated = r.lastPage >= REVIEW_MAX_PAGE;
+    if (page >= REVIEW_MAX_PAGE) {
+      truncated = true; // 피드가 주는 끝까지 전부 새 리뷰
       break;
     }
+    // last 링크가 없으면 lastPage 는 추정일 뿐이다 — 페이지가 꽉 찼으면 다음 페이지가 있다고 보고 계속 읽는다.
+    const feedEnded = r.lastPageKnown ? page >= r.lastPage : r.reviews.length < REVIEW_PAGE_SIZE;
+    if (feedEnded) break;
   }
 
   const snap = toBaselineSnapshot(current);
   const changes = baseline ? diffSnapshots(baseline.snapshot, snap) : [];
 
   if (opts.save) {
+    // 읽지 못한 페이지가 있으면 저장하지 않는다 — 최신 id 로 기준점을 옮기면 그 페이지의 새 리뷰는 영영 보고되지 않는다.
+    if (reviewPageError) throw new Error(reviewPageError);
     const next: WatchBaseline = { savedAt: new Date().toISOString(), country: opts.country, snapshot: snap, latestReviewId };
     writeJsonAtomic(file, next);
   }
@@ -430,6 +473,7 @@ export async function watchApp(opts: {
     changes,
     newReviews,
     newReviewsMayBeTruncated: truncated,
+    reviewPageError,
     current,
     saved: opts.save,
     baselineFile: file,

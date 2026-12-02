@@ -19,7 +19,9 @@ import { withClient } from './helpers.js';
  *  - 리뷰 RSS: 항목 1개면 객체로 온다, 평점 없는 항목(옛 앱 정보 행)은 리뷰가 아니다, lastPage 는 10 을 넘지 않는다.
  *  - watch: 기준점은 save:true(market_save_baseline)일 때만 바뀐다. 첫 실행은 변화 0, 그다음은 바뀐 필드와 더 새 리뷰만.
  *    새 리뷰가 한 페이지를 넘으면 이미 본 리뷰에 닿을 때까지 다음 페이지를 읽는다.
- *  - 비교 도구는 읽기 전용으로 표시되고, 공개 스키마의 국가 pattern 은 대문자도 받는다.
+ *    last 링크가 없으면 꽉 찬 페이지 뒤를 더 읽고, 읽는 사이 밀려 온 중복 리뷰는 한 번만 센다.
+ *    2페이지 이후를 못 읽으면 비교는 결과를 돌려주며 알리고, 저장은 기준점을 옮기지 않고 실패한다.
+ *  - 비교 도구는 읽기 전용으로 표시되고, 공개 스키마의 국가 pattern 은 대문자도 받는다. 앞뒤 공백은 서버가 지운다.
  */
 
 const APP = {
@@ -76,7 +78,13 @@ function feed(entries: unknown, lastPage = 1) {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 let fetchMock: ReturnType<typeof vi.fn>;
-let state: { app: Record<string, unknown>; reviews: unknown[] };
+let state: {
+  app: Record<string, unknown>;
+  reviews: unknown[];
+  noLastLink?: boolean;
+  failPage?: number;
+  beforePage?: (page: number) => void;
+};
 let home: string;
 
 beforeEach(() => {
@@ -88,8 +96,12 @@ beforeEach(() => {
     if (url.pathname.includes('/rss/customerreviews/')) {
       // 실제 피드처럼 페이지당 50개, 최대 10페이지
       const page = Number(/\/page=(\d+)\//.exec(url.pathname)?.[1] ?? '1');
+      if (state.failPage === page) return json({}, 400);
+      state.beforePage?.(page);
       const last = Math.min(Math.max(Math.ceil(state.reviews.length / 50), 1), 10);
-      return json(feed(state.reviews.slice((page - 1) * 50, page * 50), last));
+      const body = feed(state.reviews.slice((page - 1) * 50, page * 50), last) as { feed: Record<string, unknown> };
+      if (state.noLastLink) delete body.feed.link;
+      return json(body);
     }
     return json({}, 404);
   });
@@ -250,11 +262,67 @@ describe('watch', () => {
     expect(reviewPages()).toEqual(['1', '1']);
   });
 
-  it('깨진 기준점 파일은 다른 값으로 덮지 않고 알린다', async () => {
+  it('last 링크가 없으면 꽉 찬 페이지를 피드 끝으로 보지 않고 다음 페이지를 읽는다', async () => {
+    await run(true);
+    state.noLastLink = true;
+    state.reviews = [...many(1120, 120), review('300')];
+    const r = await run(false);
+    expect(r.newReviews).toHaveLength(120);
+    expect(reviewPages()).toEqual(['1', '1', '2', '3']);
+  });
+
+  it('last 링크 없이 꽉 찬 페이지 다음이 비어 있으면 거기서 멈추고 잘린 게 아니다', async () => {
+    await run(true);
+    state.noLastLink = true;
+    state.reviews = many(900, 50);
+    const r = await run(false);
+    expect(r.newReviews).toHaveLength(50);
+    expect(r.newReviewsMayBeTruncated).toBe(false);
+    expect(reviewPages()).toEqual(['1', '1', '2']);
+  });
+
+  it('읽는 사이 새 리뷰가 달려 페이지가 밀려도 같은 리뷰를 두 번 세지 않는다', async () => {
+    await run(true);
+    state.reviews = [...many(1120, 120), review('300')];
+    state.beforePage = (page) => {
+      if (page === 2) state.reviews = [review('1121'), ...state.reviews]; // 1페이지 마지막 리뷰가 2페이지 첫머리로 밀린다
+    };
+    const r = await run(false);
+    const ids = r.newReviews.map((x) => x.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toHaveLength(120);
+  });
+
+  it('2페이지 이후를 못 읽으면 비교는 변화를 돌려주며 알리고, 저장은 기준점을 옮기지 않는다', async () => {
+    await run(true);
+    const file = baselinePath('us', 1000000001, home);
+    const saved = fs.readFileSync(file, 'utf8');
+    state.app = { ...APP, version: '1.1.0' };
+    state.reviews = [...many(1120, 120), review('300')];
+    state.failPage = 2;
+
+    const r = await run(false);
+    expect(r.changes.map((c) => c.field)).toContain('version');
+    expect(r.newReviews).toHaveLength(50);
+    expect(r.newReviewsMayBeTruncated).toBe(true);
+    expect(r.reviewPageError).toMatch(/2/);
+
+    await expect(run(true)).rejects.toThrow(/2/);
+    expect(fs.readFileSync(file, 'utf8')).toBe(saved);
+  });
+
+  it('1페이지를 못 읽으면 실패한다', async () => {
+    await run(true);
+    state.failPage = 1;
+    await expect(run(false)).rejects.toThrow();
+  });
+
+  it('깨진 기준점 파일은 다른 값으로 덮지 않고, 저장 도구 이름으로 복구를 안내한다', async () => {
     const file = baselinePath('us', 1000000001, home);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, '{broken');
-    await expect(run(true)).rejects.toThrow(/baseline|기준점/);
+    await expect(run(true)).rejects.toThrow(/market_save_baseline/);
+    await expect(run(true)).rejects.not.toThrow(/save: true/);
     expect(fs.readFileSync(file, 'utf8')).toBe('{broken');
   });
 });
@@ -277,6 +345,10 @@ describe('MCP 표면', () => {
       const res = await client.callTool({ name: 'market_save_baseline', arguments: { appId: '1000000001', country: 'KR' } });
       expect(res.isError).toBeFalsy();
       expect(fs.existsSync(baselinePath('kr', 1000000001, home))).toBe(true);
+      // 앞뒤 공백은 서버가 지운다
+      const spaced = await client.callTool({ name: 'market_lookup_app', arguments: { appId: '1000000001', country: ' jp ' } });
+      expect(spaced.isError).toBeFalsy();
+      expect(JSON.parse((spaced.content as Array<{ text: string }>)[0].text)).toMatchObject({ appId: 1000000001 });
     });
   });
 
