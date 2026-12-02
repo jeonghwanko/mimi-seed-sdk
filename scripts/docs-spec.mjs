@@ -66,7 +66,7 @@ export const domains = {
   market: {
     en: 'App Store public data (competitors)',
     ko: 'App Store 공개 데이터 (경쟁 앱)',
-    highlights: ['market_search_apps', 'market_lookup_app', 'market_list_reviews', 'market_watch_app'],
+    highlights: ['market_search_apps', 'market_lookup_app', 'market_list_reviews', 'market_watch_app', 'market_save_baseline'],
   },
   googleads: {
     en: 'Google Ads',
@@ -192,7 +192,7 @@ export const catalog = {
     cloud: {
       header: 'Tools (W = write, D = destructive)',
       rows: [
-        ['admob'], ['iam'], ['billing'], ['bigquery'], ['ga4'], ['gsc'], ['naver', '— no public Search Advisor API: crawler-view check + IndexNow'], ['market', '— iOS public data only, no credential; `market_watch_app` saves a baseline only with `save: true`'],['googleads'], ['facebook'], ['instagram'],
+        ['admob'], ['iam'], ['billing'], ['bigquery'], ['ga4'], ['gsc'], ['naver', '— no public Search Advisor API: crawler-view check + IndexNow'], ['market', '— iOS public data only, no credential; `market_watch_app` only compares; `market_save_baseline` moves the baseline'],['googleads'], ['facebook'], ['instagram'],
         ['threads', '— Meta Threads Graph API, **text-first** (IG 와 별개 계정·토큰)'],
         ['crosspost', '— one post to Facebook / Instagram / Threads / YouTube / TikTok through the per-platform functions'],
       ],

@@ -454,7 +454,7 @@ full tool catalog, the auth/credential model, and known pitfalls — start at
 | **GA4** | 8 | `ga4_create_property` · `ga4_create_data_stream` · `ga4_plan_bigquery_link` · `ga4_create_bigquery_link` · `ga4_run_report` |
 | **Search Console** | 6 | `gsc_inspect_url` · `gsc_search_analytics` · `gsc_submit_sitemap` |
 | **Naver Search Advisor** | 2 | `naver_check_page` · `naver_indexnow_submit` |
-| **App Store public data (competitors)** | 4 | `market_search_apps` · `market_lookup_app` · `market_list_reviews` · `market_watch_app` |
+| **App Store public data (competitors)** | 5 | `market_search_apps` · `market_lookup_app` · `market_list_reviews` · `market_watch_app` · `market_save_baseline` |
 | **Google Ads** | 6 | `googleads_list_campaigns` · `googleads_get_uac_report` · `googleads_get_campaign_report` |
 | **Facebook** | 6 | `facebook_post_photo` · `facebook_post_multi_photo` · `facebook_list_pages` |
 | **Google Cloud IAM** | 5 | `iam_create_service_account` · `iam_create_key` · `iam_add_iam_policy_binding` |

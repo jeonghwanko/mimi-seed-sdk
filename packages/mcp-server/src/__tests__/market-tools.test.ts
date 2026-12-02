@@ -17,7 +17,9 @@ import { withClient } from './helpers.js';
  *  - 국가·앱 ID 는 네트워크 전에 검증하고, 경로 세그먼트로 들어가는 값은 인코딩된다.
  *  - lookup 은 앱 행만 고르고, 못 찾으면 이유를 말한다.
  *  - 리뷰 RSS: 항목 1개면 객체로 온다, 평점 없는 항목(옛 앱 정보 행)은 리뷰가 아니다, lastPage 는 10 을 넘지 않는다.
- *  - watch: 기준점은 save:true 일 때만 바뀐다. 첫 실행은 변화 0, 그다음은 바뀐 필드와 더 새 리뷰만.
+ *  - watch: 기준점은 save:true(market_save_baseline)일 때만 바뀐다. 첫 실행은 변화 0, 그다음은 바뀐 필드와 더 새 리뷰만.
+ *    새 리뷰가 한 페이지를 넘으면 이미 본 리뷰에 닿을 때까지 다음 페이지를 읽는다.
+ *  - 비교 도구는 읽기 전용으로 표시되고, 공개 스키마의 국가 pattern 은 대문자도 받는다.
  */
 
 const APP = {
@@ -83,7 +85,12 @@ beforeEach(() => {
   fetchMock = vi.fn(async (input: string | URL) => {
     const url = new URL(String(input));
     if (url.pathname === '/lookup' || url.pathname === '/search') return json({ resultCount: 1, results: [{ wrapperType: 'artist', artistId: 1 }, state.app] });
-    if (url.pathname.includes('/rss/customerreviews/')) return json(feed(state.reviews));
+    if (url.pathname.includes('/rss/customerreviews/')) {
+      // 실제 피드처럼 페이지당 50개, 최대 10페이지
+      const page = Number(/\/page=(\d+)\//.exec(url.pathname)?.[1] ?? '1');
+      const last = Math.min(Math.max(Math.ceil(state.reviews.length / 50), 1), 10);
+      return json(feed(state.reviews.slice((page - 1) * 50, page * 50), last));
+    }
     return json({}, 404);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -96,6 +103,13 @@ afterEach(() => {
 });
 
 describe('lookup / search', () => {
+  it('빈 숫자 문자열은 0 이 아니라 null 이다', async () => {
+    state.app = { ...APP, fileSizeBytes: '', averageUserRating: ' ' };
+    const s = await lookupApp({ appId: '1000000001', country: 'us' });
+    expect(s.fileSizeBytes).toBeNull();
+    expect(s.averageUserRating).toBeNull();
+  });
+
   it('lookup 은 앱 행만 골라 스냅샷으로 바꾼다', async () => {
     const s = await lookupApp({ appId: '1000000001', country: 'us' });
     expect(s).toMatchObject({ appId: 1000000001, bundleId: 'com.example.app', version: '1.0.0', screenshotCount: 3, fileSizeBytes: 12345678, contentRating: '4+' });
@@ -136,7 +150,7 @@ describe('lookup / search', () => {
     const url = new URL(String(fetchMock.mock.calls[0][0]));
     expect(url.searchParams.get('entity')).toBe('software');
     expect(url.searchParams.get('limit')).toBe('50');
-    expect(hits.map((h) => h.appId)).toContain(1000000001);
+    expect(hits.map((h) => h.appId)).toEqual([1000000001]); // artist 행은 빠진다
   });
 });
 
@@ -147,6 +161,12 @@ describe('reviews RSS', () => {
     expect(parseReviewFeed(feed([appRow, review('8', 3)])).reviews).toEqual([
       expect.objectContaining({ id: '8', rating: 3, version: '1.0.0' }),
     ]);
+  });
+
+  it('평점이 1–5 정수가 아닌 항목은 리뷰로 치지 않는다', () => {
+    const odd = { ...review('9'), 'im:rating': { label: 'n/a' } };
+    const zero = { ...review('10'), 'im:rating': { label: '0' } };
+    expect(parseReviewFeed(feed([odd, zero, review('11', 4)])).reviews.map((r) => r.id)).toEqual(['11']);
   });
 
   it('lastPage 는 last 링크에서 읽고 10 을 넘지 않는다. 리뷰가 없으면 0', () => {
@@ -187,6 +207,8 @@ describe('watch', () => {
     const r = await run(false);
     expect(r.changes.map((c) => c.field)).toEqual(['version', 'releaseNotes', 'description']); // 평점 4.51 → 4.51 은 잡음
     expect(r.changes[0]).toEqual({ field: 'version', before: '1.0.0', after: '1.1.0' });
+    // 설명 변화는 언어와 무관한 길이 값으로만
+    expect(r.changes[2]).toEqual({ field: 'description', before: { length: 15 }, after: { length: 8 } });
     expect(r.newReviews.map((x) => x.id)).toEqual(['1000']);
     expect(r.newReviewsMayBeTruncated).toBe(false);
     expect(fs.readFileSync(file, 'utf8')).toBe(saved);
@@ -197,10 +219,35 @@ describe('watch', () => {
     expect(again.newReviews).toEqual([]);
   });
 
-  it('새 리뷰가 1페이지를 꽉 채우면 잘렸을 수 있다고 알린다', async () => {
+  const many = (from: number, n: number) => Array.from({ length: n }, (_, i) => review(String(from - i)));
+  const reviewPages = () =>
+    fetchMock.mock.calls.filter(([u]) => String(u).includes('/rss/')).map(([u]) => /page=(\d+)/.exec(String(u))?.[1]);
+
+  it('새 리뷰가 한 페이지를 넘으면 이미 본 리뷰까지 다음 페이지를 읽는다', async () => {
+    await run(true); // 기준점 latestReviewId = 300
+    state.reviews = [...many(1120, 120), review('300'), review('200', 2)];
+    const r = await run(true);
+    expect(r.newReviews).toHaveLength(120);
+    expect(r.newReviewsMayBeTruncated).toBe(false);
+    expect(reviewPages()).toEqual(['1', '1', '2', '3']); // 첫 저장 1페이지 + 이번 3페이지
+    expect(JSON.parse(fs.readFileSync(baselinePath('us', 1000000001, home), 'utf8')).latestReviewId).toBe('1120');
+  });
+
+  it('피드의 최근 500개가 모두 새 리뷰면 잘렸다고 알린다', async () => {
     await run(true);
-    state.reviews = [review('900'), review('800')];
-    expect((await run(false)).newReviewsMayBeTruncated).toBe(true);
+    state.reviews = many(5000, 600);
+    const r = await run(false);
+    expect(r.newReviews).toHaveLength(500);
+    expect(r.newReviewsMayBeTruncated).toBe(true);
+  });
+
+  it('새 리뷰가 한 페이지를 꽉 채워도 피드가 거기서 끝나면 잘린 게 아니다', async () => {
+    await run(true);
+    state.reviews = many(900, 50);
+    const r = await run(false);
+    expect(r.newReviews).toHaveLength(50);
+    expect(r.newReviewsMayBeTruncated).toBe(false);
+    expect(reviewPages()).toEqual(['1', '1']);
   });
 
   it('깨진 기준점 파일은 다른 값으로 덮지 않고 알린다', async () => {
@@ -224,12 +271,26 @@ describe('MCP 표면', () => {
     });
   });
 
-  it('save:true 는 승인 대화상자 없이 기준점을 쓰고, 대문자 국가 코드도 받는다', async () => {
+  it('market_save_baseline 은 승인 대화상자 없이 기준점을 쓰고, 대문자 국가 코드도 받는다', async () => {
     vi.spyOn(os, 'homedir').mockReturnValue(home);
     await withClient(async (client) => {
-      const res = await client.callTool({ name: 'market_watch_app', arguments: { appId: '1000000001', country: 'KR', save: true } });
+      const res = await client.callTool({ name: 'market_save_baseline', arguments: { appId: '1000000001', country: 'KR' } });
       expect(res.isError).toBeFalsy();
       expect(fs.existsSync(baselinePath('kr', 1000000001, home))).toBe(true);
+    });
+  });
+
+  it('비교 도구는 읽기 전용, 저장 도구만 쓰기로 표시되고 공개 국가 pattern 은 대문자를 받는다', async () => {
+    await withClient(async (client) => {
+      const { tools } = await client.listTools();
+      const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
+      expect(byName.market_watch_app.annotations?.readOnlyHint).toBe(true);
+      // 쓰기 도구는 readOnlyHint 를 생략한다 — 명세상 기본값 false 와 같다
+      expect(byName.market_save_baseline.annotations?.readOnlyHint ?? false).toBe(false);
+      expect(byName.market_watch_app.inputSchema.properties).not.toHaveProperty('save');
+      const props = byName.market_lookup_app.inputSchema.properties as Record<string, { pattern?: string }>;
+      expect(props.country.pattern).toBeDefined();
+      expect(new RegExp(props.country.pattern as string).test('KR')).toBe(true);
     });
   });
 

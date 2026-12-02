@@ -21,6 +21,8 @@ import { encodePathSegment } from '../lib/url-path.js';
 
 export const ITUNES_BASE = 'https://itunes.apple.com';
 export const COUNTRY_RE = /^[a-z]{2}$/;
+/** 도구 입력용 — 대소문자를 받고 register 가 소문자로 바꾼다. */
+export const COUNTRY_INPUT_RE = /^[A-Za-z]{2}$/;
 export const APP_ID_RE = /^[1-9][0-9]{0,14}$/;
 /** 리뷰 RSS 는 페이지당 50개, 최대 10페이지(최근 500개)까지만 준다. */
 export const REVIEW_MAX_PAGE = 10;
@@ -119,7 +121,8 @@ type Raw = Record<string, unknown>;
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const strOrNull = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
 const numOrNull = (v: unknown): number | null => {
-  const n = typeof v === 'string' ? Number(v) : v;
+  // Number('') 과 Number('  ') 은 0 이다 — 빈 값을 0 으로 기록하면 다음 비교가 가짜 변화를 낸다.
+  const n = typeof v === 'string' ? (v.trim() === '' ? null : Number(v)) : v;
   return typeof n === 'number' && Number.isFinite(n) ? n : null;
 };
 
@@ -154,9 +157,16 @@ export function toSnapshot(r: Raw): AppSnapshot {
   };
 }
 
-function results(body: unknown): Raw[] {
+/** 앱(software) 행만 — entity=software 여도 개발자(artist) 행 등이 섞일 수 있다. */
+function appRows(body: unknown): Raw[] {
   const list = (body as { results?: unknown } | null)?.results;
-  return Array.isArray(list) ? list.filter((x): x is Raw => typeof x === 'object' && x !== null) : [];
+  if (!Array.isArray(list)) return [];
+  return list.filter(
+    (x): x is Raw =>
+      typeof x === 'object' && x !== null &&
+      ((x as Raw).wrapperType === 'software' || (x as Raw).kind === 'software') &&
+      numOrNull((x as Raw).trackId) !== null,
+  );
 }
 
 export interface SearchHit {
@@ -180,7 +190,7 @@ export async function searchApps(opts: { term: string; country: string; limit: n
   url.searchParams.set('entity', 'software');
   url.searchParams.set('limit', String(Math.min(Math.max(opts.limit, 1), SEARCH_MAX_LIMIT)));
   const body = await getJson(url.toString(), M().search);
-  return results(body).map((r) => {
+  return appRows(body).map((r) => {
     const s = toSnapshot(r);
     return {
       appId: s.appId,
@@ -210,8 +220,7 @@ export async function lookupApp(opts: { appId?: string; bundleId?: string; count
   url.searchParams.set('country', opts.country);
   url.searchParams.set('entity', 'software');
   const body = await getJson(url.toString(), M().lookup);
-  // entity=software 여도 개발자(artist) 행이 섞일 수 있다 — 앱 행만 고른다.
-  const app = results(body).find((r) => r.wrapperType === 'software' || r.kind === 'software');
+  const app = appRows(body)[0];
   if (!app) throw new Error(M().notFound(opts.appId ?? (opts.bundleId as string), opts.country));
   return toSnapshot(app);
 }
@@ -224,8 +233,8 @@ export function parseReviewFeed(body: unknown): { reviews: MarketReview[]; lastP
   // 항목이 하나뿐이면 RSS→JSON 변환기가 배열 대신 객체 하나를 준다.
   const entries: Raw[] = Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? [raw as Raw] : [];
   const reviews = entries
-    // 옛 형식은 첫 항목에 앱 자체 정보를 넣었다 — 평점이 없는 항목은 리뷰가 아니다.
-    .filter((e) => label(e['im:rating']) !== '')
+    // 옛 형식은 첫 항목에 앱 자체 정보를 넣었다 — 1–5 정수 평점이 없는 항목은 리뷰가 아니다.
+    .filter((e) => /^[1-5]$/.test(label(e['im:rating'])))
     .map((e) => ({
       id: label(e.id),
       author: label((e.author as Raw | undefined)?.name),
@@ -327,7 +336,8 @@ export function diffSnapshots(before: WatchBaseline['snapshot'], after: WatchBas
     const b = rating ? round2(after[field]) : after[field];
     if (a === b) continue;
     if (field === 'descriptionSha256') {
-      changes.push({ field: 'description', before: `${before.descriptionLength} chars`, after: `${after.descriptionLength} chars` });
+      // 전문은 저장하지 않는다 — 길이만 언어와 무관한 값으로 알린다.
+      changes.push({ field: 'description', before: { length: before.descriptionLength }, after: { length: after.descriptionLength } });
     } else {
       changes.push({ field, before: a, after: b });
     }
@@ -364,9 +374,9 @@ export interface WatchResult {
   app: { appId: number; name: string; country: string; url: string };
   baselineSavedAt: string | null;
   changes: FieldChange[];
-  /** 기준점 이후 새로 달린 리뷰 (최근 1페이지 = 최대 50개 안에서). */
+  /** 기준점 이후 새로 달린 리뷰 — 이미 본 리뷰에 닿을 때까지 페이지를 넘겨 모은다. */
   newReviews: MarketReview[];
-  /** 새 리뷰가 1페이지를 꽉 채웠다면 그보다 많을 수 있다 — market_list_reviews 로 더 본다. */
+  /** 피드가 주는 최근 500개가 전부 새 리뷰였다 — 그보다 오래된 새 리뷰는 피드로 볼 수 없다. */
   newReviewsMayBeTruncated: boolean;
   current: AppSnapshot;
   saved: boolean;
@@ -381,18 +391,33 @@ export async function watchApp(opts: {
   home?: string;
 }): Promise<WatchResult> {
   const current = await lookupApp(opts);
-  const reviewsPage = await listReviews({ appId: String(current.appId), country: opts.country, page: 1 });
   const file = baselinePath(opts.country, current.appId, opts.home);
   const baseline = readBaseline(file);
+  const since = baseline?.latestReviewId ?? null;
+
+  // 새 리뷰가 한 페이지를 꽉 채우면 다음 페이지도 읽는다 — 1페이지만 보고 기준점을 옮기면
+  // 그 뒤 페이지의 리뷰는 영영 보고되지 않는다. 피드가 주는 끝(최대 10페이지)에서 멈춘다.
+  const newReviews: MarketReview[] = [];
+  let latestReviewId = since;
+  /** 피드 끝(최근 500개)까지 전부 새 리뷰였다 — 그보다 오래된 새 리뷰는 피드가 주지 않는다. */
+  let truncated = false;
+  for (let page = 1; page <= REVIEW_MAX_PAGE; page += 1) {
+    const r = await listReviews({ appId: String(current.appId), country: opts.country, page });
+    for (const review of r.reviews) {
+      if (isNewer(review.id, latestReviewId)) latestReviewId = review.id;
+    }
+    if (baseline === null) break; // 첫 기준점: 최신 id 만 있으면 된다
+    const fresh = r.reviews.filter((review) => isNewer(review.id, since));
+    newReviews.push(...fresh);
+    if (r.reviews.length === 0 || fresh.length < r.reviews.length) break; // 이미 본 리뷰에 닿았다
+    if (page >= r.lastPage) {
+      truncated = r.lastPage >= REVIEW_MAX_PAGE;
+      break;
+    }
+  }
 
   const snap = toBaselineSnapshot(current);
   const changes = baseline ? diffSnapshots(baseline.snapshot, snap) : [];
-  const since = baseline?.latestReviewId ?? null;
-  const newReviews = baseline ? reviewsPage.reviews.filter((r) => isNewer(r.id, since)) : [];
-  const latestReviewId = reviewsPage.reviews.reduce<string | null>(
-    (max, r) => (isNewer(r.id, max) ? r.id : max),
-    since,
-  );
 
   if (opts.save) {
     const next: WatchBaseline = { savedAt: new Date().toISOString(), country: opts.country, snapshot: snap, latestReviewId };
@@ -404,7 +429,7 @@ export async function watchApp(opts: {
     baselineSavedAt: baseline?.savedAt ?? null,
     changes,
     newReviews,
-    newReviewsMayBeTruncated: baseline !== null && newReviews.length > 0 && newReviews.length === reviewsPage.reviews.length,
+    newReviewsMayBeTruncated: truncated,
     current,
     saved: opts.save,
     baselineFile: file,

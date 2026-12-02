@@ -1,7 +1,7 @@
 /** market 도구 · 파라미터 설명의 영어 — 키는 한국어 원문 (lib/tool-text.ts). 원문을 고치면 키도 고친다. */
 export default {
-  '스토어 국가 코드, 소문자 두 글자 (예: us, kr, jp). 기본 us':
-    'Store country code, two lowercase letters (e.g. us, kr, jp). Default us',
+  '스토어 국가 코드, 두 글자 (예: us, kr, jp — 대소문자 무관). 기본 us':
+    'Store country code, two letters (e.g. us, kr, jp — case-insensitive). Default us',
   'App Store 숫자 앱 ID — apps.apple.com/…/id<숫자> 의 숫자':
     'Numeric App Store app ID — the digits in apps.apple.com/…/id<digits>',
   '키워드로 App Store 공개 검색 — 경쟁 앱 후보의 앱 ID·번들 ID·평점·평점 수·가격·장르를 찾는다 (iTunes Search API). 인증 불필요, iOS 공개 데이터만. 다운로드·매출은 공개 데이터가 아니라 볼 수 없다.':
@@ -18,8 +18,8 @@ export default {
     "Recent public reviews of an App Store app, including other developers' apps (customer reviews RSS) — newest first, up to 50 per page, up to 10 pages (the latest 500). Reviews are collected per country. lastPage tells how many pages remain. No authentication required, iOS public data only. To reply to reviews of your own app, use appstore_list_reviews / appstore_reply_review.",
   '페이지 (1–10, 기본 1)':
     'Page (1–10, default 1)',
-  '경쟁 앱의 변화 감지 — 지금의 공개 정보를 로컬 기준점(~/.mimi-seed/market-watch/)과 비교해 바뀐 필드(버전·릴리스 노트·가격·평점·평점 수·설명·스크린샷 수 등)와 기준점 이후 새 리뷰를 돌려준다. save: true 일 때만 지금 상태를 새 기준점으로 저장한다 — 기본(false)은 비교만 하고 기준점을 건드리지 않으니, 결과를 확인한 뒤 save: true 로 한 번 더 부른다. 첫 실행은 기준점이 없어 변화가 비어 있다. 인증 불필요, iOS 공개 데이터만.':
-    'Detect changes in a competitor app — compares its current public information with a local baseline (~/.mimi-seed/market-watch/) and returns the fields that changed (version, release notes, price, rating, rating count, description, screenshot count, etc.) and the reviews posted since the baseline. Only save: true stores the current state as the new baseline — the default (false) only compares and leaves the baseline untouched, so after reading the result, call again with save: true. The first run has no baseline, so changes are empty. No authentication required, iOS public data only.',
-  'true 면 지금 상태를 새 기준점으로 저장 (기본 false = 비교만)':
-    'If true, store the current state as the new baseline (default false = compare only)',
+  '경쟁 앱의 변화 감지 (읽기 전용) — 지금의 공개 정보를 로컬 기준점(~/.mimi-seed/market-watch/)과 비교해 바뀐 필드(버전·릴리스 노트·가격·평점·평점 수·설명·스크린샷 수 등)와 기준점 이후 새 리뷰를 돌려준다. 기준점은 건드리지 않는다 — 결과를 확인한 뒤 market_save_baseline 으로 저장한다. 기준점이 없으면 변화가 비어 있다. 인증 불필요, iOS 공개 데이터만.':
+    'Detect changes in a competitor app (read-only) — compares its current public information with a local baseline (~/.mimi-seed/market-watch/) and returns the fields that changed (version, release notes, price, rating, rating count, description, screenshot count, etc.) and the reviews posted since the baseline. It never touches the baseline — after reading the result, save it with market_save_baseline. With no baseline, changes are empty. No authentication required, iOS public data only.',
+  '경쟁 앱의 지금 공개 정보와 최신 리뷰 위치를 로컬 기준점(~/.mimi-seed/market-watch/<country>-<appId>.json)으로 저장한다 — 다음 market_watch_app 은 여기서부터 비교한다. 저장 직전의 변화와 새 리뷰도 함께 돌려주니 그것까지 확인한다. 로컬 파일만 쓰고 스토어에는 아무것도 보내지 않는다. 인증 불필요, iOS 공개 데이터만.':
+    "Save a competitor app's current public information and newest review position as the local baseline (~/.mimi-seed/market-watch/<country>-<appId>.json) — the next market_watch_app compares from here. It also returns the changes and new reviews found just before saving, so read those too. Writes a local file only and sends nothing to the store. No authentication required, iOS public data only.",
 } satisfies Record<string, string>;
