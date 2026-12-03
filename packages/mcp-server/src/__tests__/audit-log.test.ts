@@ -9,14 +9,14 @@ import { z } from 'zod';
 import type { ToolManifest } from '../lib/package-root.js';
 import { resolveToolsets } from '../lib/toolsets.js';
 import { createToolRegistrar, type ToolRegistrar } from '../lib/tool-registrar.js';
-import { appendAudit, auditDir, readAudit, redactArgs, type AuditRecord } from '../lib/audit-log.js';
+import { appendAudit, auditDir, previewWhen, readAudit, redactArgs, unconfirmed, type AuditRecord } from '../lib/audit-log.js';
 
 /**
  * 실행 기록 — 쓰기·파괴적 호출마다 한 줄, dry-run·거절도 남고, 비밀·결과 본문은 남지 않고, 기록 실패가
  * 도구를 실패시키지 않는다.
  */
 const manifest: ToolManifest = {
-  total: 8,
+  total: 9,
   alwaysOn: ['store'],
   toolsets: {},
   domains: {
@@ -24,8 +24,8 @@ const manifest: ToolManifest = {
       label: 'Store',
       credential: '-',
       summary: '-',
-      tools: ['store_read', 'store_write', 'store_delete', 'store_fail', 'store_throw', 'store_own', 'store_plan', 'store_visible'],
-      write: ['store_write', 'store_fail', 'store_throw', 'store_plan', 'store_visible'],
+      tools: ['store_read', 'store_write', 'store_delete', 'store_fail', 'store_throw', 'store_own', 'store_plan', 'store_visible', 'store_phase'],
+      write: ['store_write', 'store_fail', 'store_throw', 'store_plan', 'store_visible', 'store_phase'],
       destructive: ['store_delete', 'store_own'],
       ownGate: ['store_own'],
     },
@@ -57,6 +57,9 @@ async function boot(env: NodeJS.ProcessEnv) {
   registrar.tool('store_plan', 'p', { confirm: z.boolean().default(false) }, own);
   // confirmVisible 은 공개 전환만 막는다 — 없어도 (비공개로) 실행된다.
   registrar.tool('store_visible', 'v', { confirmVisible: z.boolean().default(false) }, async () => text('uploaded'));
+  // 일부 action 만 confirm 을 요구한다 — pause 는 confirm 없이 실행된다.
+  registrar.tool('store_phase', 'ph', { action: z.enum(['pause', 'complete']), confirm: z.boolean().optional() }, async (a) =>
+    a.action === 'complete' && !a.confirm ? text('plan only') : text('done'));
   registrar.tool('store_throw', 't', {}, async () => {
     throw new Error('boom');
   });
@@ -129,20 +132,33 @@ describe('registrar → 실행 기록', () => {
 });
 
 describe('자체 확인을 가진 도구', () => {
-  // 레지스트라 가드를 거치지 않으니 핸들러의 dry-run 이 성공 결과로 온다 — ok 로 남으면 "실행됨" 으로 읽힌다.
-  it('ownGate · 자체 confirm 도구를 확인 없이 부르면 preview, 확인하면 ok', async () => {
+  // 레지스트라 가드를 거치지 않으니 핸들러의 dry-run 이 성공 결과로 온다. preview 는 도구가 previewWhen 으로
+  // 선언한 호출에만 붙는다 — 플래그 이름으로 짐작하지 않는다 (preview = "아무것도 바뀌지 않았다" 의 보장).
+  previewWhen('store_own', unconfirmed);
+  previewWhen('store_plan', unconfirmed);
+  previewWhen('store_phase', (a) => a.action === 'complete' && a.confirm !== true);
+  previewWhen('store_fail', () => true);
+
+  it('선언한 dry-run 은 preview, 확인하면 ok, 선언 없는 플래그는 ok', async () => {
     const env = { MIMI_SEED_AUDIT_DIR: dir, MIMI_SEED_APPROVAL: 'off' };
     const t = await boot(env);
     await t.client.callTool({ name: 'store_own', arguments: {} });
     await t.client.callTool({ name: 'store_own', arguments: { confirm: true } });
     await t.client.callTool({ name: 'store_plan', arguments: { confirm: false } });
     await t.client.callTool({ name: 'store_visible', arguments: {} });
+    await t.client.callTool({ name: 'store_phase', arguments: { action: 'pause' } });
+    await t.client.callTool({ name: 'store_phase', arguments: { action: 'complete' } });
+    await t.client.callTool({ name: 'store_fail', arguments: {} });
     await t.close();
     const recs = records(env);
     const by = (tool: string) => recs.filter((r) => r.tool === tool).map((r) => r.outcome).sort();
     expect(by('store_own')).toEqual(['ok', 'preview']);
     expect(by('store_plan')).toEqual(['preview']);
     expect(by('store_visible')).toEqual(['ok']);
+    // pause 는 실제로 바뀐다 — confirm 이 없어도 preview 가 아니다.
+    expect(by('store_phase')).toEqual(['ok', 'preview']);
+    // 오류 결과는 선언된 dry-run 이어도 error.
+    expect(by('store_fail')).toEqual(['error']);
   });
 });
 

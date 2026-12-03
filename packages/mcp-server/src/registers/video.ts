@@ -27,6 +27,7 @@ import {
 } from '../video/youtube-publish.js';
 import { jsonResult } from '../lib/mcp-response.js';
 import { catalog } from '#core/lang.js';
+import { previewWhen, unconfirmed } from '../lib/audit-log.js';
 
 const M = catalog(
   { httpOnly: 'HTTP(S) URL만 허용합니다.' },
@@ -207,6 +208,7 @@ export function registerVideoTools(server: ToolRegistrar) {
     async (input) => jsonResult(await searchStock(input)),
   );
 
+  previewWhen('video_download_stock_assets', unconfirmed);
   server.tool(
     'video_download_stock_assets',
     [
@@ -232,6 +234,7 @@ export function registerVideoTools(server: ToolRegistrar) {
     },
   );
 
+  previewWhen('video_generate_image', unconfirmed);
   server.tool(
     'video_generate_image',
     [
@@ -306,6 +309,7 @@ export function registerVideoTools(server: ToolRegistrar) {
       jsonResult(buildTimeline(projectDir, scenes, audioAssetId, captionStyle)),
   );
 
+  previewWhen('video_render', unconfirmed);
   server.tool(
     'video_render',
     [

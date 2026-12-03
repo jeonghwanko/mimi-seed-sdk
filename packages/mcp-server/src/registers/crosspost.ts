@@ -6,6 +6,7 @@ import { YOUTUBE_CHANNEL_ID } from '../auth/youtube-channel.js';
 import { executePublish, planPublish, recordMarksOnly, SOCIAL_TARGETS } from '../crosspost/tools.js';
 import { jsonResult } from '../lib/mcp-response.js';
 import { catalog } from '#core/lang.js';
+import { previewWhen, unconfirmed } from '../lib/audit-log.js';
 
 const M = catalog(
   {
@@ -48,6 +49,7 @@ const approval = z.object({
 });
 
 export function registerCrosspostTools(server: ToolRegistrar) {
+  previewWhen('social_publish', unconfirmed);
   server.tool(
     'social_publish',
     [

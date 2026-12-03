@@ -287,9 +287,10 @@ can show the dialog (`🛡️ Approval:` line).
 ### Execution log — what was changed (`mimi_seed_audit_log`)
 
 Both servers append every write and destructive tool call to `~/.mimi-seed/audit/` with its outcome: `preview`
-(dry-run, nothing changed), `refused` (approval declined — nothing changed), `ok`, `error`, `threw`. When the user
-asks what an agent did, read `mimi_seed_audit_log` (filter with `outcomes: ["ok"]` for what actually ran) instead
-of reconstructing it from the conversation. Arguments have secrets masked; result bodies are not kept.
+(dry-run, nothing changed), `refused` (approval declined — nothing changed), `ok` (the tool reported success),
+`error`, `threw`. When the user asks what an agent did, read `mimi_seed_audit_log` instead of reconstructing it
+from the conversation. `outcomes: ["ok"]` lists everything that may have changed something; it can include a
+dry-run of a tool that never declared one, but a real change is never filed as `preview`. Arguments have secrets masked; result bodies are not kept.
 `MIMI_SEED_AUDIT_DIR` moves the log and `MIMI_SEED_AUDIT=off` turns it off.
 
 ---

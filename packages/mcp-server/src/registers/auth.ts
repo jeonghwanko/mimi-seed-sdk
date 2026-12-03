@@ -31,7 +31,7 @@ import {
   type ManifestService,
 } from '#core/project-manifest.js';
 import { jsonResult, textResult } from '../lib/mcp-response.js';
-import { readAudit } from '../lib/audit-log.js';
+import { previewWhen, readAudit, unconfirmed } from '../lib/audit-log.js';
 import { describeToolsets } from '../lib/toolsets.js';
 import { describeApproval } from '../lib/human-approval.js';
 import { findInvalidJsonFiles } from '../lib/json-file.js';
@@ -690,6 +690,7 @@ export function registerAuthTools(server: ToolRegistrar) {
     },
   );
 
+  previewWhen('mimi_seed_remote_sync_credentials', unconfirmed);
   server.tool(
     'mimi_seed_remote_sync_credentials',
     [
@@ -723,7 +724,7 @@ export function registerAuthTools(server: ToolRegistrar) {
     {
       days: z.number().int().min(1).max(366).default(7).describe('최근 며칠 (기본 7)'),
       tool: z.string().optional().describe('도구 이름. _ 로 끝나면 접두어 (예: playstore_)'),
-      outcomes: z.array(z.enum(['preview', 'refused', 'ok', 'error', 'threw'])).optional().describe('이 결과만 (예: ["ok"] = 실제로 실행된 것)'),
+      outcomes: z.array(z.enum(['preview', 'refused', 'ok', 'error', 'threw'])).optional().describe('이 결과만. preview·refused 는 아무것도 바뀌지 않은 호출, ok 는 도구가 성공을 돌려준 호출'),
       server: z.enum(['main', 'social']).optional().describe('이 서버의 기록만'),
       limit: z.number().int().min(1).max(500).default(50).describe('최대 개수 (기본 50)'),
     },

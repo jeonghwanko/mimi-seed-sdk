@@ -6,6 +6,7 @@ import * as appstoreRelease from '../../appstore/release.js';
 import { jsonResult, textResult, errorResult } from '../../lib/mcp-response.js';
 import { releaseStatusText } from '../../appstore/messages.js';
 import { catalog } from '#core/lang.js';
+import { previewWhen, unconfirmed } from '../../lib/audit-log.js';
 
 const M = catalog(
   {
@@ -211,6 +212,7 @@ export function registerReleaseTools(server: ToolRegistrar) {
     },
   );
 
+  previewWhen('appstore_release_version', unconfirmed);
   server.tool(
     'appstore_release_version',
     [
@@ -280,6 +282,7 @@ export function registerReleaseTools(server: ToolRegistrar) {
     },
   );
 
+  previewWhen('appstore_phased_release', (a) => a.action === 'status' || ((a.action === 'complete' || a.action === 'disable') && a.confirm !== true));
   server.tool(
     'appstore_phased_release',
     [

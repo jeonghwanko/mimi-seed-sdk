@@ -6,8 +6,8 @@ export default {
     'How many recent days (default 7)',
   '도구 이름. _ 로 끝나면 접두어 (예: playstore_)':
     'Tool name. Ending in _ means a prefix (e.g. playstore_)',
-  '이 결과만 (예: ["ok"] = 실제로 실행된 것)':
-    'Only these outcomes (e.g. ["ok"] = actually executed)',
+  '이 결과만. preview·refused 는 아무것도 바뀌지 않은 호출, ok 는 도구가 성공을 돌려준 호출':
+    'Only these outcomes. preview and refused are calls that changed nothing; ok is a call the tool reported as successful',
   '이 서버의 기록만':
     'Only records from this server',
   '최대 개수 (기본 50)':

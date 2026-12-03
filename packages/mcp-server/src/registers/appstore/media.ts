@@ -7,6 +7,7 @@ import { listProductPageMedia } from '../../appstore/asset-library.js';
 import { reorderMediaPlacements, uploadAndPlaceMedia } from '../../appstore/asset-library-write.js';
 import { jsonResult, textResult } from '../../lib/mcp-response.js';
 import { catalog } from '#core/lang.js';
+import { previewWhen, unconfirmed } from '../../lib/audit-log.js';
 
 const M = catalog(
   {
@@ -229,6 +230,7 @@ export function registerPreviewTools(server: ToolRegistrar) {
     },
   );
 
+  previewWhen('appstore_delete_preview', unconfirmed);
   server.tool(
     'appstore_delete_preview',
     [

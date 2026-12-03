@@ -4,9 +4,11 @@ import { z } from 'zod';
 import * as appstoreSales from '../../appstore/sales.js';
 import { getWeeklyInsight } from '../../appstore/analytics.js';
 import { jsonResult } from '../../lib/mcp-response.js';
+import { previewWhen } from '../../lib/audit-log.js';
 
 /** appstore_get_weekly_insight */
 export function registerWeeklyInsightTool(server: ToolRegistrar) {
+  previewWhen('appstore_get_weekly_insight', (a) => a.createIfMissing !== true || a.confirmCreate !== true);
   server.tool(
     'appstore_get_weekly_insight',
     [

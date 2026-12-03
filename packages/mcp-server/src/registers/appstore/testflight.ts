@@ -6,6 +6,7 @@ import * as testflight from '../../appstore/testflight.js';
 import { jsonResult, textResult } from '../../lib/mcp-response.js';
 import { betaStatusText } from '../../appstore/messages.js';
 import { catalog } from '#core/lang.js';
+import { previewWhen, unconfirmed } from '../../lib/audit-log.js';
 
 const M = catalog(
   {
@@ -187,6 +188,7 @@ export function registerBetaTestingTools(server: ToolRegistrar) {
     },
   );
 
+  previewWhen('appstore_submit_beta_review', unconfirmed);
   server.tool(
     'appstore_submit_beta_review',
     [
@@ -230,6 +232,7 @@ export function registerBetaTestingTools(server: ToolRegistrar) {
     },
   );
 
+  previewWhen('appstore_set_beta_group_build', unconfirmed);
   server.tool(
     'appstore_set_beta_group_build',
     [
@@ -260,6 +263,7 @@ export function registerBetaTestingTools(server: ToolRegistrar) {
     },
   );
 
+  previewWhen('appstore_add_beta_testers', unconfirmed);
   server.tool(
     'appstore_add_beta_testers',
     [
@@ -299,6 +303,7 @@ export function registerBetaTestingTools(server: ToolRegistrar) {
     },
   );
 
+  previewWhen('appstore_notify_beta_testers', unconfirmed);
   server.tool(
     'appstore_notify_beta_testers',
     [

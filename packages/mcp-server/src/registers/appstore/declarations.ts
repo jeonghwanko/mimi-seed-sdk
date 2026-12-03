@@ -4,6 +4,7 @@ import { z } from 'zod';
 import * as appstoreDeclarations from '../../appstore/declarations.js';
 import { textResult } from '../../lib/mcp-response.js';
 import { catalog } from '#core/lang.js';
+import { previewWhen, unconfirmed } from '../../lib/audit-log.js';
 
 const M = catalog(
   {
@@ -206,6 +207,7 @@ export function registerDeclarationTools(server: ToolRegistrar) {
     },
   );
 
+  previewWhen('appstore_set_territory_availability', unconfirmed);
   server.tool(
     'appstore_set_territory_availability',
     [

@@ -157,3 +157,26 @@ export function readAudit(query: AuditQuery, env: NodeJS.ProcessEnv = process.en
   out.sort((a, b) => b.ts.localeCompare(a.ts));
   return { dir, records: out.slice(0, query.limit), skipped, disabled: false, total: out.length };
 }
+
+/**
+ * 도구가 **스스로** dry-run 을 돌려주는 호출을 선언한다 (ownGate · 자체 confirm 을 가진 쓰기 도구). 레지스트라의 confirm
+ * 가드를 거치지 않는 도구는 계획만 돌려줘도 평범한 성공 결과라, 선언이 없으면 기록은 `ok` 다.
+ *
+ * 규칙: `preview` 는 "아무것도 바뀌지 않았다" 는 **보장** 이다. 술어가 true 인 호출에서 그 도구는 어떤 부작용도 내면
+ * 안 된다 — 확실하지 않으면 선언하지 않는다(`ok` 로 남는 쪽이 안전하다: 과대 보고일 뿐 숨기지 않는다).
+ * 확인 플래그를 가진 도구가 선언도, `PREVIEW_NOT_DECLARED` 의 이유도 없으면 audit-preview.test.ts 가 실패한다.
+ */
+const previewPredicates = new Map<string, (args: Record<string, unknown>) => boolean>();
+
+export function previewWhen(tool: string, isPreview: (args: Record<string, unknown>) => boolean): void {
+  previewPredicates.set(tool, isPreview);
+}
+
+/** 가장 흔한 모양 — `confirm` 이 true 가 아니면 계획만. */
+export const unconfirmed = (args: Record<string, unknown>) => args.confirm !== true;
+
+export function isDeclaredPreview(tool: string, args: Record<string, unknown>): boolean {
+  return previewPredicates.get(tool)?.(args) ?? false;
+}
+
+export const declaredPreviewTools = () => new Set(previewPredicates.keys());

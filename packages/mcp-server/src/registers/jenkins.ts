@@ -12,6 +12,7 @@ import {
   ambiguousDefaultIdNote, existingCredentialPreview, jenkinsConfiguredLines, jenkinsNotConfiguredLines, newCredentialPreview,
 } from '../jenkins/messages.js';
 import { catalog } from '#core/lang.js';
+import { previewWhen, unconfirmed } from '../lib/audit-log.js';
 
 const M = catalog(
   {
@@ -127,6 +128,7 @@ export function registerJenkinsTools(server: ToolRegistrar) {
   );
 
   // ── 3. Secret Text ─────────────────────────────────────────────────────────
+  previewWhen('jenkins_create_credential', unconfirmed);
   server.tool(
     'jenkins_create_credential',
     [
@@ -164,6 +166,7 @@ export function registerJenkinsTools(server: ToolRegistrar) {
   );
 
   // ── 4. Secret File (keystore) ──────────────────────────────────────────────
+  previewWhen('jenkins_upload_keystore', unconfirmed);
   server.tool(
     'jenkins_upload_keystore',
     [
