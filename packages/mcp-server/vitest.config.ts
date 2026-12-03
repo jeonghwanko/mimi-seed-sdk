@@ -25,7 +25,12 @@ export default defineConfig({
     // 한국어로 고정한다 — 아니면 실행 머신의 로캘(CI 러너는 영어)에 따라 결과가 바뀐다. 영어 경로는 각 테스트가
     // vi.stubEnv('MIMI_SEED_LANG', 'en') 이나 buildServer({ lang: 'en' }) 로 명시해 검증한다.
     // 쓰기·파괴적 도구를 부르는 테스트가 실제 ~/.mimi-seed/audit 에 기록을 남기지 않게 한다 (lib/audit-log.ts).
-    env: { MIMI_SEED_LANG: 'ko', MIMI_SEED_AUDIT_DIR: path.join(os.tmpdir(), `mimi-seed-audit-test-${process.pid}`) },
+    // 텔레그램 승인의 공유 상태(lib/telegram-relay.ts)도 같은 이유로 임시 폴더에 둔다.
+    env: {
+      MIMI_SEED_LANG: 'ko',
+      MIMI_SEED_AUDIT_DIR: path.join(os.tmpdir(), `mimi-seed-audit-test-${process.pid}`),
+      MIMI_SEED_APPROVAL_STATE_DIR: path.join(os.tmpdir(), `mimi-seed-approval-test-${process.pid}`),
+    },
     coverage: {
       provider: 'v8',
       reporter: ['text-summary', 'html'],

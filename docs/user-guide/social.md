@@ -32,8 +32,8 @@ social server only uses the YouTube login for the `youtube` target of `social_pu
 **Its settings are separate.** `env` belongs to each registration, so the social server does not inherit the main
 server's. Set `MIMI_SEED_APPROVAL` (and its `MIMI_SEED_APPROVAL_TELEGRAM_*` variables) on the social server too —
 otherwise it runs in the default `auto` mode and a bot's public posts go out on the agent's `confirm` alone.
-`social_status` shows the mode it is in. With `telegram`, give the social server **its own approval bot**: Telegram
-lets only one process read a bot's updates.
+`social_status` shows the mode it is in. With `telegram`, the social server can use the **same approval bot**
+as the main server — every Mimi Seed server on one computer can share it.
 
 ## 1. Connect accounts
 
