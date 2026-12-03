@@ -99,7 +99,7 @@ export function loadSocialPlatformConfig<T>(
     }
     return parsed as T;
   } catch {
-    // 깨진 설정은 '미설정' — 대상 파일이 이미 정해져 다른 계정으로 넘어가지 않고, 깨진 파일은 mimi_seed_status 가 보고한다
+    // 깨진 설정은 '미설정' — 대상 파일이 이미 정해져 다른 계정으로 넘어가지 않고, 깨진 파일은 mimi_seed_status · social_status 가 보고한다
     return null;
   }
 }

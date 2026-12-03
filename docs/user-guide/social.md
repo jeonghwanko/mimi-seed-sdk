@@ -15,6 +15,26 @@ accounts, Threads accounts, and TikTok Business Accounts. Their account and toke
 Every image or video post requires a **public HTTPS URL** that Meta can fetch. Local paths, intranet URLs, authenticated
 URLs, and expired signed URLs do not work.
 
+## 0. Register the social server
+
+Posting tools are served by a **separate MCP server** in the same package, so app-operations agents don't carry
+them. Register it once next to the main Mimi Seed server (it reads the same `~/.mimi-seed/` credentials):
+
+```bash
+claude mcp add mimi-seed-social -s user -- npx -y @yoonion/mimi-seed-mcp@latest mimi-seed-social-mcp
+```
+
+In other clients, use the command `npx` with the arguments `-y @yoonion/mimi-seed-mcp@latest mimi-seed-social-mcp`.
+Its tools appear under that registration name (for example `mcp__mimi-seed-social__social_publish` in Claude Code).
+Check its connections with `social_status`. YouTube login and video production stay on the main server; the
+social server only uses the YouTube login for the `youtube` target of `social_publish`.
+
+**Its settings are separate.** `env` belongs to each registration, so the social server does not inherit the main
+server's. Set `MIMI_SEED_APPROVAL` (and its `MIMI_SEED_APPROVAL_TELEGRAM_*` variables) on the social server too —
+otherwise it runs in the default `auto` mode and a bot's public posts go out on the agent's `confirm` alone.
+`social_status` shows the mode it is in. With `telegram`, give the social server **its own approval bot**: Telegram
+lets only one process read a bot's updates.
+
 ## 1. Connect accounts
 
 First time? Follow the one-page [social setup checklist](social-setup-checklist.md): what to prepare in each

@@ -56,6 +56,14 @@ mcp-server/src/server.ts   buildServer(version, { env })   ← the single assemb
   active toolset selection. A **new register module must be added here**; `index.ts` only
   picks a run mode and hands `buildServer()` a transport. `tool-manifest.test.ts` boots this same function, so
   a module that never got wired shows up as missing tools rather than silence.
+- **Two servers, one package.** Social posting (Facebook, Instagram, Threads, TikTok, cross-post, `social_status`)
+  is assembled by **`social-server.ts`** (`buildSocialServer`, serverInfo `mimi-seed-social-local`), started by
+  `social-index.ts` (bin `mimi-seed-social-mcp`, also the `mimi-seed-social-mcp` subcommand of `index.ts`). A
+  domain's `"server": "social"` in `tool-manifest.json` decides where it lives; `manifestForServer(manifest, id)`
+  (`lib/package-root.ts`) hands each server only its own domains, toolset groups, `alwaysOn` and aliases, so the
+  registrar, toolset filter, catalog, menu and status need no server awareness. Social register modules are wired
+  into `social-server.ts`, never `server.ts` — `social-boundary.test.ts` walks `server.ts`'s static imports and
+  fails if any reaches social code. Why: app-operations agents should not carry posting tools or their code.
 - Each `registers/<domain>.ts` (App Store / Google Play: `registers/<store>/<part>.ts`) declares tools with
   `server.tool(...)` — but `server` is a `ToolRegistrar`, not the SDK's deprecated `McpServer.tool`. Input
   validation is **zod** schemas; there is no separate schema file.
@@ -117,7 +125,8 @@ manifest + docs in sync — the ordered checklist is [[recipes]] §1, the guards
 `process.argv[2]`:
 
 1. **No subcommand** → `buildServer(version)` + `StdioServerTransport`. This is what
-   `npx -y @yoonion/mimi-seed-mcp` does when a client spawns it.
+   `npx -y @yoonion/mimi-seed-mcp` does when a client spawns it. The `mimi-seed-social-mcp` subcommand starts the
+   **social** server instead (`social-index.ts` → `buildSocialServer`).
 2. **A known subcommand** → delegate to a sub-CLI and exit. The `SUBCOMMANDS` map routes setup/admin flows that
    must not hang waiting on stdin:
 

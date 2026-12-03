@@ -17,7 +17,12 @@ and which actions are irreversible.
 ## 0. The one thing that trips every agent: deferred tools
 
 Mimi Seed exposes **150+ MCP tools** across every store, cloud, CI, social, and video domain (full inventory:
-[`docs/domain/tool-catalog.md`](domain/tool-catalog.md)). Harnesses that lazy-load large tool catalogs —
+[`docs/domain/tool-catalog.md`](domain/tool-catalog.md)). They come from **two MCP servers** in one package: the
+main server (app operations) and the **social server** (`mimi-seed-social-mcp` — Facebook, Instagram, Threads,
+TikTok, `social_publish`, `social_status`). The social server is registered separately under its own name, so its
+tools carry that name's prefix (e.g. `mcp__mimi-seed-social__social_publish`). If the user asks to post and no
+social tools are listed even as deferred, it is not registered — tell the user how to add it
+([social guide](user-guide/social.md#0-register-the-social-server)) instead of concluding posting is unsupported. Harnesses that lazy-load large tool catalogs —
 **Claude Code most notably** — register these tools as **deferred**: the tool *names*
 are visible (in a system reminder), but the **input schemas are not loaded**. If you
 call a deferred tool directly, it fails with `InputValidationError` ("schema not
@@ -52,7 +57,7 @@ choices. Keep operation-specific approvals in effect.
 
 ### Ready-made `select:` batches
 
-Use the table to find tool names, then select only the active tools needed for the current step. The table is generated from the full manifest. Check the runtime catalog if this server limits its toolsets.
+Use the table to find tool names, then select only the active tools needed for the current step. The table is generated from the full manifest. Check the runtime catalog if this server limits its toolsets. Rows marked **social server** load from the social server's registration.
 
 <!-- generated:select-batches:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
 | Goal | `ToolSearch` query |
@@ -91,9 +96,9 @@ Use the table to find tool names, then select only the active tools needed for t
 | Google Ads (UAC) | `select:googleads_config_status,googleads_save_config,googleads_list_accessible_customers,googleads_list_campaigns,googleads_get_campaign_report,googleads_get_uac_report` |
 | Search indexing (Search Console / Naver) | `select:gsc_list_sites,gsc_list_sitemaps,gsc_get_sitemap,gsc_submit_sitemap,gsc_inspect_url,gsc_search_analytics,naver_check_page,naver_indexnow_submit` |
 | Competitor apps (App Store public data) | `select:market_search_apps,market_lookup_app,market_list_reviews,market_watch_app,market_save_baseline` |
-| Social posting (Facebook / Instagram / Threads) | `select:facebook_current_config,facebook_save_config,facebook_list_pages,facebook_get_page,facebook_post_photo,facebook_post_multi_photo,instagram_save_config,instagram_get_account,instagram_post_image,instagram_post_carousel,threads_current_config,threads_save_config,threads_refresh_token,threads_get_account,threads_post,threads_post_video,threads_post_carousel` |
-| TikTok Business video publish | `select:tiktok_business_auth_status,tiktok_business_get_account,tiktok_business_get_video_settings,tiktok_business_plan_video_post,tiktok_business_publish_video,tiktok_business_get_publish_status,tiktok_business_list_publish_audits` |
-| Cross-post one announcement to several platforms | `select:mimi_seed_status,tiktok_business_plan_video_post,social_publish` |
+| Social posting (Facebook / Instagram / Threads) — social server | `select:social_status,facebook_current_config,facebook_save_config,facebook_list_pages,facebook_get_page,facebook_post_photo,facebook_post_multi_photo,instagram_save_config,instagram_get_account,instagram_post_image,instagram_post_carousel,threads_current_config,threads_save_config,threads_refresh_token,threads_get_account,threads_post,threads_post_video,threads_post_carousel` |
+| TikTok Business video publish — social server | `select:social_status,tiktok_business_auth_status,tiktok_business_get_account,tiktok_business_get_video_settings,tiktok_business_plan_video_post,tiktok_business_publish_video,tiktok_business_get_publish_status,tiktok_business_list_publish_audits` |
+| Cross-post one announcement to several platforms — social server | `select:social_status,tiktok_business_plan_video_post,social_publish` |
 | Jenkins credentials + jobs | `select:jenkins_status,jenkins_save_config,jenkins_list_credentials,jenkins_create_credential,jenkins_delete_credential,jenkins_upload_keystore,jenkins_upload_playstore_sa,jenkins_list_jobs,jenkins_get_job_config,jenkins_create_job,jenkins_update_job` |
 | Jenkins build run + track | `select:jenkins_status,jenkins_trigger_build,jenkins_get_queue_item,jenkins_get_build_status` |
 | CI (GitHub/GitLab) | `select:ci_save_config,ci_list_workflows,ci_trigger_build,ci_get_build_status,ci_list_recent_builds,ci_cancel_build` |
@@ -141,11 +146,12 @@ every credential, which also tells them where to obtain each token
 all three Meta platforms in one pass. `mimi-seed auth social` does the same for every posting channel (YouTube,
 Facebook, Instagram, Threads, TikTok), skipping connected ones and reconnecting expiring tokens. It connects YouTube to
 the `youtube` Google profile, so pass `profile: "youtube"` to `youtube_*` tools when `mimi_seed_status` names it.
+The posting tools below are on the **social server**; check its connections with `social_status`.
 
 **Posting to several platforms.** When the user wants the same announcement on more than one platform, use
 `social_publish` instead of calling each `*_post_*` tool:
 
-1. Call `mimi_seed_status` to see which channels are connected (and which Google profile holds YouTube).
+1. Call `social_status` to see which channels are connected (and which Google profile holds YouTube).
 2. For TikTok, first make a plan with `tiktok_business_plan_video_post` and pass its `planId` as `tiktok.planId`.
 3. Call `social_publish` **without** `confirm`. It returns a plan per target, and `ok: false` with `problems` if any
    target cannot post. Fix those (per-platform `text`, images, `youtube.title`, …) and preview again.
@@ -239,14 +245,14 @@ The server can expose only the domains a project needs — set these in the MCP 
 
 | Variable | Meaning |
 |----------|---------|
-| `MIMI_SEED_TOOLSETS` | Comma-separated domain keys from `mimi-seed://tools/catalog` (`playstore`, `appstore`, `firebase`, …) and/or groups: `store` (playstore · appstore · android · ai), `google` (firebase · admob · iam · billing · bigquery · ga4 · gsc · googleads), `social` (facebook · instagram · threads · tiktok · youtube), `media` (video · youtube), `build` (ci · jenkins · android), `all`. Unset = everything (default). |
+| `MIMI_SEED_TOOLSETS` | Comma-separated domain keys from `mimi-seed://tools/catalog` (`playstore`, `appstore`, `firebase`, …) and/or groups: `store` (playstore · appstore · onestore · android · ai · market), `google` (firebase · admob · iam · billing · bigquery · ga4 · gsc · googleads · drive), `media` (video · youtube · drive), `build` (ci · jenkins · android), `all`. Unset = everything (default). Each server filters only its own domains — on the social server use `facebook`, `instagram`, `threads`, `tiktok`, `crosspost`. |
 | `MIMI_SEED_TOOLSETS_EXCLUDE` | Same syntax; removed from the include set. |
 | `MIMI_SEED_TOOLS` | Optional exact tool names for a launcher to supply at startup. Names must be available under the toolset settings. The server registers only the supplied names, including any auth or checks tools explicitly selected. |
 
 A few tools also belong to a second toolset: `youtube_upload_video` / `youtube_get_video_status` /
 `youtube_update_video_privacy` (`video` domain) are also in `youtube`, and `jenkins_upload_playstore_sa` (`android`)
 is also in `jenkins` — a tool is on when any of its toolsets is included and off when any is excluded.
-`auth` and `checks` are always on. Unknown keys are ignored with a warning on stderr (and if no include key is
+`auth` and `checks` (and `social` on the social server) are always on. Unknown keys are ignored with a warning on stderr (and if no include key is
 valid, everything stays on). `mimi_seed_status` prints the active toolsets on its second line — if a tool you
 expect is missing from the deferred list, check that line before concluding the tool doesn't exist.
 

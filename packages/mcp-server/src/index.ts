@@ -10,6 +10,8 @@ const { version } = JSON.parse(readPackageRootText('package.json')) as { version
 // 추가 인자(`mimi-seed-auth` 등)는 여기 argv로 흘러들어온다. 이전엔 MCP 서버가
 // stdin을 기다리며 영구 hang 됐다 — 이제 sub-CLI로 위임한다.
 const SUBCOMMANDS: Record<string, () => Promise<unknown>> = {
+  // 소셜 게시 MCP 서버 — 메인 서버와 따로 등록한다 (social-index.ts).
+  'mimi-seed-social-mcp': () => import('./social-index.js'),
   'mimi-seed-auth': () => import('./auth/cli.js'),
   'mimi-seed-playstore-auth': () => import('./auth/playstore-setup-cli.js'),
   'mimi-seed-onestore-auth': () => import('./auth/onestore-setup-cli.js'),

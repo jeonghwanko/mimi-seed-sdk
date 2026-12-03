@@ -3,6 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { describe, expect, it } from 'vitest';
 import type { Lang } from '#core/lang.js';
 import { buildServer } from '../server.js';
+import { buildSocialServer } from '../social-server.js';
 import { TOOL_TEXT_EN, TOOL_TEXT_EN_SOURCES } from '../i18n/tools-en/index.js';
 import { CONFIRM_PARAM_DESCRIPTION, GUARD_DESCRIPTION } from '../lib/tool-registrar.js';
 
@@ -15,17 +16,22 @@ import { CONFIRM_PARAM_DESCRIPTION, GUARD_DESCRIPTION } from '../lib/tool-regist
 
 type Tool = { name: string; description?: string; inputSchema?: unknown; outputSchema?: unknown };
 
+/** 두 서버(앱 운영 · 소셜)의 도구 전체 — 번역표는 한 벌이다. */
 async function listTools(lang: Lang): Promise<Tool[]> {
-  const server = buildServer('0.0.0-test', { env: {}, lang });
-  const [ct, st] = InMemoryTransport.createLinkedPair();
-  const client = new Client({ name: 'tool-text-test', version: '0' });
-  await Promise.all([server.connect(st), client.connect(ct)]);
-  try {
-    return (await client.listTools()).tools;
-  } finally {
-    await client.close();
-    await server.close();
+  const all: Tool[] = [];
+  for (const build of [buildServer, buildSocialServer]) {
+    const server = build('0.0.0-test', { env: {}, lang });
+    const [ct, st] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'tool-text-test', version: '0' });
+    await Promise.all([server.connect(st), client.connect(ct)]);
+    try {
+      all.push(...(await client.listTools()).tools);
+    } finally {
+      await client.close();
+      await server.close();
+    }
   }
+  return all;
 }
 
 /** 객체 안의 모든 `description` 문자열 (경로와 함께). */

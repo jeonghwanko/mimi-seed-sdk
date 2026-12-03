@@ -38,6 +38,18 @@ test('주인 배치(domains/fallbackFor)가 없는 도메인·폐기 별칭·없
   assert.ok(errors.some((e) => e.includes('alpha_gone')), errors.join('\n'));
 });
 
+test('한 배치가 두 MCP 서버(main · social)의 도구를 섞으면 오류', () => {
+  const errors = [];
+  const split = { ...manifest, domains: { ...manifest.domains, beta: { ...manifest.domains.beta, server: 'social' } } };
+  const model = buildModel(split, errors, domains);
+  expandBatches(model, errors, [
+    { goal: 'Mixed', tools: ['alpha_list', 'beta_get'], fallbackFor: ['alpha'] },
+    { goal: 'Beta', domains: ['beta'] },
+  ]);
+  assert.ok(errors.some((e) => e.includes('"Mixed"') && e.includes('social')), errors.join('\n'));
+  assert.ok(!errors.some((e) => e.includes('"Beta"')), errors.join('\n'));
+});
+
 test('스펙과 manifest 의 도메인 집합이 다르면 오류', () => {
   const errors = [];
   buildModel(manifest, errors, { alpha: domains.alpha, gamma: { en: 'Gamma', highlights: [] } });

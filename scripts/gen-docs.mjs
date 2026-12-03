@@ -298,6 +298,11 @@ export function expandBatches(model, errors, batchSpec = spec.batches) {
       }
     }
   }
+  // 소셜 도구는 별도 MCP 서버(mimi-seed-social-mcp)라 도구 네임스페이스가 다르다 — 한 배치는 한 서버의 도구만.
+  for (const b of expanded) {
+    const servers = new Set(b.names.map((t) => model.manifest.domains[model.domainOf.get(t)]?.server ?? 'main'));
+    if (servers.size > 1) errors.push(`docs-spec batches "${b.goal}": 여러 MCP 서버의 도구를 섞음 (${[...servers].join(', ')})`);
+  }
   const missing = [...model.domainOf.keys()].filter((t) => !model.deprecated[t] && !batched.has(t));
   if (missing.length) errors.push(`docs-spec batches: 어느 배치에도 없는 도구 — ${missing.join(', ')}`);
   return expanded;

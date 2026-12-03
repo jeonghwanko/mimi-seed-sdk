@@ -15,6 +15,25 @@ Mimi Seed는 Facebook 페이지, Instagram 프로/크리에이터 계정, Thread
 모든 이미지·영상 게시에는 Meta 서버가 읽을 수 있는 **public HTTPS URL**이 필요하다. 로컬 경로, 사내망 URL,
 로그인이 필요한 URL, 만료된 signed URL은 사용할 수 없다.
 
+## 0. 소셜 서버 등록
+
+게시 도구는 같은 패키지의 **별도 MCP 서버**가 제공한다. 앱 운영만 하는 에이전트가 소셜 도구를 싣지 않게 하기
+위해서다. 메인 Mimi Seed 서버 옆에 한 번 등록한다 (같은 `~/.mimi-seed/` 자격증명을 읽는다):
+
+```bash
+claude mcp add mimi-seed-social -s user -- npx -y @yoonion/mimi-seed-mcp@latest mimi-seed-social-mcp
+```
+
+다른 클라이언트에서는 명령 `npx`, 인자 `-y @yoonion/mimi-seed-mcp@latest mimi-seed-social-mcp` 로 등록한다.
+도구 이름은 등록 이름을 따른다 (Claude Code 에서는 예: `mcp__mimi-seed-social__social_publish`). 연결 확인은
+`social_status` 로 한다. YouTube 로그인과 영상 제작은 메인 서버에 그대로 있다. 소셜 서버는 `social_publish` 의
+`youtube` 대상에만 그 로그인을 쓴다.
+
+**설정은 따로다.** `env` 는 등록마다 따로라 소셜 서버는 메인 서버의 설정을 물려받지 않는다. `MIMI_SEED_APPROVAL`
+(과 `MIMI_SEED_APPROVAL_TELEGRAM_*` 변수)을 소셜 서버에도 넣는다 — 안 넣으면 기본값 `auto` 로 돌아, 봇의 공개 게시가
+에이전트의 `confirm` 만으로 나간다. 지금 모드는 `social_status` 가 보여 준다. `telegram` 이면 소셜 서버에는 **승인 봇을
+따로** 둔다. 텔레그램은 한 봇의 업데이트를 한 프로세스만 읽게 한다.
+
 ## 1. 계정 연결
 
 처음이라면 한 장짜리 [소셜 초기 설정 체크리스트](social-setup-checklist.ko.md)를 따라 한다. 플랫폼 콘솔에서 준비할 것,

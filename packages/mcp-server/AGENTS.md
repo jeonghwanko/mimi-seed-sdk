@@ -19,7 +19,10 @@ src/server.ts (buildServer)
 
 Register modules are wired in `src/server.ts` (`buildServer`) — **not** `src/index.ts`, which is only the
 executable entry: it picks a run mode, hands `buildServer()` a transport, and owns the `SUBCOMMANDS` dispatch for
-setup/admin CLIs. Wiring a register module into `index.ts` registers nothing. The `bin` map in `package.json` is a
+setup/admin CLIs. Wiring a register module into `index.ts` registers nothing. Social posting is a **second
+server** in this package: domains marked `"server": "social"` in `tool-manifest.json` are wired in
+`src/social-server.ts` (`buildSocialServer`, entry `src/social-index.ts`, bin `mimi-seed-social-mcp`), and
+`social-boundary.test.ts` fails if `server.ts` reaches social code through any import. The `bin` map in `package.json` is a
 cross-package contract used by `packages/cli/src/mcp-bin.ts`.
 
 Code shared with the CLI — Release Doctor policy and rendering, the `.mimi-seed.json` reader, `resolveLang`, the

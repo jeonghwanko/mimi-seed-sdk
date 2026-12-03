@@ -11,10 +11,6 @@ import { registerAiTools } from './registers/ai.js';
 import { registerBigqueryTools } from './registers/bigquery.js';
 import { registerAuthTools } from './registers/auth.js';
 import { registerCiTools } from './registers/ci.js';
-import { registerInstagramTools } from './registers/instagram.js';
-import { registerThreadsTools } from './registers/threads.js';
-import { registerCrosspostTools } from './registers/crosspost.js';
-import { registerFacebookTools } from './registers/facebook.js';
 import { registerGoogleAdsTools } from './registers/googleads.js';
 import { registerGscTools } from './registers/gsc.js';
 import { registerNaverTools } from './registers/naver.js';
@@ -24,11 +20,10 @@ import { registerJenkinsTools } from './registers/jenkins.js';
 import { registerAndroidTools } from './registers/android.js';
 import { registerVideoTools } from './registers/video.js';
 import { registerYouTubeTools } from './registers/youtube.js';
-import { registerTikTokBusinessTools } from './registers/tiktok.js';
 import { registerDriveTools } from './registers/drive.js';
 import { registerPrompts } from './prompts.js';
 import { registerResources } from './resources.js';
-import { readToolManifest } from './lib/package-root.js';
+import { manifestForServer, readToolManifest } from './lib/package-root.js';
 import { resolveToolsets } from './lib/toolsets.js';
 import { createToolRegistrar } from './lib/tool-registrar.js';
 import { localizeToolList, toolTextTranslator } from './lib/tool-text.js';
@@ -48,7 +43,8 @@ export function buildServer(version: string, options: { env?: NodeJS.ProcessEnv;
     version,
   }, {
     instructions: [
-      'Mimi Seed manages app stores, cloud services, CI, social publishing, and media. Use the client’s tool discovery to load only the active tools needed for the current step.',
+      'Mimi Seed manages app stores, cloud services, CI, and media. Use the client’s tool discovery to load only the active tools needed for the current step.',
+      'Posting to Facebook, Instagram, Threads, or TikTok (and cross-posting with YouTube) is served by a separate Mimi Seed social MCP server; if its tools are not available, tell the user to register it (`npx -y @yoonion/mimi-seed-mcp mimi-seed-social-mcp`).',
       'If the user starts Mimi Seed without a specific task, show mimi-seed://tools/menu and let them choose one or more services by number, name, or free-form description. Read mimi-seed://tools/menu/{areas} for the selected comma-separated service IDs before loading tools for the task.',
       'For a targeted read, start with the domain tool. Use mimi_seed_status for onboarding, connection diagnostics, or unresolved authentication errors.',
       'For preview-gated writes, get the preview and explicit approval before confirming the same operation.',
@@ -60,7 +56,7 @@ export function buildServer(version: string, options: { env?: NodeJS.ProcessEnv;
   // 도구는 McpServer 에 직접이 아니라 레지스트라를 거쳐 등록한다 — manifest(SSOT)에서
   // annotations · confirm 가드 · toolset 필터 · 폐기 별칭을 붙인다 (lib/tool-registrar.ts).
   // prompts / resources 는 McpServer 를 그대로 쓴다.
-  const manifest = readToolManifest();
+  const manifest = manifestForServer(readToolManifest(), 'main');
   const toolsets = resolveToolsets(options.env ?? process.env, manifest);
   for (const warning of toolsets.warnings) console.error(`[mimi-seed] ${warning}`);
   // 도구 · 파라미터 설명의 언어 — 도구 메뉴 리소스 · 인증 에러와 같은 규칙(MIMI_SEED_LANG > settings.json > 로캘).
@@ -81,9 +77,6 @@ export function buildServer(version: string, options: { env?: NodeJS.ProcessEnv;
   registerBigqueryTools(registrar);
   registerAuthTools(registrar);
   registerCiTools(registrar);
-  registerInstagramTools(registrar);
-  registerThreadsTools(registrar);
-  registerFacebookTools(registrar);
   registerGoogleAdsTools(registrar);
   registerGscTools(registrar);
   registerNaverTools(registrar);
@@ -93,8 +86,6 @@ export function buildServer(version: string, options: { env?: NodeJS.ProcessEnv;
   registerAndroidTools(registrar);
   registerVideoTools(registrar);
   registerYouTubeTools(registrar);
-  registerTikTokBusinessTools(registrar);
-  registerCrosspostTools(registrar);
   registerDriveTools(registrar);
   // 모든 언어에 적용한다 — `$schema` 제거는 언어와 무관하다. 번역은 en 일 때만.
   localizeToolList(server, toolLang === 'en' ? translate : undefined);

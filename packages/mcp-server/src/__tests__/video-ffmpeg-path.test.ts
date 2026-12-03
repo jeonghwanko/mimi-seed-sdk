@@ -21,7 +21,7 @@ vi.mock('node:child_process', async (original) => {
 });
 
 import { assertFfmpegPath, validateVideo } from '../video/render.js';
-import { withClient } from './helpers.js';
+import { listAllTools } from './helpers.js';
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mimi-ffmpeg-path-')));
 const binDir = path.join(tmp, 'bin');
@@ -102,13 +102,11 @@ describe('validateVideo', () => {
 
 describe('MCP 도구 스키마', () => {
   it('어떤 도구도 실행 파일 경로(ffmpegPath)를 인자로 받지 않는다', async () => {
-    const offenders = await withClient(async (client) => {
-      const { tools } = await client.listTools();
-      return tools
-        .filter((t) => Object.keys((t.inputSchema as { properties?: object }).properties ?? {})
-          .some((k) => /ffmpeg|ffprobe/i.test(k)))
-        .map((t) => t.name);
-    });
+    // 두 서버 모두 — TikTok 게시도 로컬 영상 경로를 받는다.
+    const offenders = (await listAllTools())
+      .filter((t) => Object.keys((t.inputSchema as { properties?: object }).properties ?? {})
+        .some((k) => /ffmpeg|ffprobe/i.test(k)))
+      .map((t) => t.name);
     expect(offenders, 'MIMI_SEED_FFMPEG_PATH / PATH 로만 설정하세요').toEqual([]);
   });
 });

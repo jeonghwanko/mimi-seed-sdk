@@ -1,5 +1,7 @@
 # 소셜 초기 설정 체크리스트
 
+> 게시 도구는 별도 MCP 서버다 — 한 번 등록한다: [소셜 서버 등록](social.ko.md#0-소셜-서버-등록).
+
 게시 채널(YouTube, Facebook, Instagram, Threads, TikTok)을 처음 연결할 때 필요한 것을 한 장에 모았다.
 실제로 게시할 플랫폼만 설정하면 된다. 각 단계의 자세한 방법은 [계정 연결 레퍼런스](../credentials.ko.md)에 있다.
 

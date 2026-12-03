@@ -119,6 +119,7 @@ ${kleur.dim("setup 마법사가 첫 실행 때 물어보므로 보통은 직접 
 
   mimi-seed tools                   서비스 목록 표시 및 대화형 다중 선택
   mimi-seed tools --select ga4,bigquery    선택한 서비스와 도구 이름을 JSON으로 출력
+  mimi-seed tools --server social [--select threads]    소셜 서버(별도 MCP)의 서비스로 같은 일
 `,
       mcp: `${kleur.bold("mimi-seed mcp")} — Claude/Codex MCP 연결
 
@@ -274,6 +275,7 @@ Options:
 
   mimi-seed tools                   show the menu and choose multiple services interactively
   mimi-seed tools --select ga4,bigquery    print the selected services and tool names as JSON
+  mimi-seed tools --server social [--select threads]    the same for the social server (a separate MCP server)
 `,
       mcp: `${kleur.bold("mimi-seed mcp")} — Claude/Codex MCP connection
 

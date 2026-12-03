@@ -135,6 +135,13 @@ args = ["-y", "@yoonion/mimi-seed-mcp@latest"]
 enabled = true
 ```
 
+**Social posting** (Facebook · Instagram · Threads · TikTok · cross-post) is a separate server in the same package —
+register it only if you post ([social guide](docs/user-guide/social.md#0-register-the-social-server)):
+
+```bash
+claude mcp add mimi-seed-social -s user -- npx -y @yoonion/mimi-seed-mcp@latest mimi-seed-social-mcp
+```
+
 Claude Desktop (`claude_desktop_config.json`):
 
 ```json
@@ -436,7 +443,7 @@ full tool catalog, the auth/credential model, and known pitfalls — start at
 ---
 
 <!-- generated:readme-tools-heading:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
-## Local MCP Tool List (150+ tools · 27 domains)
+## Local MCP Tool List (150+ tools · 28 domains)
 <!-- generated:readme-tools-heading:end -->
 
 > These run via the **Local MCP** — Google OAuth on your machine. The Remote MCP exposes a smaller read/diagnostic subset plus App Store IAP review-note/review-screenshot writes. Always-current catalog: [`docs/domain/tool-catalog.md`](docs/domain/tool-catalog.md). Every tool carries MCP annotations (read-only / destructive / open-world), and destructive tools (submit, delete, public posts, …) return a dry-run preview unless called with `confirm: true`.
@@ -464,6 +471,7 @@ full tool catalog, the auth/credential model, and known pitfalls — start at
 | **Threads** | 7 | `threads_post` · `threads_post_video` · `threads_post_carousel` · `threads_refresh_token` |
 | **TikTok Business** | 7 | `tiktok_business_plan_video_post` · `tiktok_business_publish_video` · `tiktok_business_get_publish_status` |
 | **Cross-post** | 1 | `social_publish` |
+| **Social status** | 1 | `social_status` |
 | **Checks / Risk** | 5 | `playstore_check_submission_risks` · `appstore_check_submission_risks` · `android_check_billing_compliance` · `screenshot_validate` · `release_status` |
 | **Instagram** | 4 | `instagram_post_image` · `instagram_post_carousel` · `instagram_save_config` |
 | **Android signing** | 3 | `android_signing_setup` · `android_generate_keystore` · `jenkins_upload_playstore_sa` |
@@ -530,7 +538,7 @@ To enable AI after a slim install, run `npm install --include=optional` in the s
 | `OPENAI_API_KEY` | Generated scene images for `video_generate_image` (optional) |
 | `MIMI_SEED_FFMPEG_PATH`<br>`MIMI_SEED_FFPROBE_PATH` | Optional absolute executable paths when FFmpeg/ffprobe are not on `PATH` |
 | `MIMI_SEED_LANG` | Force CLI output language (`ko` / `en`) — wins over `~/.mimi-seed/settings.json`; with neither set, a Korean system locale gets Korean and any other locale English |
-| `MIMI_SEED_TOOLSETS`<br>`MIMI_SEED_TOOLSETS_EXCLUDE` | Local MCP only: expose just these tool domains (comma-separated domain keys such as `playstore,appstore`, or groups `store` · `google` · `social` · `media` · `build` · `all`). Unset = every domain. `auth` and `checks` are always on; unknown keys are ignored with a warning. Keeps tool lists small in clients without lazy tool loading ([agent guide](docs/agent-guide.md#server-configuration--limiting-the-tool-surface-mimi_seed_toolsets)) |
+| `MIMI_SEED_TOOLSETS`<br>`MIMI_SEED_TOOLSETS_EXCLUDE` | Local MCP only: expose just these tool domains (comma-separated domain keys such as `playstore,appstore`, or groups `store` · `google` · `media` · `build` · `all`). Unset = every domain. Each server filters its own domains (the social server: `facebook` · `instagram` · `threads` · `tiktok` · `crosspost`). `auth` and `checks` are always on; unknown keys are ignored with a warning. Keeps tool lists small in clients without lazy tool loading ([agent guide](docs/agent-guide.md#server-configuration--limiting-the-tool-surface-mimi_seed_toolsets)) |
 | `MIMI_SEED_APPROVAL` | Local MCP only: how a confirmed write is approved. `auto` (default) opens an approval dialog in clients that support MCP elicitation and otherwise runs on the agent's `confirm`; `required` refuses in clients without the dialog (any unrecognized value counts as `required`); `telegram` asks the user on Telegram instead of a dialog, for bots and headless agents (`MIMI_SEED_APPROVAL_TELEGRAM_*`); `off` never asks (unattended runs only) ([team security](docs/user-guide/team-security.md#approving-agent-actions)) |
 | `MIMI_SEED_GOOGLE_CLIENT_ID`<br>`MIMI_SEED_GOOGLE_CLIENT_SECRET` | Desktop app OAuth client for first sign-in. Subsequent logins can reuse the saved client. ([troubleshooting](docs/troubleshooting.md#config-fetch-failed)) |
 

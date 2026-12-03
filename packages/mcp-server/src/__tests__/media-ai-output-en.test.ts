@@ -118,18 +118,18 @@ describe('AI generator output (en)', () => {
 
 describe('register schema messages (en)', () => {
   it('video and TikTok URL/path validators reply in English', async () => {
-    const texts = await withClient(async (client) => {
-      const video = await client.callTool({
-        name: 'video_synthesize_research',
-        arguments: { projectDir: '/tmp/none', observations: [{ referenceUrl: 'ftp://example.com/x', notes: 'n' }] },
-      });
-      const tiktok = await client.callTool({
-        name: 'tiktok_business_plan_video_post',
-        arguments: { sourceFilePath: 'relative.mp4', videoUrl: 'http://example.com/v.mp4' },
-      });
-      const text = (r: typeof video) => (r.content as Array<{ text: string }>).map((c) => c.text).join('\n');
-      return { video: text(video), tiktok: text(tiktok) };
-    }, { lang: 'en' });
+    type CallResult = Awaited<ReturnType<Parameters<Parameters<typeof withClient>[0]>[0]['callTool']>>;
+    const text = (r: CallResult) => (r.content as Array<{ text: string }>).map((c) => c.text).join('\n');
+    const video = await withClient(async (client) => text(await client.callTool({
+      name: 'video_synthesize_research',
+      arguments: { projectDir: '/tmp/none', observations: [{ referenceUrl: 'ftp://example.com/x', notes: 'n' }] },
+    })), { lang: 'en' });
+    // TikTok 은 소셜 서버의 도구다 (social-server.ts).
+    const tiktok = await withClient(async (client) => text(await client.callTool({
+      name: 'tiktok_business_plan_video_post',
+      arguments: { sourceFilePath: 'relative.mp4', videoUrl: 'http://example.com/v.mp4' },
+    })), { lang: 'en', server: 'social' });
+    const texts = { video, tiktok };
     expectEnglish(texts.video, 'Only HTTP(S) URLs are allowed.');
     expectEnglish(texts.tiktok, 'Only absolute paths are allowed.');
     expect(texts.tiktok).toContain('Only HTTPS URLs are allowed.');

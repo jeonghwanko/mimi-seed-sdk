@@ -21,16 +21,9 @@ import { getAppStoreCredentials } from '../appstore/auth.js';
 import { loadJenkinsConfig } from '../jenkins/config.js';
 import { loadCiConfig } from '../ci/config.js';
 import { loadConfig as loadGoogleAdsConfig } from '../googleads/config.js';
-import { loadFacebookConfig } from '../facebook/config.js';
-import { loadInstagramConfig } from '../instagram/config.js';
-import { loadThreadsConfig } from '../threads/config.js';
-import { loadTikTokBusinessConfig } from '../tiktok-business/config.js';
-import { tokenFreshness as tiktokTokenFreshness } from '../tiktok-business/auth.js';
-import { metaTokenFreshness } from '../lib/meta-auth.js';
 import { readPackageRootText } from '../lib/package-root.js';
 import { resolveBigQueryAuth } from '../auth/bigquery-auth.js';
 import { syncRemoteCredentials } from '../remote-sync.js';
-import { resolveSocialConfigTarget } from '../social/profile-store.js';
 import {
   lookupProjectManifest,
   manifestServiceEntries,
@@ -47,21 +40,13 @@ import { catalog } from '#core/lang.js';
 /** 출력 문구 — 도구별로 묶었다. 호출 시점에 언어를 읽는다 (`A()`). */
 const A = catalog(
   {
-    // ── 공통: tokens.json 갱신 시각 · Meta 연결 줄 · 매니페스트 줄 ──
+    // ── 공통: tokens.json 갱신 시각 · 매니페스트 줄 ──
     refresh: {
       mtimeFailed: '(파일 mtime 조회 실패)',
       daysAgo: (days: number, hours: number) => `${days}d ${hours}h 전 갱신`,
       hoursAgo: (hours: number) => `${hours}h 전 갱신`,
       over14: `⚠️ 14일 이상 미사용 — Google 정책상 refresh_token revoke 위험. 안전을 위해 'mimi_seed_auth_start' 로 재인증 권장.`,
       over7: `ℹ️ 7일 이상 미사용 — 한 번 더 갱신하지 않으면 곧 revoke 가능. 다음 도구 호출이 자동 갱신해주지만, 장기 미사용 예정이면 미리 인증 갱신 권장.`,
-    },
-    meta: {
-      missing: (padded: string, fix: string) => `❌ ${padded} — 미설정 → ${fix}  (선택)`,
-      expired: (padded: string, fix: string) => `❌ ${padded} — 토큰 만료 → ${fix}`,
-      expiring: (padded: string, days: number | undefined, detail: string, fix: string) =>
-        `⚠️  ${padded} — ${days}일 후 만료 (${detail}) → ${fix}`,
-      unknown: (padded: string, detail: string) => `⚠️  ${padded} — 설정됨, 만료일 미상 (${detail}) → 계정 조회 도구로 검증`,
-      ok: (padded: string, detail: string, days: number | undefined) => `✅ ${padded} — 연결됨 (${detail}, ${days}일 남음)`,
     },
     manifestFix: {
       oauth: () => 'mimi_seed_auth_start  (Google 로그인 — Firebase/AdMob/Play/GSC/GA4)',
@@ -110,11 +95,8 @@ const A = catalog(
       ciMissing: '❌ CI               — 미설정 → ci_save_config  (선택)',
       gadsOk: (customerId: string) => `⚠️  Google Ads       — 설정됨 (customerId: ${customerId})`,
       gadsMissing: '❌ Google Ads        — 미설정 → googleads_save_config  (선택)',
-      tiktokMissing: '❌ TikTok Business    — 미설정 → mimi-seed auth tiktok  (선택)',
-      tiktokRefreshExpired: (openId: string) => `❌ TikTok Business    — refresh token 만료 (${openId}) → mimi-seed auth tiktok`,
-      tiktokAccessExpired: (openId: string) => `⚠️  TikTok Business    — 연결됨, 다음 호출에서 access token 자동 갱신 (${openId})`,
-      tiktokOk: (openId: string) => `✅ TikTok Business    — Organic API 연결됨 (${openId})`,
       bqSa: (email: string) => `✅ BigQuery          — 서비스 계정 연결됨 (${email})`,
+      socialServer: '📣 소셜 게시(Facebook · Instagram · Threads · TikTok · 통합 게시)는 별도 서버다 — 등록: npx -y @yoonion/mimi-seed-mcp mimi-seed-social-mcp, 연결 확인: social_status',
       bqOauth: '⚠️  BigQuery          — OAuth fallback (Workspace 재인증 정책 시 끊길 수 있음 → 서비스 계정 권장: mimi-seed-bigquery-auth)',
       bqMissing: '❌ BigQuery          — 미설정 → npx -y @yoonion/mimi-seed-mcp mimi-seed-bigquery-auth  (선택)',
       invalidHeader: '── ⚠️ 읽을 수 없는 설정 파일 ─────────────────────',
@@ -171,14 +153,6 @@ const A = catalog(
       over14: `⚠️ Unused for 14+ days — under Google policy the refresh_token may be revoked. To be safe, re-authenticate with 'mimi_seed_auth_start'.`,
       over7: `ℹ️ Unused for 7+ days — it may be revoked soon unless refreshed again. The next tool call refreshes it automatically, but if you expect a long period without use, refresh authentication in advance.`,
     },
-    meta: {
-      missing: (padded: string, fix: string) => `❌ ${padded} — not set up → ${fix}  (optional)`,
-      expired: (padded: string, fix: string) => `❌ ${padded} — token expired → ${fix}`,
-      expiring: (padded: string, days: number | undefined, detail: string, fix: string) =>
-        `⚠️  ${padded} — expires in ${days} day(s) (${detail}) → ${fix}`,
-      unknown: (padded: string, detail: string) => `⚠️  ${padded} — set up, expiry unknown (${detail}) → verify with the account lookup tool`,
-      ok: (padded: string, detail: string, days: number | undefined) => `✅ ${padded} — connected (${detail}, ${days} day(s) left)`,
-    },
     manifestFix: {
       oauth: () => 'mimi_seed_auth_start  (Google login — Firebase/AdMob/Play/GSC/GA4)',
       bigquery: () => 'npx -y @yoonion/mimi-seed-mcp mimi-seed-bigquery-auth  (service account recommended)',
@@ -225,11 +199,8 @@ const A = catalog(
       ciMissing: '❌ CI               — not set up → ci_save_config  (optional)',
       gadsOk: (customerId: string) => `⚠️  Google Ads       — set up (customerId: ${customerId})`,
       gadsMissing: '❌ Google Ads        — not set up → googleads_save_config  (optional)',
-      tiktokMissing: '❌ TikTok Business    — not set up → mimi-seed auth tiktok  (optional)',
-      tiktokRefreshExpired: (openId: string) => `❌ TikTok Business    — refresh token expired (${openId}) → mimi-seed auth tiktok`,
-      tiktokAccessExpired: (openId: string) => `⚠️  TikTok Business    — connected; the access token refreshes automatically on the next call (${openId})`,
-      tiktokOk: (openId: string) => `✅ TikTok Business    — Organic API connected (${openId})`,
       bqSa: (email: string) => `✅ BigQuery          — service account connected (${email})`,
+      socialServer: '📣 Social posting (Facebook · Instagram · Threads · TikTok · cross-post) is a separate server — register: npx -y @yoonion/mimi-seed-mcp mimi-seed-social-mcp, check it with social_status',
       bqOauth: '⚠️  BigQuery          — OAuth fallback (may disconnect under a Workspace re-auth policy → service account recommended: mimi-seed-bigquery-auth)',
       bqMissing: '❌ BigQuery          — not set up → npx -y @yoonion/mimi-seed-mcp mimi-seed-bigquery-auth  (optional)',
       invalidHeader: '── ⚠️ Unreadable config files ─────────────────────',
@@ -305,27 +276,6 @@ function formatLastRefreshHint(lastMs: number | null): { label: string; recommen
   return { label };
 }
 
-function renderMetaConnection(
-  label: string,
-  config: { expiresAt?: string } | null,
-  detail: string,
-  fix: string,
-): string {
-  const padded = label.padEnd(18);
-  const m = A().meta;
-  if (!config) return m.missing(padded, fix);
-
-  const freshness = metaTokenFreshness(config.expiresAt);
-  if (freshness.state === 'expired') return m.expired(padded, fix);
-  if (freshness.state === 'expiring') {
-    return m.expiring(padded, freshness.daysRemaining, detail, fix);
-  }
-  if (freshness.state === 'unknown') {
-    return m.unknown(padded, detail);
-  }
-  return m.ok(padded, detail, freshness.daysRemaining);
-}
-
 // 두 MCP 가 모두 'mimi-seed' 로 등록되는 환경에서 에이전트가 프로그램적으로
 // 어느 서버인지 판별할 수 있도록 status 첫 줄에 자기소개를 넣는다.
 const { version: PKG_VERSION } = JSON.parse(readPackageRootText('package.json')) as { version: string };
@@ -394,7 +344,7 @@ export function registerAuthTools(server: ToolRegistrar) {
     'mimi_seed_status',
     [
       '초기 설정, 전체 연결 확인 또는 인증 문제 진단에 사용합니다.',
-      '전체 서비스(Google OAuth / Play SA / App Store / Jenkins / CI / Google Ads / Facebook / Instagram / Threads / TikTok Business / BigQuery)',
+      '앱 운영 서비스(Google OAuth / Play SA / App Store / Jenkins / CI / Google Ads / BigQuery)',
       '설정 상태를 한 번에 스캔해 ✅ / ❌ 트래픽 라이트 리포트와 번호 매긴 다음 단계를 반환합니다.',
       '미설정 서비스마다 어떤 도구를 호출하면 되는지 구체적으로 알려줍니다.',
     ].join(' '),
@@ -503,53 +453,6 @@ export function registerAuthTools(server: ToolRegistrar) {
         lines.push(m.gadsMissing);
       }
 
-      // 7–9. Meta 소셜 — 프로필 결정이 throw 하면(깨진 .mimi-seed.json · 잘못된 socialProfiles) 상태 리포트 전체를
-      // 죽이지 않고 그 줄에 원인을 보인다. 게시 도구는 같은 경우에 실패한다(기본 계정으로 폴백하지 않는다).
-      const socialLine = (label: string, render: () => string) => {
-        try {
-          lines.push(render());
-        } catch (error) {
-          lines.push(`❌ ${label.padEnd(17)} — ${error instanceof Error ? error.message : String(error)}`);
-        }
-      };
-      socialLine('Facebook', () => {
-        const fb = loadFacebookConfig();
-        return renderMetaConnection('Facebook', fb, `pageId: ${fb?.pageId ?? ''}`, 'mimi-seed auth facebook');
-      });
-      socialLine('Instagram', () => {
-        const igTarget = resolveSocialConfigTarget('instagram');
-        const ig = loadInstagramConfig();
-        return renderMetaConnection(
-          'Instagram',
-          ig,
-          `${igTarget.profile ? `profile: ${igTarget.profile}, ` : ''}userId: ${ig?.userId ?? ''}`,
-          `mimi-seed auth instagram${igTarget.profile ? ` --profile ${igTarget.profile}` : ''}`,
-        );
-      });
-      socialLine('Threads', () => {
-        const threadsTarget = resolveSocialConfigTarget('threads');
-        const threads = loadThreadsConfig();
-        return renderMetaConnection(
-          'Threads',
-          threads,
-          `${threadsTarget.profile ? `profile: ${threadsTarget.profile}, ` : ''}userId: ${threads?.userId ?? ''}`,
-          `mimi-seed auth threads${threadsTarget.profile ? ` --profile ${threadsTarget.profile}` : ''}`,
-        );
-      });
-
-      // 10. TikTok Business — 네트워크 없이 refresh token 만료 상태까지 판정.
-      const tiktok = loadTikTokBusinessConfig();
-      const tiktokFreshness = tiktokTokenFreshness(tiktok);
-      if (!tiktok) {
-        lines.push(m.tiktokMissing);
-      } else if (tiktokFreshness.state === 'refresh_expired') {
-        lines.push(m.tiktokRefreshExpired(tiktok.openId));
-      } else if (tiktokFreshness.state === 'access_expired') {
-        lines.push(m.tiktokAccessExpired(tiktok.openId));
-      } else {
-        lines.push(m.tiktokOk(tiktok.openId));
-      }
-
       // 11. BigQuery — resolveBigQueryAuth 기준(서비스 계정 우선, OAuth fallback).
       // 이전엔 SA 파일만 검사해 OAuth fallback 이 살아있어도 ❌ 로 오표기했다.
       let bqAuth: ReturnType<typeof resolveBigQueryAuth> = null;
@@ -568,6 +471,8 @@ export function registerAuthTools(server: ToolRegistrar) {
       } else {
         lines.push(m.bqMissing);
       }
+
+      lines.push('', m.socialServer);
 
       // 12. 깨진 설정 파일 — 로더는 "없음"과 "깨짐"을 둘 다 null 로 돌려주므로 위 줄들은 ❌ 미설정으로만 보인다.
       // 어느 파일이 왜 못 읽히는지는 여기서 따로 밝힌다 (잘린 쓰기 · 손으로 고친 문법 오류 · 권한).

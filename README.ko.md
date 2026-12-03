@@ -135,6 +135,13 @@ args = ["-y", "@yoonion/mimi-seed-mcp@latest"]
 enabled = true
 ```
 
+**소셜 게시**(Facebook · Instagram · Threads · TikTok · 통합 게시)는 같은 패키지의 별도 서버다 — 게시할 때만
+등록한다 ([소셜 가이드](docs/user-guide/social.ko.md#0-소셜-서버-등록)):
+
+```bash
+claude mcp add mimi-seed-social -s user -- npx -y @yoonion/mimi-seed-mcp@latest mimi-seed-social-mcp
+```
+
 Claude Desktop (`claude_desktop_config.json`):
 
 ```json
@@ -433,7 +440,7 @@ SDK에 기여한다면 **도메인 온톨로지** [`docs/domain/`](docs/domain/)
 ---
 
 <!-- generated:readme-tools-heading:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
-## 도구 목록 (Local MCP · 150+ 개 · 27개 영역)
+## 도구 목록 (Local MCP · 150+ 개 · 28개 영역)
 <!-- generated:readme-tools-heading:end -->
 
 > 아래 도구는 **Local MCP** — 로컬 Google OAuth — 로 동작합니다. Remote MCP는 더 작은 읽기/진단 subset과 App Store IAP 심사 노트/스크린샷 쓰기를 노출합니다. 항상 최신 카탈로그: [`docs/domain/tool-catalog.md`](docs/domain/tool-catalog.md).
@@ -461,6 +468,7 @@ SDK에 기여한다면 **도메인 온톨로지** [`docs/domain/`](docs/domain/)
 | **Threads** | 7 | `threads_post` · `threads_post_video` · `threads_post_carousel` · `threads_refresh_token` |
 | **TikTok Business** | 7 | `tiktok_business_plan_video_post` · `tiktok_business_publish_video` · `tiktok_business_get_publish_status` |
 | **소셜 통합 게시** | 1 | `social_publish` |
+| **소셜 연결/진단** | 1 | `social_status` |
 | **출시 점검** | 5 | `playstore_check_submission_risks` · `appstore_check_submission_risks` · `android_check_billing_compliance` · `screenshot_validate` · `release_status` |
 | **Instagram** | 4 | `instagram_post_image` · `instagram_post_carousel` · `instagram_save_config` |
 | **Android 서명** | 3 | `android_signing_setup` · `android_generate_keystore` · `jenkins_upload_playstore_sa` |
@@ -527,7 +535,7 @@ npm install @yoonion/mimi-seed-mcp --omit=optional
 | `OPENAI_API_KEY` | `video_generate_image`의 장면 이미지 생성 (선택) |
 | `MIMI_SEED_FFMPEG_PATH`<br>`MIMI_SEED_FFPROBE_PATH` | FFmpeg/ffprobe가 `PATH`에 없을 때 지정하는 선택적 절대경로 |
 | `MIMI_SEED_LANG` | CLI 출력 언어 강제 (`ko` / `en`) — `~/.mimi-seed/settings.json` 보다 우선. 둘 다 없으면 한국어 시스템 로캘은 한국어, 그 외 로캘은 영어 |
-| `MIMI_SEED_TOOLSETS`<br>`MIMI_SEED_TOOLSETS_EXCLUDE` | 로컬 MCP 전용: 노출할 도구 영역만 고른다 (`playstore,appstore` 같은 도메인 키 쉼표 구분, 또는 그룹 `store` · `google` · `social` · `media` · `build` · `all`). 미지정 = 전체. `auth`·`checks` 는 항상 켜지고, 모르는 키는 경고 후 무시. 도구 lazy-load 가 없는 클라이언트에서 도구 목록을 줄일 때 쓴다 ([에이전트 가이드](docs/agent-guide.md#server-configuration--limiting-the-tool-surface-mimi_seed_toolsets)) |
+| `MIMI_SEED_TOOLSETS`<br>`MIMI_SEED_TOOLSETS_EXCLUDE` | 로컬 MCP 전용: 노출할 도구 영역만 고른다 (`playstore,appstore` 같은 도메인 키 쉼표 구분, 또는 그룹 `store` · `google` · `media` · `build` · `all`). 미지정 = 전체. 서버마다 자기 도메인만 거른다 (소셜 서버: `facebook` · `instagram` · `threads` · `tiktok` · `crosspost`). `auth`·`checks` 는 항상 켜지고, 모르는 키는 경고 후 무시. 도구 lazy-load 가 없는 클라이언트에서 도구 목록을 줄일 때 쓴다 ([에이전트 가이드](docs/agent-guide.md#server-configuration--limiting-the-tool-surface-mimi_seed_toolsets)) |
 | `MIMI_SEED_APPROVAL` | 로컬 MCP 전용: 확정된 쓰기 작업의 승인 방식. `auto`(기본)는 MCP elicitation 을 지원하는 클라이언트에서 승인 대화상자를 띄우고, 그 외에는 에이전트의 `confirm` 만으로 실행한다. `required` 는 대화상자를 못 띄우는 클라이언트에서 거부하고(알 수 없는 값도 `required`), `telegram` 은 대화상자 대신 텔레그램으로 사용자에게 묻는다 — 봇·헤드리스 에이전트용(`MIMI_SEED_APPROVAL_TELEGRAM_*`). `off` 는 묻지 않는다(무인 실행 전용) ([팀 보안](docs/user-guide/team-security.ko.md#에이전트-작업-승인)) |
 | `MIMI_SEED_GOOGLE_CLIENT_ID`<br>`MIMI_SEED_GOOGLE_CLIENT_SECRET` | 최초 Google 로그인에 사용할 데스크톱 앱 OAuth 클라이언트. 재로그인 시 저장된 설정을 재사용합니다. ([문제 해결](docs/troubleshooting.ko.md#config-fetch-failed)) |
 

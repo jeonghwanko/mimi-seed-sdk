@@ -198,7 +198,9 @@ describe('도구 호출 — 깨진 파일을 밝히는 진단·상태 도구', (
     const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js');
     const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
     const { buildServer } = await import('../server.js');
-    const server = buildServer('0.0.0-test', { env: {} });
+    const { buildSocialServer } = await import('../social-server.js');
+    const build = name === 'social_status' ? buildSocialServer : buildServer;
+    const server = build('0.0.0-test', { env: {} });
     const [ct, st] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: 'credential-files-test', version: '0' });
     await Promise.all([server.connect(st), client.connect(ct)]);
@@ -234,8 +236,10 @@ describe('도구 호출 — 깨진 파일을 밝히는 진단·상태 도구', (
       const text = await call('mimi_seed_status');
       expect(text).toContain('프로젝트 매니페스트를 읽을 수 없어 요구사항을 점검하지 못했습니다');
       expect(text).toContain('JSON 형식 오류');
-      expect(text).toMatch(/❌ Instagram\s+— .*기본 계정으로 대신 게시하지 않습니다/);
-      expect(text).toContain('TikTok Business'); // 소셜 다음 줄들도 계속 출력됐다 (리포트가 중간에 죽지 않음)
+      // 소셜 연결은 소셜 서버의 social_status 가 본다 — 같은 깨진 매니페스트에서 그 줄에 원인을 보인다.
+      const social = await call('social_status');
+      expect(social).toMatch(/❌ Instagram\s+— .*기본 계정으로 대신 게시하지 않습니다/);
+      expect(social).toContain('TikTok Business'); // 소셜 다음 줄들도 계속 출력됐다 (리포트가 중간에 죽지 않음)
     } finally {
       process.chdir(cwd);
     }
@@ -289,6 +293,24 @@ describe('도구 호출 — 깨진 파일을 밝히는 진단·상태 도구', (
     expect(text).toContain('Unreadable config files');
     expect(text).toContain(file);
     expect(text).toMatch(/❌ Jenkins\s+— not set up/);
+    expect(text).not.toMatch(/[가-힣]/);
+  });
+
+  it('social_status 도 깨진 소셜 설정 파일을 경로와 원인으로 밝힌다 (미설정으로만 보이지 않게)', async () => {
+    const file = write('threads.json', '{"accessToken":');
+    const text = await call('social_status');
+    expect(text).toContain('읽을 수 없는 설정 파일');
+    expect(text).toContain(file);
+    expect(text).toMatch(/❌ Threads\s+— 미설정/);
+  });
+
+  it('영어 모드: social_status 출력에 한글이 없다 (깨진 파일 섹션 포함)', async () => {
+    vi.stubEnv('MIMI_SEED_LANG', 'en');
+    const file = write('threads.json', '{"accessToken":');
+    const text = await call('social_status');
+    expect(text).toContain('Mimi Seed Social connection status');
+    expect(text).toContain('Unreadable config files');
+    expect(text).toContain(file);
     expect(text).not.toMatch(/[가-힣]/);
   });
 

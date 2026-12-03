@@ -69,7 +69,7 @@ vi.mock('@onesub/providers', async (importOriginal) => {
 
 import { readToolManifest } from '../lib/package-root.js';
 import { CONFIRM_PREVIEW_MARKER } from '../lib/tool-registrar.js';
-import { withClient } from './helpers.js';
+import { serverOf, withClient } from './helpers.js';
 
 const manifest = readToolManifest();
 const destructive = Object.values(manifest.domains).flatMap((d) => d.destructive ?? []);
@@ -245,6 +245,6 @@ describe('파괴적 도구 — confirm 없이는 아무것도 바꾸지 않는�
       }
       expect(text, `${name}: 레지스트라 dry-run preview 가 아닙니다`).toContain(CONFIRM_PREVIEW_MARKER);
       expect(h.calls, `${name}: preview 는 어떤 API 도 부르지 않아야 합니다`).toEqual([]);
-    });
+    }, { server: serverOf(name) });
   });
 });

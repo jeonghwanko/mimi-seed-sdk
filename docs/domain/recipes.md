@@ -12,7 +12,7 @@
 |---|---|---|
 | An API call / business logic | `mcp-server/src/<domain>/tools.ts` | a register file |
 | A tool's name, description, zod schema, thin handler | `mcp-server/src/registers/<domain>.ts` | `server.ts` / `index.ts` |
-| Wiring a **new** register module into the server | `mcp-server/src/server.ts` (`buildServer`) | `mcp-server/src/index.ts` (stdio entry only) |
+| Wiring a **new** register module into the server | `mcp-server/src/server.ts` (`buildServer`); a social domain → `mcp-server/src/social-server.ts` (`buildSocialServer`) | `mcp-server/src/index.ts` (stdio entry only) |
 | A credential's *writer* + validation | the `mcp-server` setup bin that owns it | a second writer in the CLI ([[pitfalls]] §12) |
 | A credential's *detection* + "how to fix" text | `cli/src/credentials.ts` (`CredSpec`) | ad-hoc `fs` checks in `doctor` / `setup` |
 | A CLI command's behavior | `cli/src/<command>.ts` | `cli/src/index.ts` (router only) |
@@ -47,7 +47,9 @@
    `lookupProjectManifest`, `lib/json-file.ts`) or throw. Never fall back to a *different* account or key: a broken
    SA file must not turn into the user's OAuth identity.
    *New domain?* also add `registerXxxTools(registrar)` to **`src/server.ts`** — `index.ts` is only the stdio entry
-   and the `SUBCOMMANDS` dispatch, so wiring it there registers nothing ([[architecture]]).
+   and the `SUBCOMMANDS` dispatch, so wiring it there registers nothing ([[architecture]]). A **social** domain
+   goes into `src/social-server.ts` instead and gets `"server": "social"` in the manifest (next step); never import
+   it from the main server (`social-boundary.test.ts`).
 3. **Manifest** — `mcp-server/tool-manifest.json`: add/remove the name under its domain and update `total`, then
    **classify** it: `write` (changes state), `destructive` (irreversible / outward-facing / deletes or overwrites —
    the registrar confirm-gates it; list it in `ownGate` only if its own `confirm` flag covers every destructive

@@ -1,5 +1,7 @@
 # Set up TikTok Business Organic API
 
+> TikTok tools are on the separate social MCP server — register it once: [Register the social server](user-guide/social.md#0-register-the-social-server).
+
 This guide connects Mimi Seed's `tiktok_business_*` tools to an **owned TikTok Business Account** for public
 video publishing. It is not the Marketing API long-term-token flow or the Login Kit flow at
 `developers.tiktok.com`.
