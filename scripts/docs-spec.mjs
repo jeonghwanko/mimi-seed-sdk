@@ -392,8 +392,11 @@ export const batches = [
     ],
   },
   {
-    goal: 'Play Store reviews + stats',
-    tools: ['playstore_list_reviews', 'playstore_reply_review', 'playstore_get_statistics', 'generate_review_reply'],
+    goal: 'Play Store reviews + stats + vitals',
+    tools: [
+      'playstore_list_reviews', 'playstore_reply_review', 'playstore_get_statistics', 'playstore_list_vitals_issues',
+      'playstore_list_vitals_reports', 'playstore_list_vitals_anomalies', 'generate_review_reply',
+    ],
   },
   {
     goal: 'Play Store IAP / subscriptions',

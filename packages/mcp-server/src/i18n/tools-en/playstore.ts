@@ -1,5 +1,39 @@
 /** playstore 도구 · 파라미터 설명의 영어 — 키는 한국어 원문 (lib/tool-text.ts). 원문을 고치면 키도 고친다. */
 export default {
+  '시작일 YYYY-MM-DD (00:00 UTC부터). endDate와 함께 지정, 둘 다 생략하면 최근 24시간':
+    'Start date YYYY-MM-DD (from 00:00 UTC). Pass it with endDate; omit both for the last 24 hours',
+  '종료일 YYYY-MM-DD (이날 00:00 UTC 전까지, 미포함)':
+    'End date YYYY-MM-DD (up to 00:00 UTC that day, exclusive)',
+  '오류 종류. 생략하면 전부':
+    'Error types. Omit for all',
+  '이 versionCode 만':
+    'Only this versionCode',
+  '추가 AIP-160 조건 (위 조건과 AND). 예: deviceBrand = "samsung" · apiLevel = 34 · appProcessState = FOREGROUND · isUserPerceived':
+    'Extra AIP-160 condition (ANDed with the ones above). E.g. deviceBrand = "samsung" · apiLevel = 34 · appProcessState = FOREGROUND · isUserPerceived',
+  '다음 페이지 토큰 (다른 인자는 직전 호출과 같아야 함)':
+    'Next page token (other arguments must match the previous call)',
+  'Android vitals 오류 이슈 — 크래시·ANR을 원인별로 묶은 목록(원인 예외·위치·보고서 수·영향 사용자·첫/마지막 버전·Play Console 링크). 비율 추이는 playstore_get_statistics, 스택 트레이스는 playstore_list_vitals_reports.':
+    'Android vitals error issues — crashes and ANRs grouped by cause (exception, location, report count, affected users, first/last version, Play Console link). For rate trends use playstore_get_statistics; for stack traces use playstore_list_vitals_reports.',
+  '정렬. 기본: 보고서 수 많은 순':
+    'Sort order. Default: most reports first',
+  '이슈마다 샘플 보고서 이름 1개 포함 (그 이슈의 보고서는 playstore_list_vitals_reports의 issueId로 열람)':
+    'Include one sample report name per issue (read that issue\'s reports with playstore_list_vitals_reports issueId)',
+  '최대 이슈 수 (기본 20, 최대 1000)':
+    'Max issues (default 20, max 1000)',
+  'Android vitals 오류 보고서 — 개별 크래시·ANR 보고서(스택 트레이스 reportText, 기기·OS·앱 버전, 발생 시각). issueId로 한 이슈의 보고서만 볼 수 있다.':
+    'Android vitals error reports — individual crash and ANR reports (stack trace in reportText, device, OS and app version, time). Pass issueId to see one issue\'s reports.',
+  '오류 이슈 — playstore_list_vitals_issues가 준 name 또는 그 마지막 조각':
+    'Error issue — the name from playstore_list_vitals_issues, or its last segment',
+  '최대 보고서 수 (기본 5, 최대 100 — 보고서마다 스택 트레이스가 길다)':
+    'Max reports (default 5, max 100 — each report carries a long stack trace)',
+  'Android vitals 이상 징후 — Play가 "평소보다 나빠졌다"고 감지한 지표 구간(지표·차원·기간). 출시 후 회귀 감시용.':
+    'Android vitals anomalies — metric spans Play flagged as worse than usual (metric, dimensions, period). Use it to watch for regressions after a release.',
+  '이날 00:00 UTC 이후 활성인 것. 생략하면 처음부터':
+    'Active from 00:00 UTC on this date. Omit for no lower bound',
+  '이날 00:00 UTC 전까지 활성인 것. 생략하면 지금까지':
+    'Active before 00:00 UTC on this date. Omit for up to now',
+  '최대 개수 (기본 20, 최대 100)':
+    'Max results (default 20, max 100)',
   'Google Play 앱 세부정보 조회 — 개발자 연락처(이메일·전화·웹사이트)·기본 언어 등 (edits.details). 수정은 playstore_update_details.':
     'Get Google Play app details — developer contact (email, phone, website), default language, etc. (edits.details). To modify, use playstore_update_details.',
   '패키지명 (예: com.example.app)':
