@@ -20,7 +20,8 @@ import { withClient } from './helpers.js';
  *  - watch: 기준점은 save:true(market_save_baseline)일 때만 바뀐다. 첫 실행은 변화 0, 그다음은 바뀐 필드와 더 새 리뷰만.
  *    새 리뷰가 한 페이지를 넘으면 이미 본 리뷰에 닿을 때까지 다음 페이지를 읽는다.
  *    last 링크가 없으면 꽉 찬 페이지 뒤를 더 읽고, 읽는 사이 밀려 온 중복 리뷰는 한 번만 센다.
- *    2페이지 이후를 못 읽으면 비교는 결과를 돌려주며 알리고, 저장은 기준점을 옮기지 않고 실패한다.
+ *    2페이지 이후를 못 읽으면 비교는 결과를 돌려주며 알리고, 저장은 기준점을 옮기지 않고 탈출구를 안내하며 실패한다.
+ *    10페이지가 덜 찼으면 피드가 스스로 끝난 것이라 잘린 게 아니다.
  *  - 비교 도구는 읽기 전용으로 표시되고, 공개 스키마의 국가 pattern 은 대문자도 받는다. 앞뒤 공백은 서버가 지운다.
  */
 
@@ -253,6 +254,14 @@ describe('watch', () => {
     expect(r.newReviewsMayBeTruncated).toBe(true);
   });
 
+  it('10페이지가 덜 찼으면 피드가 스스로 끝난 것이라 잘린 게 아니다', async () => {
+    await run(true);
+    state.reviews = many(5000, 470);
+    const r = await run(false);
+    expect(r.newReviews).toHaveLength(470);
+    expect(r.newReviewsMayBeTruncated).toBe(false);
+  });
+
   it('새 리뷰가 한 페이지를 꽉 채워도 피드가 거기서 끝나면 잘린 게 아니다', async () => {
     await run(true);
     state.reviews = many(900, 50);
@@ -306,8 +315,14 @@ describe('watch', () => {
     expect(r.newReviews).toHaveLength(50);
     expect(r.newReviewsMayBeTruncated).toBe(true);
     expect(r.reviewPageError).toMatch(/2/);
+    // 비교만 했으니 "저장하지 않았다"는 말은 없다
+    expect(r.reviewPageError).not.toMatch(/baseline|기준점/);
 
-    await expect(run(true)).rejects.toThrow(/2/);
+    // 저장 거부는 계속 실패할 때의 탈출구(기준점 파일을 지우고 다시 저장)까지 알린다
+    const err = await run(true).catch((e: Error) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toMatch(/2/);
+    expect((err as Error).message).toContain(file);
     expect(fs.readFileSync(file, 'utf8')).toBe(saved);
   });
 

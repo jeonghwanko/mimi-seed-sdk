@@ -40,7 +40,10 @@ const M = catalog(
     badJson: (what: string) => `${what} 응답이 JSON 이 아닙니다 — Apple 이 형식을 바꿨을 수 있습니다.`,
     badBaseline: (file: string) => `기준점 파일을 읽지 못했습니다(${file}) — 지우고 market_save_baseline 으로 다시 저장하세요.`,
     reviewPageFailed: (page: number, reason: string) =>
-      `리뷰 ${page}페이지를 읽지 못해 기준점을 저장하지 않았습니다 — 저장하면 그 페이지의 새 리뷰를 건너뛰게 됩니다. 잠시 뒤 다시 시도하세요. (${reason})`,
+      `리뷰 ${page}페이지를 읽지 못했습니다 — 그보다 오래된 새 리뷰는 빠졌을 수 있습니다. (${reason})`,
+    saveRefused: (page: number, reason: string, file: string) =>
+      `리뷰 ${page}페이지를 읽지 못해 기준점을 저장하지 않았습니다 — 저장하면 그 페이지의 새 리뷰를 건너뛰게 됩니다. 잠시 뒤 다시 시도하세요. ` +
+      `계속 실패하면 ${file} 을 지우고 다시 저장하면 1페이지만 읽어 새로 시작합니다 (그때까지 쌓인 새 리뷰는 보고되지 않습니다). (${reason})`,
     lookup: '앱 조회',
     search: '앱 검색',
     reviews: '리뷰 RSS',
@@ -55,7 +58,10 @@ const M = catalog(
     badJson: (what: string) => `${what} response is not JSON — Apple may have changed the format.`,
     badBaseline: (file: string) => `Could not read the baseline file (${file}) — delete it and save again with market_save_baseline.`,
     reviewPageFailed: (page: number, reason: string) =>
-      `Could not read review page ${page}, so the baseline was not saved — saving would skip the new reviews on that page. Try again shortly. (${reason})`,
+      `Could not read review page ${page} — older new reviews may be missing. (${reason})`,
+    saveRefused: (page: number, reason: string, file: string) =>
+      `Could not read review page ${page}, so the baseline was not saved — saving would skip the new reviews on that page. Try again shortly. ` +
+      `If it keeps failing, delete ${file} and save again: that reads page 1 only and starts over (new reviews posted until then are not reported). (${reason})`,
     lookup: 'App lookup',
     search: 'App search',
     reviews: 'Reviews RSS',
@@ -421,8 +427,11 @@ export async function watchApp(opts: {
   // 그 뒤 페이지의 리뷰는 영영 보고되지 않는다. 피드가 주는 끝(최대 10페이지)에서 멈춘다.
   const newReviews: MarketReview[] = [];
   // 페이지는 위치(offset)로 나뉜다 — 읽는 사이 새 리뷰가 달리면 한 칸씩 밀려 같은 리뷰가 다음 페이지에 또 온다.
+  // 거꾸로 읽는 사이 리뷰가 지워지면 한 칸씩 당겨져 다음 페이지 첫 리뷰 하나를 못 본다. 피드에 커서가 없고
+  // 빠진 리뷰는 응답 어디에도 흔적이 없어서 감지할 수 없다 — 이 피드로는 지킬 수 없는 한계다.
   const collected = new Set<string>();
-  let reviewPageError: string | null = null;
+  /** 2페이지 이후 읽기 실패 — 비교 결과에는 중립 문구로, 저장은 이것으로 거부한다. */
+  let pageFailure: { page: number; reason: string } | null = null;
   let latestReviewId = since;
   /** 새 리뷰를 끝까지 모으지 못했다 (피드 끝까지 전부 새 리뷰였거나, 다음 페이지를 읽지 못했다). */
   let truncated = false;
@@ -433,7 +442,7 @@ export async function watchApp(opts: {
     } catch (error) {
       // 1페이지가 안 되면 비교할 것이 없다. 그 뒤 페이지는 필드 변화까지 버리지 않고 "잘렸을 수 있음"으로 알린다.
       if (page === 1) throw error;
-      reviewPageError = M().reviewPageFailed(page, error instanceof Error ? error.message : String(error));
+      pageFailure = { page, reason: error instanceof Error ? error.message : String(error) };
       truncated = true;
       break;
     }
@@ -449,7 +458,8 @@ export async function watchApp(opts: {
     }
     if (r.reviews.length === 0 || fresh.length < r.reviews.length) break; // 이미 본 리뷰에 닿았다
     if (page >= REVIEW_MAX_PAGE) {
-      truncated = true; // 피드가 주는 끝까지 전부 새 리뷰
+      // 피드가 주는 끝까지 전부 새 리뷰. 마지막 페이지가 덜 찼으면 피드가 스스로 끝난 것이라 놓친 리뷰가 없다.
+      truncated = r.reviews.length >= REVIEW_PAGE_SIZE;
       break;
     }
     // last 링크가 없으면 lastPage 는 추정일 뿐이다 — 페이지가 꽉 찼으면 다음 페이지가 있다고 보고 계속 읽는다.
@@ -462,7 +472,7 @@ export async function watchApp(opts: {
 
   if (opts.save) {
     // 읽지 못한 페이지가 있으면 저장하지 않는다 — 최신 id 로 기준점을 옮기면 그 페이지의 새 리뷰는 영영 보고되지 않는다.
-    if (reviewPageError) throw new Error(reviewPageError);
+    if (pageFailure) throw new Error(M().saveRefused(pageFailure.page, pageFailure.reason, file));
     const next: WatchBaseline = { savedAt: new Date().toISOString(), country: opts.country, snapshot: snap, latestReviewId };
     writeJsonAtomic(file, next);
   }
@@ -473,7 +483,7 @@ export async function watchApp(opts: {
     changes,
     newReviews,
     newReviewsMayBeTruncated: truncated,
-    reviewPageError,
+    reviewPageError: pageFailure ? M().reviewPageFailed(pageFailure.page, pageFailure.reason) : null,
     current,
     saved: opts.save,
     baselineFile: file,
