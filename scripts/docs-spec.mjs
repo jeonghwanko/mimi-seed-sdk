@@ -104,6 +104,10 @@ export const domains = {
     en: 'Cross-post',
     highlights: ['social_publish'],
   },
+  social: {
+    en: 'Social status',
+    highlights: ['social_status'],
+  },
   checks: {
     en: 'Checks / Risk',
     highlights: ['playstore_check_submission_risks', 'appstore_check_submission_risks', 'android_check_billing_compliance', 'screenshot_validate', 'release_status'],
@@ -195,6 +199,7 @@ export const catalog = {
         ['admob'], ['iam'], ['billing'], ['bigquery'], ['ga4'], ['gsc'], ['naver', '— no public Search Advisor API: crawler-view check + IndexNow'], ['market', '— iOS public data only, no credential; `market_watch_app` only compares; `market_save_baseline` moves the baseline'],['googleads'], ['facebook'], ['instagram'],
         ['threads', '— Meta Threads Graph API, **text-first** (IG 와 별개 계정·토큰)'],
         ['crosspost', '— one post to Facebook / Instagram / Threads / YouTube / TikTok through the per-platform functions'],
+        ['social', '— connection status of the social server'],
       ],
     },
     build: {
@@ -572,22 +577,23 @@ export const batches = [
     domains: ['market'],
   },
   {
-    goal: 'Social posting (Facebook / Instagram / Threads)',
+    goal: 'Social posting (Facebook / Instagram / Threads) — social server',
     tools: [
-      'facebook_current_config', 'facebook_save_config', 'facebook_list_pages', 'facebook_get_page', 'facebook_post_photo',
+      'social_status', 'facebook_current_config', 'facebook_save_config', 'facebook_list_pages', 'facebook_get_page', 'facebook_post_photo',
       'facebook_post_multi_photo', 'instagram_save_config', 'instagram_get_account', 'instagram_post_image',
       'instagram_post_carousel', 'threads_current_config', 'threads_save_config', 'threads_refresh_token',
       'threads_get_account', 'threads_post', 'threads_post_video', 'threads_post_carousel',
     ],
-    fallbackFor: ['facebook', 'instagram', 'threads'],
+    fallbackFor: ['facebook', 'instagram', 'threads', 'social'],
   },
   {
-    goal: 'TikTok Business video publish',
+    goal: 'TikTok Business video publish — social server',
+    tools: ['social_status'],
     domains: ['tiktok'],
   },
   {
-    goal: 'Cross-post one announcement to several platforms',
-    tools: ['mimi_seed_status', 'tiktok_business_plan_video_post', 'social_publish'],
+    goal: 'Cross-post one announcement to several platforms — social server',
+    tools: ['social_status', 'tiktok_business_plan_video_post', 'social_publish'],
     fallbackFor: ['crosspost'],
   },
   {

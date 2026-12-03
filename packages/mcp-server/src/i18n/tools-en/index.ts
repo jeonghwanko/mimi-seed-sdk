@@ -21,6 +21,7 @@ import jenkins from './jenkins.js';
 import playstore from './playstore.js';
 import onestore from './onestore.js';
 import crosspost from './crosspost.js';
+import social from './social.js';
 import threads from './threads.js';
 import tiktok from './tiktok.js';
 import video from './video.js';
@@ -56,6 +57,7 @@ export const TOOL_TEXT_EN_SOURCES: Readonly<Record<string, Readonly<Record<strin
   playstore,
   onestore,
   crosspost,
+  social,
   threads,
   tiktok,
   video,

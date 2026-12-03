@@ -18,7 +18,7 @@ const call = (args: Record<string, unknown>) =>
   withClient(async (client) => {
     const result = await client.callTool({ name: 'social_publish', arguments: args });
     return { isError: result.isError === true, text: (result.content as Array<{ text?: string }>).map((c) => c.text ?? '').join('\n') };
-  });
+  }, { server: 'social' });
 
 describe('social_publish — removed requestId', () => {
   it('is rejected with a reason instead of being dropped silently', async () => {

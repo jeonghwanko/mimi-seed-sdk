@@ -43,7 +43,18 @@ export type DomainEntry = {
   approval?: string[];
   /** 같은 인자로 반복 호출해도 추가 효과가 없는 **쓰기** 도구. 읽기 도구는 자동으로 idempotent. */
   idempotent?: string[];
+  /** 이 도메인을 등록하는 MCP 서버. 생략 = `main`(mimi-seed-mcp). `social` 은 mimi-seed-social-mcp 가 등록한다. */
+  server?: McpServerId;
 };
+
+/**
+ * 한 패키지가 띄우는 MCP 서버들. `main` 은 앱 운영(스토어 · 클라우드 · CI · 영상),
+ * `social` 은 Facebook · Instagram · Threads · TikTok · 통합 게시 — 쓰는 사람만 따로 등록한다.
+ */
+export const MCP_SERVER_IDS = ['main', 'social'] as const;
+export type McpServerId = (typeof MCP_SERVER_IDS)[number];
+
+export const domainServer = (entry: DomainEntry): McpServerId => entry.server ?? 'main';
 
 /** tool-manifest.json 의 형태 — 도구 인벤토리 + 도메인 메타데이터의 SSOT. */
 export type ToolManifest = {
@@ -76,4 +87,35 @@ export function readToolManifest(): ToolManifest {
     throw new Error('tool-manifest.json does not have the expected shape');
   }
   return manifest;
+}
+
+/**
+ * 한 서버가 보는 manifest — 그 서버의 도메인만 남기고, toolset 그룹 · alwaysOn · alsoInToolsets · 폐기 별칭도
+ * 그 도메인으로 좁힌다. 레지스트라 · toolset 필터 · 카탈로그 · 메뉴 · status 는 이 뷰만 받으므로
+ * 서버마다 따로 알 필요가 없다. 원본 `total` 은 패키지 전체 수이고, 뷰의 `total` 은 그 서버의 수다.
+ */
+export function manifestForServer(manifest: ToolManifest, id: McpServerId): ToolManifest {
+  const domains = Object.fromEntries(
+    Object.entries(manifest.domains).filter(([, entry]) => domainServer(entry) === id),
+  );
+  const tools = new Set(Object.values(domains).flatMap((d) => d.tools));
+  const toolsets = Object.fromEntries(
+    Object.entries(manifest.toolsets ?? {})
+      .map(([group, list]) => [group, list.filter((d) => domains[d])] as const)
+      .filter(([, list]) => list.length > 0),
+  );
+  const alsoInToolsets = Object.fromEntries(
+    Object.entries(manifest.alsoInToolsets ?? {})
+      .filter(([tool]) => tools.has(tool))
+      .map(([tool, list]) => [tool, list.filter((d) => domains[d])] as const),
+  );
+  return {
+    ...manifest,
+    total: tools.size,
+    domains,
+    toolsets,
+    alsoInToolsets,
+    alwaysOn: (manifest.alwaysOn ?? []).filter((d) => domains[d]),
+    deprecated: Object.fromEntries(Object.entries(manifest.deprecated ?? {}).filter(([alias]) => tools.has(alias))),
+  };
 }

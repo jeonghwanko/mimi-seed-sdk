@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { readToolManifest, type ToolManifest } from '../lib/package-root.js';
+import { manifestForServer, readToolManifest, type ToolManifest } from '../lib/package-root.js';
 import { resolveToolsets } from '../lib/toolsets.js';
 import { buildToolCatalog } from '../resources.js';
 import { withClient } from './helpers.js';
@@ -11,6 +11,8 @@ import { withClient } from './helpers.js';
 
 const manifest = readToolManifest();
 const manifestNames = new Set(Object.values(manifest.domains).flatMap((d) => d.tools));
+/** 앱 운영 서버가 서빙하는 카탈로그의 기준 — 소셜 도메인은 소셜 서버의 카탈로그에 있다. */
+const mainManifest = manifestForServer(manifest, 'main');
 
 describe('prompts & resources (boot smoke test)', () => {
   it('서비스 선택 프롬프트와 기존 워크플로 프롬프트가 등록되어 있다', async () => {
@@ -213,22 +215,22 @@ describe('prompts & resources (boot smoke test)', () => {
   it('tools/catalog 리소스가 manifest 와 일치하는 도메인 인덱스를 서빙한다 (MIMI_SEED_TOOLSETS 미설정)', async () => {
     const { catalog, registered } = await readCatalog({});
     expect(catalog.error, '정상 설치에서 카탈로그가 degraded 페이로드를 서빙함').toBeUndefined();
-    expect(catalog.total).toBe(manifest.total);
-    expect(catalog.manifestTotal).toBe(manifest.total);
+    expect(catalog.total).toBe(mainManifest.total);
+    expect(catalog.manifestTotal).toBe(mainManifest.total);
     expect(catalog.toolsets.all).toBe(true);
     expect(catalog.deferredHint).toContain('ToolSearch');
     expectMatchesRegistered(catalog, registered);
 
     const catalogIds = catalog.domains.map((d) => d.id).sort();
-    expect(catalogIds).toEqual(Object.keys(manifest.domains).sort());
+    expect(catalogIds).toEqual(Object.keys(mainManifest.domains).sort());
 
     // 폐기 예정 별칭은 일반 도구 목록이 아니라 deprecated 에만 나온다.
-    expect(catalog.deprecated).toEqual(manifest.deprecated ?? {});
-    const aliases = new Set(Object.keys(manifest.deprecated ?? {}));
+    expect(catalog.deprecated).toEqual(mainManifest.deprecated ?? {});
+    const aliases = new Set(Object.keys(mainManifest.deprecated ?? {}));
 
     // 메타데이터·분류는 manifest 가 SSOT — 리소스는 그대로 서빙해야 한다.
     for (const domain of catalog.domains) {
-      const entry = manifest.domains[domain.id];
+      const entry = mainManifest.domains[domain.id];
       expect(domain.label).toBe(entry.label);
       expect(domain.credential).toBe(entry.credential);
       expect(domain.summary).toBe(entry.summary);
@@ -244,11 +246,11 @@ describe('prompts & resources (boot smoke test)', () => {
   it('tools/catalog 는 MIMI_SEED_TOOLSETS 로 켜진 도구만 서빙한다', async () => {
     const { catalog, registered } = await readCatalog({ MIMI_SEED_TOOLSETS: 'store' });
     expect(catalog.error).toBeUndefined();
-    expect(catalog.total).toBeLessThan(manifest.total);
-    expect(catalog.manifestTotal).toBe(manifest.total);
+    expect(catalog.total).toBeLessThan(mainManifest.total);
+    expect(catalog.manifestTotal).toBe(mainManifest.total);
     expect(catalog.toolsets.all).toBe(false);
     expect(catalog.toolsets.include).toEqual(['store']);
-    expect(new Set(catalog.toolsets.enabled)).toEqual(new Set([...manifest.toolsets!.store, ...manifest.alwaysOn!]));
+    expect(new Set(catalog.toolsets.enabled)).toEqual(new Set([...mainManifest.toolsets!.store, ...mainManifest.alwaysOn!]));
     expectMatchesRegistered(catalog, registered);
 
     const ids = catalog.domains.map((d) => d.id);

@@ -1,9 +1,10 @@
 {
   "$comment": "등록된 MCP 도구 + 도메인 메타데이터(label·credential·summary) + 도구 분류(write·destructive·local·idempotent → MCP annotations·confirm 가드) + toolset 그룹·폐기 별칭의 SSOT (src/lib/tool-registrar.ts 가 읽는다). src/__tests__/tool-manifest.test.ts 가 실제 서버 등록 목록과 diff 하고 메타데이터 정합성을 검사한다. 도구 추가/삭제/개명 시 이 파일을 함께 갱신할 것 — 산문 문서에는 정확한 개수를 쓰지 말고 이 파일을 가리킬 것. mimi-seed://tools/catalog 리소스가 이 파일을 그대로 서빙한다.",
-  "total": 276,
+  "total": 277,
   "alwaysOn": [
     "auth",
-    "checks"
+    "checks",
+    "social"
   ],
   "alsoInToolsets": {
     "youtube_upload_video": [
@@ -38,14 +39,6 @@
       "gsc",
       "googleads",
       "drive"
-    ],
-    "social": [
-      "facebook",
-      "instagram",
-      "threads",
-      "tiktok",
-      "youtube",
-      "crosspost"
     ],
     "media": [
       "video",
@@ -372,6 +365,7 @@
       ]
     },
     "facebook": {
+      "server": "social",
       "label": "Facebook",
       "credential": "Facebook 페이지 토큰 (mimi-seed auth facebook)",
       "summary": "페이지 텍스트/사진/링크 포스팅",
@@ -589,6 +583,7 @@
       ]
     },
     "instagram": {
+      "server": "social",
       "label": "Instagram",
       "credential": "Instagram 토큰 (mimi-seed auth instagram)",
       "summary": "사진·캐러셀·릴스 포스팅",
@@ -784,6 +779,7 @@
       ]
     },
     "threads": {
+      "server": "social",
       "label": "Threads",
       "credential": "Threads 토큰 (mimi-seed auth threads)",
       "summary": "텍스트/이미지/영상 포스팅·토큰 갱신",
@@ -817,6 +813,7 @@
       ]
     },
     "tiktok": {
+      "server": "social",
       "label": "TikTok Business",
       "credential": "TikTok API for Business OAuth (mimi-seed auth tiktok)",
       "summary": "Organic API 계정 진단·게시 전 검증·공개 영상 게시·상태·중복 방지 감사 로그",
@@ -847,6 +844,7 @@
       ]
     },
     "crosspost": {
+      "server": "social",
       "label": "소셜 통합 게시",
       "credential": "플랫폼별 연결 (mimi-seed auth social)",
       "summary": "여러 소셜 플랫폼에 한 번에 게시·중복 게시 방지",
@@ -860,6 +858,20 @@
       "ownGate": [
         "social_publish"
       ],
+      "local": [],
+      "idempotent": []
+    },
+    "social": {
+      "server": "social",
+      "label": "소셜 연결/진단",
+      "credential": "없음 (소셜 서버의 상태 도구)",
+      "summary": "Facebook·Instagram·Threads·TikTok·YouTube 게시 연결 상태 스캔(social_status)",
+      "tools": [
+        "social_status"
+      ],
+      "write": [],
+      "destructive": [],
+      "ownGate": [],
       "local": [],
       "idempotent": []
     },

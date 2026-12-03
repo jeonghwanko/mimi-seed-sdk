@@ -63,6 +63,10 @@ export const MANIFEST_TEXT_EN: Readonly<Record<string, string>> = {
   '소셜 통합 게시': 'Cross-platform social publishing',
   '플랫폼별 연결 (mimi-seed auth social)': 'Each platform connected (mimi-seed auth social)',
   '여러 소셜 플랫폼에 한 번에 게시·중복 게시 방지': 'Publish one post to several social platforms; duplicate-post protection',
+  '소셜 연결/진단': 'Social connections and diagnostics',
+  '없음 (소셜 서버의 상태 도구)': "None (the social server's status tool)",
+  'Facebook·Instagram·Threads·TikTok·YouTube 게시 연결 상태 스캔(social_status)':
+    'Scan the Facebook, Instagram, Threads, TikTok, and YouTube posting connections (social_status)',
   '영상 제작': 'Video production',
   '기능별 API 키 + Google OAuth(YouTube 게시) + FFmpeg': 'Per-feature API keys + Google OAuth (YouTube publishing) + FFmpeg',
   'story 스토리보드·영상 리서치/제작·YouTube 업로드와 공개 상태 관리':

@@ -1,8 +1,10 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from '../server.js';
+import { buildSocialServer } from '../social-server.js';
 import { vi } from 'vitest';
 import type { Lang } from '#core/lang.js';
+import { domainServer, readToolManifest, type McpServerId } from '../lib/package-root.js';
 
 /**
  * 실제 서버를 InMemoryTransport 로 부팅해 client 를 넘겨주고, 끝나면 정리한다.
@@ -11,11 +13,13 @@ import type { Lang } from '#core/lang.js';
  */
 export async function withClient<T>(
   fn: (client: Client) => Promise<T>,
-  options: { env?: NodeJS.ProcessEnv; lang?: Lang } = {},
+  options: { env?: NodeJS.ProcessEnv; lang?: Lang; server?: 'main' | 'social' } = {},
 ): Promise<T> {
   // 도구 설명 언어는 기본 한국어(원문)로 고정한다 — 그러지 않으면 실행 머신의 로캘(CI 러너는 영어)에 따라
   // tools/list 설명이 바뀐다. 영어 모드는 tool-text-en.test.ts 가 따로 검증한다.
-  const server = buildServer('0.0.0-test', { lang: 'ko', ...options });
+  // 소셜 도구는 별도 서버(social-server.ts)가 등록한다 — 그 도구를 부르는 테스트는 server: 'social' 을 준다.
+  const { server: which = 'main', ...buildOptions } = options;
+  const server = (which === 'social' ? buildSocialServer : buildServer)('0.0.0-test', { lang: 'ko', ...buildOptions });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: 'boot-smoke-test', version: '0.0.0' });
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
@@ -25,6 +29,12 @@ export async function withClient<T>(
     await client.close();
     await server.close();
   }
+}
+
+/** 도구를 등록하는 서버 — tool-manifest.json 도메인의 `"server"` (생략 = main). 모르는 이름이면 main. */
+export function serverOf(toolName: string): McpServerId {
+  const entry = Object.values(readToolManifest().domains).find((d) => d.tools.includes(toolName));
+  return entry ? domainServer(entry) : 'main';
 }
 
 /**
