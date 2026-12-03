@@ -18,6 +18,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-03
+
 ### Added
 
 - Android vitals beyond rates: `playstore_list_vitals_issues` groups crashes and ANRs by cause (exception, location, report count, affected users, first and last version), `playstore_list_vitals_reports` returns individual reports with the stack trace, and `playstore_list_vitals_anomalies` lists the metric spans Play flagged as worse than usual. They use the same Play Developer Reporting API access as `playstore_get_statistics`.
