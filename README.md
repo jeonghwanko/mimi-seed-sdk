@@ -442,13 +442,13 @@ full tool catalog, the auth/credential model, and known pitfalls — start at
 
 ---
 
-<!-- generated:readme-tools-heading:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
+<!-- generated:readme-tools-heading:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
 ## Local MCP Tool List (150+ tools · 28 domains)
 <!-- generated:readme-tools-heading:end -->
 
 > These run via the **Local MCP** — Google OAuth on your machine. The Remote MCP exposes a smaller read/diagnostic subset plus App Store IAP review-note/review-screenshot writes. Always-current catalog: [`docs/domain/tool-catalog.md`](docs/domain/tool-catalog.md). Every tool carries MCP annotations (read-only / destructive / open-world), and destructive tools (submit, delete, public posts, …) return a dry-run preview unless called with `confirm: true`.
 
-<!-- generated:readme-tools-table:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
+<!-- generated:readme-tools-table:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
 | Domain | Count | Key Tools |
 |--------|-------|-----------|
 | **App Store Connect** | 64 | `appstore_submit_for_review` · `appstore_get_weekly_insight` · `appstore_update_product_review_note` · `appstore_upload_product_review_screenshot` |
@@ -538,7 +538,7 @@ To enable AI after a slim install, run `npm install --include=optional` in the s
 | `OPENAI_API_KEY` | Generated scene images for `video_generate_image` (optional) |
 | `MIMI_SEED_FFMPEG_PATH`<br>`MIMI_SEED_FFPROBE_PATH` | Optional absolute executable paths when FFmpeg/ffprobe are not on `PATH` |
 | `MIMI_SEED_LANG` | Force CLI output language (`ko` / `en`) — wins over `~/.mimi-seed/settings.json`; with neither set, a Korean system locale gets Korean and any other locale English |
-| `MIMI_SEED_TOOLSETS`<br>`MIMI_SEED_TOOLSETS_EXCLUDE` | Local MCP only: expose just these tool domains (comma-separated domain keys such as `playstore,appstore`, or groups `store` · `google` · `media` · `build` · `all`). Unset = every domain. Each server filters its own domains (the social server: `facebook` · `instagram` · `threads` · `tiktok` · `crosspost`). `auth` and `checks` are always on; unknown keys are ignored with a warning. Keeps tool lists small in clients without lazy tool loading ([agent guide](docs/agent-guide.md#server-configuration--limiting-the-tool-surface-mimi_seed_toolsets)) |
+| `MIMI_SEED_TOOLSETS`<br>`MIMI_SEED_TOOLSETS_EXCLUDE` | Local MCP only: expose just these tool domains (comma-separated domain keys such as `playstore,appstore`, or groups `store` · `google` · `search` · `media` · `build` · `all`). Unset = every domain. Each server filters its own domains (the social server: `facebook` · `instagram` · `threads` · `tiktok` · `crosspost`). `auth` and `checks` are always on; unknown keys are ignored with a warning. Keeps tool lists small in clients without lazy tool loading ([agent guide](docs/agent-guide.md#server-configuration--limiting-the-tool-surface-mimi_seed_toolsets)) |
 | `MIMI_SEED_APPROVAL` | Local MCP only: how a confirmed write is approved. `auto` (default) opens an approval dialog in clients that support MCP elicitation and otherwise runs on the agent's `confirm`; `required` refuses in clients without the dialog (any unrecognized value counts as `required`); `telegram` asks the user on Telegram instead of a dialog, for bots and headless agents (`MIMI_SEED_APPROVAL_TELEGRAM_*`); `off` never asks (unattended runs only) ([team security](docs/user-guide/team-security.md#approving-agent-actions)) |
 | `MIMI_SEED_GOOGLE_CLIENT_ID`<br>`MIMI_SEED_GOOGLE_CLIENT_SECRET` | Desktop app OAuth client for first sign-in. Subsequent logins can reuse the saved client. ([troubleshooting](docs/troubleshooting.md#config-fetch-failed)) |
 

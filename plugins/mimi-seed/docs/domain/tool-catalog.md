@@ -1,6 +1,6 @@
 # Tool catalog
 
-<!-- generated:catalog-total:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
+<!-- generated:catalog-total:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
 **277 tools across 28 domains** — per-domain counts below.
 <!-- generated:catalog-total:end -->
 
@@ -24,7 +24,7 @@
 
 ## Counts by domain
 
-<!-- generated:catalog-counts:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
+<!-- generated:catalog-counts:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
 | Domain | Register file | Tools |
 |--------|---------------|------:|
 | App Store Connect | `registers/appstore.ts` → `registers/appstore/*.ts` | 64 |
@@ -58,7 +58,7 @@
 | **Total** | **28 modules** | **277** |
 <!-- generated:catalog-counts:end -->
 
-<!-- generated:catalog-domain:playstore:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
+<!-- generated:catalog-domain:playstore:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
 ## Google Play — `registers/playstore.ts` → `registers/playstore/*.ts` (38) · impl `playstore/*.ts`
 
 - Read: `playstore_get_app` · `playstore_get_listing` · `playstore_list_tracks` · `playstore_get_statistics` ·
@@ -84,7 +84,7 @@
 - `playstore_list_products` (서비스 계정 전용, 구독+일회성 요약) and `playstore_list_inapp_products` (OAuth 가능,
   `purchaseOptions` 포함 — 구매 옵션 활성화 토글의 입력) are **not** duplicates; both stay.
 
-<!-- generated:catalog-domain:onestore:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
+<!-- generated:catalog-domain:onestore:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
 ## ONE store — `registers/onestore.ts` (14) · impl `onestore/*.ts`
 
 - Read: `onestore_verify_credentials` · `onestore_get_app_version` (공개 API — 인증 불필요, 이미 출시된 앱만) ·
@@ -96,7 +96,7 @@
   `onestore_defer_subscription` (상용은 일(1–365), 샌드박스는 분)
 <!-- generated:catalog-domain:onestore:end -->
 
-<!-- generated:catalog-domain:appstore:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
+<!-- generated:catalog-domain:appstore:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
 ## App Store Connect — `registers/appstore.ts` → `registers/appstore/*.ts` (64) · impl `appstore/*.ts`
 
 - Read: `appstore_list_apps` · `appstore_verify_credentials` · `appstore_get_app` · `appstore_list_versions` ·
@@ -134,7 +134,7 @@
 - `appstore_release_status` (versionId 하나의 출시·단계적 출시 상세) and `release_status` in Checks (버전 문자열로
   두 스토어를 한 번에) answer different questions; both stay.
 
-<!-- generated:catalog-domain:firebase:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
+<!-- generated:catalog-domain:firebase:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
 ## Firebase — `registers/firebase.ts` (21)
 
 - Read: `firebase_list_projects` · `firebase_get_project` · `firebase_list_android_apps` ·
@@ -149,7 +149,7 @@
 
 ## Cloud & growth domains
 
-<!-- generated:catalog-table:cloud:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
+<!-- generated:catalog-table:cloud:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
 | Domain (file) | Tools (W = write, D = destructive) |
 |---|---|
 | AdMob (`admob.ts`) | `admob_list_accounts` · `admob_list_apps` · `admob_list_ad_units` · `admob_get_today_earnings` · `admob_get_report` · **W** `admob_create_app` · **W** `admob_create_ad_unit` |
@@ -170,7 +170,7 @@
 
 ## Build / CI / signing
 
-<!-- generated:catalog-table:build:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
+<!-- generated:catalog-table:build:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
 | Domain (file) | Tools |
 |---|---|
 | CI (GitHub Actions / GitLab) (`ci.ts`) — **not** Jenkins builds | `ci_list_workflows` · `ci_get_build_status` · `ci_list_recent_builds` · **W** `ci_save_config` · **W** `ci_trigger_build` · **D** `ci_cancel_build` |
@@ -180,7 +180,7 @@
 
 ## Cross-cutting
 
-<!-- generated:catalog-table:cross:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
+<!-- generated:catalog-table:cross:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
 | Domain (file) | Tools |
 |---|---|
 | Checks / Risk (`checks.ts`) | `playstore_check_submission_risks` · `appstore_check_submission_risks` · `android_check_billing_compliance` · `screenshot_validate` · `release_status` |
@@ -188,7 +188,7 @@
 | AI (`ai.ts`) — needs `ANTHROPIC_API_KEY` | `generate_release_notes_from_commits` · `generate_review_reply` |
 <!-- generated:catalog-table:cross:end -->
 
-<!-- generated:catalog-domain:video:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
+<!-- generated:catalog-domain:video:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
 ## Video production — `registers/video.ts` (15) · impl `video/*.ts`
 
 - Read: `youtube_get_video_status` · `video_job_status` · `video_validate`
@@ -208,7 +208,7 @@
 - YouTube results are permanently marked `reference-only`; only assets with recorded provenance and
   `allowedForRendering=true` can enter a timeline.
 
-<!-- generated:catalog-domain:youtube:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
+<!-- generated:catalog-domain:youtube:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
 ## YouTube — `registers/youtube.ts` (10) · impl `youtube/*.ts`
 
 - Read: `youtube_get_channel` · `youtube_list_videos` · `youtube_get_analytics_report` · `youtube_list_comments` ·
@@ -225,7 +225,7 @@
   The tools accept an optional named `profile` and channel expectation for multi-channel accounts;
   they do not grant or alter publishing access.
 
-<!-- generated:catalog-domain:tiktok:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
+<!-- generated:catalog-domain:tiktok:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
 ## TikTok Business — `registers/tiktok.ts` (7) · impl `tiktok-business/*.ts`
 
 - Read: `tiktok_business_auth_status` · `tiktok_business_get_account` · `tiktok_business_get_video_settings` ·
@@ -236,7 +236,7 @@
   `tiktok_business_publish_video` (owned Business Account에 공개 게시 — 명시 확인 필수, 원자적 중복 예약, POST 결과 불명 시 자동 재시도 금지)
 <!-- generated:catalog-domain:tiktok:end -->
 
-<!-- generated:catalog-domain:drive:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
+<!-- generated:catalog-domain:drive:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
 ## Google Drive — `registers/drive.ts` (8) · impl `drive/*.ts`
 
 - Read: `drive_auth_status` · `drive_list_files` · `drive_get_file`

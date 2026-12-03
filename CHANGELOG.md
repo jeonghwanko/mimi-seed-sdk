@@ -24,6 +24,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `mimi_seed_status` no longer lists Facebook, Instagram, Threads, and TikTok; it points to the social server, whose `social_status` shows them.
 - The `social` toolset group is gone. On the social server, filter with `facebook`, `instagram`, `threads`, `tiktok`, or `crosspost`. On the main server those keys are now unknown (a warning, and every domain stays on), and `MIMI_SEED_TOOLS` naming a social tool fails at startup. `MIMI_SEED_TOOLSETS=social` on the social server selects only the always-on `social_status`.
 - The social server does not inherit the main server's `env`. Set `MIMI_SEED_APPROVAL` (and the Telegram variables) on its registration too, or it runs in the default `auto` mode; `social_status` shows the mode. With `telegram`, give it its own approval bot: Telegram lets one process read a bot's updates.
+- Toolset groups: new `search` group (`gsc`, `naver`). Naver Search Advisor was in no group before, so a group-only `MIMI_SEED_TOOLSETS` dropped it. `media` no longer includes `drive`; `drive` stays in `google`, so add `drive` or `google` if you relied on `media` for it.
+- The main server's tool menu (`mimi-seed://tools/menu`, the `select-tools` prompt, `mimi-seed tools`) ends with the command that registers the social server.
+- `mimi-seed auth meta` / `facebook` / `instagram` / `threads` / `tiktok` print that registration command after a successful connection, and `mimi-seed setup` prints it at the end when you connected one of them.
 
 ### Tool changes
 

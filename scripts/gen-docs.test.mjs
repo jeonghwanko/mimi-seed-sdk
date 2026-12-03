@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { applyBlocks, buildModel, bullet, expandBatches } from './gen-docs.mjs';
+import { applyBlocks, buildModel, bullet, checkToolsetGroupNames, expandBatches } from './gen-docs.mjs';
 
 const manifest = {
   total: 5,
@@ -69,7 +69,7 @@ test('applyBlocks: 마커 사이만 바꾸고 산문은 그대로, 낡은 블록
   const { text: out, stale } = applyBlocks('x.md', text, new Map([['a', 'new\nlines']]), errors);
   assert.deepEqual(errors, []);
   assert.deepEqual(stale, ['a']);
-  const start = '<!-- generated:a:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->';
+  const start = '<!-- generated:a:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->';
   assert.equal(out, ['intro', start, 'new', 'lines', '<!-- generated:a:end -->', 'outro'].join('\n'));
 
   const again = applyBlocks('x.md', out, new Map([['a', 'new\nlines']]), errors);
@@ -98,4 +98,17 @@ test('bullet: 항목 경계에서만 줄바꿈하고, 첫 항목이 폭을 넘�
   const long = `\`tool_a\` (${'x'.repeat(120)})`;
   assert.equal(bullet('**W**', [long, '`tool_b`']), `- **W**\n  ${long} ·\n  \`tool_b\``);
   assert.equal(bullet('Read:', ['`a`', '`b`']), '- Read: `a` · `b`');
+});
+
+test('checkToolsetGroupNames: README 의 MIMI_SEED_TOOLSETS 행에 빠진 그룹 키를 잡는다', () => {
+  const groups = { toolsets: { store: ['alpha'], search: ['beta'] } };
+  const ok = [];
+  checkToolsetGroupNames('r.md', '| `MIMI_SEED_TOOLSETS` | groups `store` · `search` · `all` |', groups, ok);
+  assert.deepEqual(ok, []);
+  const missing = [];
+  checkToolsetGroupNames('r.md', '| `MIMI_SEED_TOOLSETS` | groups `store` · `all` |', groups, missing);
+  assert.ok(missing.some((e) => e.includes('`search`')), missing.join('\n'));
+  const noRow = [];
+  checkToolsetGroupNames('r.md', 'no table here', groups, noRow);
+  assert.ok(noRow.some((e) => e.includes('행이 없습니다')), noRow.join('\n'));
 });

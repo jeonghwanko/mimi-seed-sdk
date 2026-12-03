@@ -55,6 +55,21 @@ export type CredId =
   | "anthropic";
 
 /**
+ * 별도 소셜 MCP 서버(mimi-seed-social-mcp)의 도구가 쓰는 자격증명. 이걸 연결한 사용자에게는 그 서버 등록법을
+ * 알려야 한다 — 메인 서버만 등록돼 있으면 연결해 놓고도 게시 도구가 안 보인다. (YouTube 업로드는 메인 서버.)
+ */
+export const SOCIAL_SERVER_CREDENTIALS = ["facebook", "instagram", "threads", "tiktok"] as const satisfies readonly CredId[];
+
+export function isSocialServerCredential(id: CredId): boolean {
+  return (SOCIAL_SERVER_CREDENTIALS as readonly CredId[]).includes(id);
+}
+
+/** 소셜 서버 자격증명이 하나라도 저장돼 있나 — 연결이 일부만 성공해도 그 도구는 소셜 서버에서 쓴다. */
+export function hasSocialServerCredential(detected: Map<CredId, Detected>): boolean {
+  return SOCIAL_SERVER_CREDENTIALS.some((id) => detected.get(id)?.present);
+}
+
+/**
  * required — 항상 필요.
  * platform — 그 플랫폼을 배포할 때만 필요 (예: iOS 프로젝트에서의 App Store Connect).
  * optional — 없어도 대부분 동작.

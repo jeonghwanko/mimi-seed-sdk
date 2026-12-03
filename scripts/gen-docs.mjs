@@ -29,7 +29,7 @@ const WRAP = 116; // 카탈로그 불릿 줄바꿈 폭 (도구 항목 경계에�
 
 const MARKER = /^<!-- generated:([a-z0-9:-]+):(start|end)\b.*-->$/;
 // 마커 문구는 짧게 — agent-guide 는 MCP 리소스로 그대로 서빙된다. 생성기가 매번 이 모양으로 다시 쓴다.
-const startMarker = (id) => `<!-- generated:${id}:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->`;
+const startMarker = (id) => `<!-- generated:${id}:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->`;
 const endMarker = (id) => `<!-- generated:${id}:end -->`;
 
 // ── 모델 ──────────────────────────────────────────────────────────────────────
@@ -313,7 +313,32 @@ function guideBlocks(model, errors) {
     if (!b.names.length) errors.push(`docs-spec batches "${b.goal}": 빈 배치`);
     return `| ${b.goal} | \`select:${b.names.join(',')}\` |`;
   });
-  return new Map([['select-batches', ['| Goal | `ToolSearch` query |', '|------|--------------------|', ...rows].join('\n')]]);
+  return new Map([
+    ['select-batches', ['| Goal | `ToolSearch` query |', '|------|--------------------|', ...rows].join('\n')],
+    ['toolset-groups', toolsetGroupLines(model, errors).join('\n')],
+  ]);
+}
+
+/** `MIMI_SEED_TOOLSETS` 그룹 목록 — manifest `toolsets` 그대로. 손으로 쓰면 그룹이 바뀔 때마다 어긋났다. */
+function toolsetGroupLines(model, errors) {
+  const groups = Object.entries(model.manifest.toolsets ?? {});
+  if (!groups.length) errors.push(`${MANIFEST}: toolsets 그룹이 없습니다`);
+  return [
+    ...groups.map(([key, domains]) => `- \`${key}\` — ${domains.join(' · ')}`),
+    '- `all` — every domain this server serves',
+  ];
+}
+
+/** README 의 `MIMI_SEED_TOOLSETS` 행은 표 안이라 생성 블록을 둘 수 없다 — 그룹 키가 전부 적혔는지만 확인한다. */
+export function checkToolsetGroupNames(rel, text, manifest, errors) {
+  const row = text.split('\n').find((line) => line.startsWith('| `MIMI_SEED_TOOLSETS`'));
+  if (!row) {
+    errors.push(`${rel}: MIMI_SEED_TOOLSETS 행이 없습니다`);
+    return;
+  }
+  for (const key of Object.keys(manifest.toolsets ?? {})) {
+    if (!row.includes(`\`${key}\``)) errors.push(`${rel}: MIMI_SEED_TOOLSETS 행에 그룹 \`${key}\` 가 없습니다 (tool-manifest.json toolsets)`);
+  }
 }
 
 // ── 블록 치환 ─────────────────────────────────────────────────────────────────
@@ -386,7 +411,7 @@ export function plan(errors = []) {
 function main() {
   const checkOnly = process.argv.includes('--check');
   const errors = [];
-  const { targets } = plan(errors);
+  const { model, targets } = plan(errors);
   const staleReport = [];
   const writes = [];
 
@@ -399,6 +424,7 @@ function main() {
     const raw = readFileSync(abs, 'utf8');
     const eol = raw.includes('\r\n') ? '\r\n' : '\n';
     const { text, stale } = applyBlocks(rel, raw.replace(/\r\n/g, '\n'), blocks, errors);
+    if (spec.readmes.some((cfg) => cfg.file === rel)) checkToolsetGroupNames(rel, text, model.manifest, errors);
     for (const id of stale) staleReport.push(`${rel} › ${id}`);
     if (stale.length) writes.push([abs, eol === '\n' ? text : text.replace(/\n/g, eol)]);
   }

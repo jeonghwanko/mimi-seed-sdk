@@ -79,6 +79,7 @@ const ALLOW: Readonly<Record<string, ReadonlyArray<readonly [literal: string, re
     ["'AI 초안 · 릴리스 노트 / 리뷰 답변'", 'lang 인자로 고르는 메뉴의 ko 문구 — en 짝이 같은 객체에 있다'],
     ["'계정 연결·진단'", 'lang 인자로 고르는 메뉴의 ko 문구 — en 짝이 같은 객체에 있다'],
     ["'이번에 사용할 서비스를 골라주세요. 여러 개를 선택할 수 있습니다.'", 'lang 인자로 고르는 메뉴의 ko 문구 — en 짝이 같은 객체에 있다'],
+    ["'Facebook · Instagram · Threads · TikTok 게시는 별도 MCP 서버(mimi-seed-social)에 있습니다. 등록: claude mcp add mimi-seed-social -s user -- npx -y @yoonion/mimi-seed-mcp@latest mimi-seed-social-mcp'", 'lang 인자로 고르는 메뉴의 ko 문구 — en 짝이 같은 객체에 있다'],
   ],
   'registers/appstore/apps.ts': [
     ["'인자 없음.'", '12자 미만의 도구 설명 조각 — i18n/tools-en 이 번역한다'],

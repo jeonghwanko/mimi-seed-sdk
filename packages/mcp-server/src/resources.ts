@@ -5,7 +5,7 @@ import { ensureFreshAccessToken } from './auth/google-auth.js';
 import { readPackageRootText, readToolManifest, type ToolManifest } from './lib/package-root.js';
 import { buildToolIndex } from './lib/tool-registrar.js';
 import { resolveToolsets, TOOL_NAMES_ENV, TOOLSETS_ENV, TOOLSETS_EXCLUDE_ENV, type ToolsetSelection } from './lib/toolsets.js';
-import { buildToolMenu, formatToolMenu, selectToolMenu, TOOL_MENU_URI, TOOL_SELECTION_URI, type MenuLanguage } from './lib/tool-menu.js';
+import { buildToolMenu, formatToolMenu, lacksSocialServer, selectToolMenu, TOOL_MENU_URI, TOOL_SELECTION_URI, type MenuLanguage } from './lib/tool-menu.js';
 
 // assets/agent-guide.md = docs/agent-guide.md 의 배포용 사본 (npm 배포본에는 docs/ 가 없다).
 // 갱신은 `npm run plugin:sync`, 드리프트는 prompts-resources.test.ts 가 잡는다.
@@ -133,8 +133,9 @@ export function registerResources(
 ) {
   // 리소스 설명은 등록 시점의 언어로 고정된다. 본문은 읽을 때마다 M() 을 다시 부른다.
   const m = M();
+  const getManifest = () => options.manifest ?? readToolManifest();
   const getToolMenu = (lang: MenuLanguage) => {
-    const manifest = options.manifest ?? readToolManifest();
+    const manifest = getManifest();
     const selection = options.toolsets ?? resolveToolsets(process.env, manifest);
     return buildToolMenu(manifest, selection, lang);
   };
@@ -145,7 +146,7 @@ export function registerResources(
     { description: m.menuDescription, mimeType: 'text/plain' },
     async () => {
       const lang = resolveLang();
-      return { contents: [{ uri: TOOL_MENU_URI, mimeType: 'text/plain', text: formatToolMenu(getToolMenu(lang), lang) }] };
+      return { contents: [{ uri: TOOL_MENU_URI, mimeType: 'text/plain', text: formatToolMenu(getToolMenu(lang), lang, { pointToSocialServer: lacksSocialServer(getManifest()) }) }] };
     },
   );
 

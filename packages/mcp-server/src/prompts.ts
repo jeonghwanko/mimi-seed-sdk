@@ -4,7 +4,7 @@ import type { ToolsetSelection } from './lib/toolsets.js';
 import { androidPackageName } from './lib/package-name.js';
 import { catalog, resolveLang } from '#core/lang.js';
 import type { ToolManifest } from './lib/package-root.js';
-import { buildToolMenu, formatToolMenu } from './lib/tool-menu.js';
+import { buildToolMenu, formatToolMenu, lacksSocialServer } from './lib/tool-menu.js';
 
 const stores = [
   {
@@ -190,7 +190,7 @@ export function registerPrompts(server: McpServer, toolsets: ToolsetSelection, m
       const lang = resolveLang();
       return promptMessage([
         'Show the following service menu and wait for the user to choose. Accept multiple numbers, service names, or a free-form description of the work.',
-        formatToolMenu(buildToolMenu(manifest, toolsets, lang), lang),
+        formatToolMenu(buildToolMenu(manifest, toolsets, lang), lang, { pointToSocialServer: lacksSocialServer(manifest) }),
         'Map the reply to the service IDs in parentheses. If the intent is unclear, ask a short follow-up before loading tools.',
         'Read mimi-seed://tools/menu/{areas} with the selected comma-separated IDs. Load only the tools needed for the stated task using host discovery. Keep all publish, write, and destructive confirmations in effect.',
       ]);

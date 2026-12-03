@@ -151,7 +151,7 @@ npm run plugin:check    # what CI runs; also chained into root `npm test`
 ```
 
 Commit the regenerated `plugins/mimi-seed/`; never hand-edit it. Blocks between `<!-- generated:… -->` markers
-(tool catalog, README tool tables, agent-guide §0 batches) are rewritten from `tool-manifest.json` +
+(tool catalog, README tool tables, agent-guide §0 batches and the `MIMI_SEED_TOOLSETS` group list) are rewritten from `tool-manifest.json` +
 `scripts/docs-spec.mjs` on every sync — edit those inputs, not the block. `docs/agent-guide.md` additionally has a
 byte-identical copy at `packages/mcp-server/assets/agent-guide.md` (the npm tarball has no `docs/`), which the
 server serves as `mimi-seed://agent/guide`.

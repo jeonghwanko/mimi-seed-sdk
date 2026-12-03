@@ -40,10 +40,13 @@
       "googleads",
       "drive"
     ],
+    "search": [
+      "gsc",
+      "naver"
+    ],
     "media": [
       "video",
-      "youtube",
-      "drive"
+      "youtube"
     ],
     "build": [
       "ci",

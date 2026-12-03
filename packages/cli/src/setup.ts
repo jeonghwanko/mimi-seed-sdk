@@ -15,7 +15,9 @@ import {
   credObtain,
   credentialProblemText,
   detectAll,
+  hasSocialServerCredential,
   isSatisfied,
+  isSocialServerCredential,
   missingRequired,
   planSetup,
   type CredId,
@@ -323,6 +325,8 @@ export async function cmdSetup(argv: string[]): Promise<void> {
       log(kleur.cyan(t().setup.tryPrompt));
     }
     log(kleur.dim("     " + t().common.checkWith));
+    // 요청한 소셜 서버 자격증명이 이미 다 연결돼 있다 — 남은 일은 그 서버 등록뿐일 수 있다.
+    if (opts.only?.some(isSocialServerCredential) && hasSocialServerCredential(detected)) log(kleur.dim(t().setup.socialServer));
     // 여기서 그냥 return 하면 --fail-on-missing 이 무시된다 (--only 오타로 plan 이 빌 수도 있다).
     if (opts.failOnMissing && missingRequired(detected, platforms).length > 0) process.exit(1);
     return;
@@ -332,6 +336,8 @@ export async function cmdSetup(argv: string[]): Promise<void> {
   log();
 
   let aborted = false;
+  // 이번 실행에서 연결을 시도한 소셜 서버 자격증명 — 끝에 그 서버 등록법을 알린다.
+  let touchedSocial = false;
   for (const spec of plan) {
     if (aborted) break;
     const req =
@@ -367,6 +373,7 @@ export async function cmdSetup(argv: string[]): Promise<void> {
       }
       if (answer === "c") {
         await connectOne(spec);
+        if (isSocialServerCredential(spec.id)) touchedSocial = true;
         log();
         break;
       }
@@ -392,6 +399,8 @@ export async function cmdSetup(argv: string[]): Promise<void> {
     for (const spec of stillMissing) log(kleur.yellow(`    • ${credLabel(spec)} → ${spec.fix}`));
   }
   log(kleur.dim(t().setup.nextSteps));
+  // 이번에 연결을 시도했고 실제로 저장된 경우만 — 실패했거나 q 로 건너뛰었으면 등록 안내는 소음이다.
+  if (touchedSocial && hasSocialServerCredential(detected)) log(kleur.dim(t().setup.socialServer));
   log();
 
   if (opts.failOnMissing && stillMissing.length > 0) process.exit(1);
