@@ -34,14 +34,10 @@ test('a production entry without resolved/integrity is refused (version-only pin
   assert.throws(() => productionShrinkwrap(noHash), /resolved\/integrity/);
 });
 
-test('the real mcp-server lockfile: every production entry is hashed, and its root ranges match package.json', () => {
+// The lock's root ranges matching package.json is checked for both packages in lockfile-root.test.mjs.
+test('the real mcp-server lockfile: every production entry is hashed', () => {
   const real = JSON.parse(readFileSync(new URL('../packages/mcp-server/package-lock.json', import.meta.url), 'utf8'));
-  const pkg = JSON.parse(readFileSync(new URL('../packages/mcp-server/package.json', import.meta.url), 'utf8'));
   assert.deepEqual(entriesWithoutIntegrity(real), [], 'run: node scripts/shrinkwrap.mjs fill packages/mcp-server');
-  // package.json 의 범위만 바꾸고 lock 을 안 고치면, publish 의 npm install 이 리뷰 안 된 버전을 새로 골라 배포한다.
-  for (const field of ['dependencies', 'optionalDependencies']) {
-    assert.deepEqual(real.packages[''][field] ?? {}, pkg[field] ?? {}, `${field}: run npm install in packages/mcp-server`);
-  }
 });
 
 test('the real mcp-server lockfile keeps every production dependency', () => {
