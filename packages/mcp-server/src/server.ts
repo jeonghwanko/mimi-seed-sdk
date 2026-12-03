@@ -63,7 +63,7 @@ export function buildServer(version: string, options: { env?: NodeJS.ProcessEnv;
   // 원문은 한국어이고 en 이면 i18n/tools-en 번역표로 바꾼다 (lib/tool-text.ts). 서버 수명 동안 고정이다.
   const toolLang = options.lang ?? resolveLang();
   const translate = toolTextTranslator(toolLang);
-  const registrar = createToolRegistrar(server, { manifest, toolsets, translate, env: options.env ?? process.env });
+  const registrar = createToolRegistrar(server, { manifest, toolsets, translate, env: options.env ?? process.env, serverId: 'main' });
 
   registerFirebaseTools(registrar);
   registerAdmobTools(registrar);

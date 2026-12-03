@@ -18,6 +18,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Tool execution log: every call to a write or destructive tool (on both servers) is appended as one JSON line to `~/.mimi-seed/audit/tools-YYYY-MM.jsonl` — time, server, tool, arguments with secrets masked, and the outcome (`preview` for a dry-run without `confirm`, `refused` when approval was declined, `ok`, `error`, `threw`). Result bodies are never kept. Read it with `mimi_seed_audit_log`. Move it with `MIMI_SEED_AUDIT_DIR`, or turn it off with `MIMI_SEED_AUDIT=off`; a log that can't be written never fails the call.
+
+### Tool changes
+
+- Added: `mimi_seed_audit_log`.
+
 ## [0.30.0] - 2026-12-03
 
 ### Changed

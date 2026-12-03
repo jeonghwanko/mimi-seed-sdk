@@ -62,7 +62,7 @@ Use the table to find tool names, then select only the active tools needed for t
 <!-- generated:select-batches:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
 | Goal | `ToolSearch` query |
 |------|--------------------|
-| First contact / "what's connected?" | `select:mimi_seed_status,mimi_seed_auth_status,mimi_seed_auth_start,mimi_seed_remote_sync_credentials` |
+| First contact / "what's connected?" | `select:mimi_seed_status,mimi_seed_auth_status,mimi_seed_auth_start,mimi_seed_remote_sync_credentials,mimi_seed_audit_log` |
 | Release readiness (either store) | `select:release_status,playstore_check_submission_risks,appstore_check_submission_risks,screenshot_validate` |
 | Release candidate: check → notes draft → apply notes (either store) | `select:release_status,playstore_check_submission_risks,appstore_check_submission_risks,generate_release_notes_from_commits,playstore_update_release_notes,appstore_update_whats_new` |
 | Android Billing compliance | `select:android_check_billing_compliance,playstore_check_submission_risks` |
@@ -283,6 +283,14 @@ expect is missing from the deferred list, check that line before concluding the 
 
 Any other value is treated as `required`. `mimi_seed_status` shows the live mode and whether the connected client
 can show the dialog (`🛡️ Approval:` line).
+
+### Execution log — what was changed (`mimi_seed_audit_log`)
+
+Both servers append every write and destructive tool call to `~/.mimi-seed/audit/` with its outcome: `preview`
+(dry-run, nothing changed), `refused` (approval declined — nothing changed), `ok`, `error`, `threw`. When the user
+asks what an agent did, read `mimi_seed_audit_log` (filter with `outcomes: ["ok"]` for what actually ran) instead
+of reconstructing it from the conversation. Arguments have secrets masked; result bodies are not kept.
+`MIMI_SEED_AUDIT_DIR` moves the log and `MIMI_SEED_AUDIT=off` turns it off.
 
 ---
 

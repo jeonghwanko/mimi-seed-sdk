@@ -30,7 +30,8 @@ import {
   type ManifestServiceId,
   type ManifestService,
 } from '#core/project-manifest.js';
-import { textResult } from '../lib/mcp-response.js';
+import { jsonResult, textResult } from '../lib/mcp-response.js';
+import { readAudit } from '../lib/audit-log.js';
 import { describeToolsets } from '../lib/toolsets.js';
 import { describeApproval } from '../lib/human-approval.js';
 import { findInvalidJsonFiles } from '../lib/json-file.js';
@@ -709,5 +710,26 @@ export function registerAuthTools(server: ToolRegistrar) {
       includePlayStore: include_playstore,
       packageNames: package_names,
     })),
+  );
+
+  // ── 실행 기록 (lib/audit-log.ts) ─────────────────────────────────────────────
+  server.tool(
+    'mimi_seed_audit_log',
+    [
+      '쓰기·파괴적 도구의 실행 기록을 최신 것부터 읽는다 — 언제, 어느 서버(main/social)에서, 어떤 도구를, 어떤 인자로',
+      '불렀고 결과가 무엇이었나(preview=dry-run만 · refused=승인 거절 · ok · error · threw). 인자의 비밀은 가려져 있고 결과 본문은 없다.',
+      '에이전트가 무엇을 바꿨는지 사람이 확인할 때 쓴다. 기록은 ~/.mimi-seed/audit (MIMI_SEED_AUDIT_DIR, 끄기: MIMI_SEED_AUDIT=off).',
+    ].join(' '),
+    {
+      days: z.number().int().min(1).max(366).default(7).describe('최근 며칠 (기본 7)'),
+      tool: z.string().optional().describe('도구 이름. _ 로 끝나면 접두어 (예: playstore_)'),
+      outcomes: z.array(z.enum(['preview', 'refused', 'ok', 'error', 'threw'])).optional().describe('이 결과만 (예: ["ok"] = 실제로 실행된 것)'),
+      server: z.enum(['main', 'social']).optional().describe('이 서버의 기록만'),
+      limit: z.number().int().min(1).max(500).default(50).describe('최대 개수 (기본 50)'),
+    },
+    async ({ days, tool, outcomes, server: serverId, limit }) => {
+      const since = new Date(Date.now() - days * 86_400_000);
+      return jsonResult(readAudit({ since, tool, outcomes, server: serverId, limit }));
+    },
   );
 }

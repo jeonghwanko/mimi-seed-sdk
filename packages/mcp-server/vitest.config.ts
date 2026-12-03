@@ -1,3 +1,5 @@
+import os from 'node:os';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
@@ -22,7 +24,8 @@ export default defineConfig({
     // 사람·LLM 에게 보이는 문구는 resolveLang() 을 따른다(MIMI_SEED_LANG > settings.json > 로캘). 기본은 원문인
     // 한국어로 고정한다 — 아니면 실행 머신의 로캘(CI 러너는 영어)에 따라 결과가 바뀐다. 영어 경로는 각 테스트가
     // vi.stubEnv('MIMI_SEED_LANG', 'en') 이나 buildServer({ lang: 'en' }) 로 명시해 검증한다.
-    env: { MIMI_SEED_LANG: 'ko' },
+    // 쓰기·파괴적 도구를 부르는 테스트가 실제 ~/.mimi-seed/audit 에 기록을 남기지 않게 한다 (lib/audit-log.ts).
+    env: { MIMI_SEED_LANG: 'ko', MIMI_SEED_AUDIT_DIR: path.join(os.tmpdir(), `mimi-seed-audit-test-${process.pid}`) },
     coverage: {
       provider: 'v8',
       reporter: ['text-summary', 'html'],

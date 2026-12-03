@@ -1,0 +1,160 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { z } from 'zod';
+import type { ToolManifest } from '../lib/package-root.js';
+import { resolveToolsets } from '../lib/toolsets.js';
+import { createToolRegistrar, type ToolRegistrar } from '../lib/tool-registrar.js';
+import { appendAudit, auditDir, readAudit, redactArgs, type AuditRecord } from '../lib/audit-log.js';
+
+/**
+ * 실행 기록 — 쓰기·파괴적 호출마다 한 줄, dry-run·거절도 남고, 비밀·결과 본문은 남지 않고, 기록 실패가
+ * 도구를 실패시키지 않는다.
+ */
+const manifest: ToolManifest = {
+  total: 5,
+  alwaysOn: ['store'],
+  toolsets: {},
+  domains: {
+    store: {
+      label: 'Store',
+      credential: '-',
+      summary: '-',
+      tools: ['store_read', 'store_write', 'store_delete', 'store_fail', 'store_throw'],
+      write: ['store_write', 'store_fail', 'store_throw'],
+      destructive: ['store_delete'],
+    },
+  },
+};
+
+let dir: string;
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-'));
+});
+afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+async function boot(env: NodeJS.ProcessEnv) {
+  const server = new McpServer({ name: 'audit-test', version: '0.0.0' });
+  const registrar: ToolRegistrar = createToolRegistrar(server, {
+    manifest,
+    toolsets: resolveToolsets({}, manifest),
+    env,
+    serverId: 'social',
+  });
+  const text = (t: string) => ({ content: [{ type: 'text' as const, text: t }] });
+  registrar.tool('store_read', 'r', {}, async () => text('read'));
+  registrar.tool('store_write', 'w', { name: z.string(), apiToken: z.string().optional() }, async () => text('SECRET-RESULT'));
+  registrar.tool('store_delete', 'd', { id: z.string() }, async () => text('deleted'));
+  registrar.tool('store_fail', 'f', {}, async () => ({ ...text('upstream\n  said   no'), isError: true }));
+  registrar.tool('store_throw', 't', {}, async () => {
+    throw new Error('boom');
+  });
+  const [ct, st] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 't', version: '0' });
+  await Promise.all([server.connect(st), client.connect(ct)]);
+  return { client, close: async () => { await client.close(); await server.close(); } };
+}
+
+const records = (env: NodeJS.ProcessEnv) => readAudit({ since: new Date(0), limit: 100 }, env).records;
+
+describe('registrar → 실행 기록', () => {
+  it('호출마다 결과를 남긴다 — ok · error · threw · preview, 읽기 도구는 남기지 않는다', async () => {
+    const env = { MIMI_SEED_AUDIT_DIR: dir, MIMI_SEED_APPROVAL: 'off' };
+    const t = await boot(env);
+    await t.client.callTool({ name: 'store_read', arguments: {} });
+    await t.client.callTool({ name: 'store_write', arguments: { name: 'a', apiToken: 'tok-123' } });
+    await t.client.callTool({ name: 'store_fail', arguments: {} });
+    await t.client.callTool({ name: 'store_throw', arguments: {} });
+    await t.client.callTool({ name: 'store_delete', arguments: { id: 'x' } });
+    await t.client.callTool({ name: 'store_delete', arguments: { id: 'x', confirm: true } });
+    await t.close();
+
+    const recs = records(env);
+    const byTool = (tool: string) => recs.filter((r) => r.tool === tool).map((r) => r.outcome);
+    expect(byTool('store_read')).toEqual([]);
+    expect(byTool('store_write')).toEqual(['ok']);
+    expect(byTool('store_fail')).toEqual(['error']);
+    expect(byTool('store_throw')).toEqual(['threw']);
+    expect(byTool('store_delete').sort()).toEqual(['ok', 'preview']);
+
+    const write = recs.find((r) => r.tool === 'store_write')!;
+    expect(write).toMatchObject({ server: 'social', kind: 'write', approval: 'off', args: { name: 'a', apiToken: '(redacted)' } });
+    expect(recs.find((r) => r.tool === 'store_fail')!.message).toBe('upstream said no');
+    expect(recs.find((r) => r.tool === 'store_throw')!.message).toContain('boom');
+
+    const raw = fs.readdirSync(dir).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('');
+    expect(raw).not.toContain('tok-123');
+    expect(raw).not.toContain('SECRET-RESULT');
+  });
+
+  it('사람 승인을 받지 못하면 refused 로 남는다', async () => {
+    // 이 테스트 클라이언트는 elicitation 을 지원하지 않는다 — required 면 실행하지 않는다.
+    const env = { MIMI_SEED_AUDIT_DIR: dir, MIMI_SEED_APPROVAL: 'required' };
+    const t = await boot(env);
+    const r = await t.client.callTool({ name: 'store_delete', arguments: { id: 'x', confirm: true } });
+    await t.close();
+    expect(JSON.stringify(r.content)).not.toContain('deleted');
+    expect(records(env).map((x) => x.outcome)).toEqual(['refused']);
+  });
+
+  it('MIMI_SEED_AUDIT=off 면 아무것도 쓰지 않는다', async () => {
+    const env = { MIMI_SEED_AUDIT_DIR: dir, MIMI_SEED_AUDIT: 'off', MIMI_SEED_APPROVAL: 'off' };
+    expect(auditDir(env)).toBeNull();
+    const t = await boot(env);
+    await t.client.callTool({ name: 'store_write', arguments: { name: 'a' } });
+    await t.close();
+    expect(fs.readdirSync(dir)).toEqual([]);
+    expect(readAudit({ since: new Date(0), limit: 10 }, env).disabled).toBe(true);
+  });
+
+  it('기록할 수 없어도 도구 호출은 성공한다', async () => {
+    const file = path.join(dir, 'not-a-dir');
+    fs.writeFileSync(file, '');
+    const t = await boot({ MIMI_SEED_AUDIT_DIR: file, MIMI_SEED_APPROVAL: 'off' });
+    const r = await t.client.callTool({ name: 'store_write', arguments: { name: 'a' } });
+    await t.close();
+    expect(r.isError).toBeFalsy();
+  });
+});
+
+describe('redactArgs', () => {
+  it('중첩된 비밀 키도 가리고 긴 문자열은 자른다', () => {
+    const out = redactArgs(
+      { a: { password: 'p', deep: [{ secret: 's' }] }, long: 'x'.repeat(400), gone: undefined },
+      (k) => /password|secret/i.test(k),
+    );
+    expect(out).toEqual({ a: { password: '(redacted)', deep: [{ secret: '(redacted)' }] }, long: `${'x'.repeat(300)}…(400)` });
+  });
+});
+
+describe('readAudit', () => {
+  const rec = (ts: string, tool: string, extra: Partial<AuditRecord> = {}): AuditRecord => ({
+    ts, server: 'main', tool, kind: 'write', outcome: 'ok', approval: 'auto', args: {}, ms: 1, ...extra,
+  });
+
+  it('달을 넘어 최신 것부터 읽고, 기간·도구 접두어·결과·서버로 거른다', () => {
+    const env = { MIMI_SEED_AUDIT_DIR: dir };
+    appendAudit(rec('2026-10-20T00:00:00.000Z', 'playstore_old'), env);
+    appendAudit(rec('2026-11-30T00:00:00.000Z', 'playstore_a'), env);
+    appendAudit(rec('2026-12-02T00:00:00.000Z', 'appstore_b', { server: 'social' }), env);
+    appendAudit(rec('2026-12-01T00:00:00.000Z', 'playstore_c', { outcome: 'preview' }), env);
+    fs.appendFileSync(path.join(dir, 'tools-2026-12.jsonl'), 'not json\n');
+    const now = new Date('2026-12-03T00:00:00Z');
+    const since = new Date('2026-11-01T00:00:00Z');
+
+    const all = readAudit({ since, limit: 10 }, env, now);
+    expect(all.records.map((r) => r.tool)).toEqual(['appstore_b', 'playstore_c', 'playstore_a']);
+    expect(all.skipped).toBe(1);
+    expect(readAudit({ since, tool: 'playstore_', limit: 10 }, env, now).records.map((r) => r.tool)).toEqual(['playstore_c', 'playstore_a']);
+    expect(readAudit({ since, tool: 'playstore_a', limit: 10 }, env, now).records).toHaveLength(1);
+    expect(readAudit({ since, outcomes: ['ok'], limit: 10 }, env, now).records.map((r) => r.tool)).toEqual(['appstore_b', 'playstore_a']);
+    expect(readAudit({ since, server: 'social', limit: 10 }, env, now).records.map((r) => r.tool)).toEqual(['appstore_b']);
+    const limited = readAudit({ since, limit: 1 }, env, now);
+    expect(limited.records).toHaveLength(1);
+    expect(limited.total).toBe(3);
+  });
+});

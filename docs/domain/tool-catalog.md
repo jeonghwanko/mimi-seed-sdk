@@ -1,7 +1,7 @@
 # Tool catalog
 
 <!-- generated:catalog-total:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
-**277 tools across 28 domains** — per-domain counts below.
+**278 tools across 28 domains** — per-domain counts below.
 <!-- generated:catalog-total:end -->
 
 > The MCP server's "entities". One row per domain → register file → tools, with **W** (write) and **D**
@@ -51,11 +51,11 @@
 | Checks / Risk | `registers/checks.ts` | 5 |
 | Instagram | `registers/instagram.ts` | 4 |
 | Android signing | `registers/android.ts` | 3 |
-| Auth | `registers/auth.ts` | 4 |
+| Auth | `registers/auth.ts` | 5 |
 | AI | `registers/ai.ts` | 2 |
 | Video production | `registers/video.ts` | 15 |
 | YouTube | `registers/youtube.ts` | 10 |
-| **Total** | **28 modules** | **277** |
+| **Total** | **28 modules** | **278** |
 <!-- generated:catalog-counts:end -->
 
 <!-- generated:catalog-domain:playstore:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
@@ -184,7 +184,7 @@
 | Domain (file) | Tools |
 |---|---|
 | Checks / Risk (`checks.ts`) | `playstore_check_submission_risks` · `appstore_check_submission_risks` · `android_check_billing_compliance` · `screenshot_validate` · `release_status` |
-| Auth (`auth.ts`) | `mimi_seed_status` · `mimi_seed_auth_status` · **W** `mimi_seed_auth_start` (local callback server + token write) · **W** `mimi_seed_remote_sync_credentials` (confirm-gated secret upload) |
+| Auth (`auth.ts`) | `mimi_seed_status` · `mimi_seed_auth_status` · `mimi_seed_audit_log` · **W** `mimi_seed_auth_start` (local callback server + token write) · **W** `mimi_seed_remote_sync_credentials` (confirm-gated secret upload) |
 | AI (`ai.ts`) — needs `ANTHROPIC_API_KEY` | `generate_release_notes_from_commits` · `generate_review_reply` |
 <!-- generated:catalog-table:cross:end -->
 
