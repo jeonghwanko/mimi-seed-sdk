@@ -64,6 +64,11 @@ export function isSocialServerCredential(id: CredId): boolean {
   return (SOCIAL_SERVER_CREDENTIALS as readonly CredId[]).includes(id);
 }
 
+/** 소셜 서버 자격증명이 하나라도 저장돼 있나 — 연결이 일부만 성공해도 그 도구는 소셜 서버에서 쓴다. */
+export function hasSocialServerCredential(detected: Map<CredId, Detected>): boolean {
+  return SOCIAL_SERVER_CREDENTIALS.some((id) => detected.get(id)?.present);
+}
+
 /**
  * required — 항상 필요.
  * platform — 그 플랫폼을 배포할 때만 필요 (예: iOS 프로젝트에서의 App Store Connect).

@@ -12,6 +12,10 @@ vi.mock('../mcp-bin.js', () => ({
 const { cmdSetup } = vi.hoisted(() => ({ cmdSetup: vi.fn(async () => {}) }));
 vi.mock('../setup.js', () => ({ cmdSetup }));
 
+// 실제 홈의 자격증명이 결과를 바꾸지 않게 — 기본은 아무것도 연결 안 된 상태.
+const { detectAll } = vi.hoisted(() => ({ detectAll: vi.fn(() => new Map()) }));
+vi.mock('../credentials.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../credentials.js')>()), detectAll }));
+
 import { cmdAuth, SOCIAL_CREDENTIALS } from '../auth.js';
 import { tryCredById } from '../credentials.js';
 
@@ -77,6 +81,14 @@ describe('cmdAuth — 소셜 서버 등록 안내', () => {
     await cmdAuth(['threads']);
     expect(exit).toHaveBeenCalledWith(1);
     expect(out).not.toContain('mimi-seed-social-mcp');
+  });
+
+  it('meta 가 일부만 연결돼 실패 코드여도 저장된 소셜 자격증명이 있으면 알린다', async () => {
+    runMcpBin.mockResolvedValueOnce(1);
+    detectAll.mockReturnValueOnce(new Map([['facebook', { present: true }]]) as never);
+    vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    await cmdAuth(['meta']);
+    expect(out).toContain('mimi-seed-social-mcp');
   });
 
   it('메인 서버 도구의 자격증명은 소셜 서버를 말하지 않는다', async () => {

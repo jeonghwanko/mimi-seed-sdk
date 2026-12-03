@@ -69,7 +69,7 @@ test('applyBlocks: 마커 사이만 바꾸고 산문은 그대로, 낡은 블록
   const { text: out, stale } = applyBlocks('x.md', text, new Map([['a', 'new\nlines']]), errors);
   assert.deepEqual(errors, []);
   assert.deepEqual(stale, ['a']);
-  const start = '<!-- generated:a:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->';
+  const start = '<!-- generated:a:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->';
   assert.equal(out, ['intro', start, 'new', 'lines', '<!-- generated:a:end -->', 'outro'].join('\n'));
 
   const again = applyBlocks('x.md', out, new Map([['a', 'new\nlines']]), errors);

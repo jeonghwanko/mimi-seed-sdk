@@ -6,7 +6,7 @@
 // 자격증명 **목록**은 여기 없다 — credentials.ts 레지스트리가 SSOT 다 (setup/doctor 와 공유).
 
 import kleur from "kleur";
-import { CREDENTIALS, credLabel, detectAll, isSatisfied, type CredId } from "./credentials.js";
+import { CREDENTIALS, credLabel, detectAll, hasSocialServerCredential, isSatisfied, type CredId } from "./credentials.js";
 import { MCP_PKG, runMcpBin } from "./mcp-bin.js";
 import { catalog, t } from "./i18n.js";
 
@@ -222,7 +222,8 @@ export async function cmdAuth(args: string[]): Promise<void> {
 
 async function runSocialBin(bin: Parameters<typeof runMcpBin>[0], args: string[]): Promise<number> {
   const code = await runMcpBin(bin, args);
-  if (code === 0) log(kleur.dim(t().setup.socialServer));
+  // `meta` 는 세 플랫폼이 다 돼야 0 이다 — 일부만 연결돼도 그 게시 도구는 소셜 서버에 있으니 저장된 게 있으면 알린다.
+  if (code === 0 || hasSocialServerCredential(detectAll())) log(kleur.dim(t().setup.socialServer));
   return code;
 }
 

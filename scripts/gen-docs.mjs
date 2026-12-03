@@ -29,7 +29,7 @@ const WRAP = 116; // 카탈로그 불릿 줄바꿈 폭 (도구 항목 경계에�
 
 const MARKER = /^<!-- generated:([a-z0-9:-]+):(start|end)\b.*-->$/;
 // 마커 문구는 짧게 — agent-guide 는 MCP 리소스로 그대로 서빙된다. 생성기가 매번 이 모양으로 다시 쓴다.
-const startMarker = (id) => `<!-- generated:${id}:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->`;
+const startMarker = (id) => `<!-- generated:${id}:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->`;
 const endMarker = (id) => `<!-- generated:${id}:end -->`;
 
 // ── 모델 ──────────────────────────────────────────────────────────────────────
@@ -331,7 +331,7 @@ function toolsetGroupLines(model, errors) {
 
 /** README 의 `MIMI_SEED_TOOLSETS` 행은 표 안이라 생성 블록을 둘 수 없다 — 그룹 키가 전부 적혔는지만 확인한다. */
 export function checkToolsetGroupNames(rel, text, manifest, errors) {
-  const row = text.split('\n').find((line) => line.includes('`MIMI_SEED_TOOLSETS`'));
+  const row = text.split('\n').find((line) => line.startsWith('| `MIMI_SEED_TOOLSETS`'));
   if (!row) {
     errors.push(`${rel}: MIMI_SEED_TOOLSETS 행이 없습니다`);
     return;

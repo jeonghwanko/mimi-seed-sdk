@@ -59,7 +59,7 @@ choices. Keep operation-specific approvals in effect.
 
 Use the table to find tool names, then select only the active tools needed for the current step. The table is generated from the full manifest. Check the runtime catalog if this server limits its toolsets. Rows marked **social server** load from the social server's registration.
 
-<!-- generated:select-batches:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
+<!-- generated:select-batches:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
 | Goal | `ToolSearch` query |
 |------|--------------------|
 | First contact / "what's connected?" | `select:mimi_seed_status,mimi_seed_auth_status,mimi_seed_auth_start,mimi_seed_remote_sync_credentials` |
@@ -251,7 +251,7 @@ The server can expose only the domains a project needs — set these in the MCP 
 
 Toolset groups (a domain can sit in more than one):
 
-<!-- generated:toolset-groups:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
+<!-- generated:toolset-groups:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
 - `store` — playstore · appstore · onestore · android · ai · market
 - `google` — firebase · admob · iam · billing · bigquery · ga4 · gsc · googleads · drive
 - `search` — gsc · naver
