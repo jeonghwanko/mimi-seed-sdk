@@ -16,7 +16,7 @@ import { appendAudit, auditDir, readAudit, redactArgs, type AuditRecord } from '
  * 도구를 실패시키지 않는다.
  */
 const manifest: ToolManifest = {
-  total: 5,
+  total: 8,
   alwaysOn: ['store'],
   toolsets: {},
   domains: {
@@ -24,9 +24,10 @@ const manifest: ToolManifest = {
       label: 'Store',
       credential: '-',
       summary: '-',
-      tools: ['store_read', 'store_write', 'store_delete', 'store_fail', 'store_throw'],
-      write: ['store_write', 'store_fail', 'store_throw'],
-      destructive: ['store_delete'],
+      tools: ['store_read', 'store_write', 'store_delete', 'store_fail', 'store_throw', 'store_own', 'store_plan', 'store_visible'],
+      write: ['store_write', 'store_fail', 'store_throw', 'store_plan', 'store_visible'],
+      destructive: ['store_delete', 'store_own'],
+      ownGate: ['store_own'],
     },
   },
 };
@@ -50,6 +51,12 @@ async function boot(env: NodeJS.ProcessEnv) {
   registrar.tool('store_write', 'w', { name: z.string(), apiToken: z.string().optional() }, async () => text('SECRET-RESULT'));
   registrar.tool('store_delete', 'd', { id: z.string() }, async () => text('deleted'));
   registrar.tool('store_fail', 'f', {}, async () => ({ ...text('upstream\n  said   no'), isError: true }));
+  // 자체 확인을 가진 도구 — 플래그 없이 부르면 핸들러가 계획만 돌려준다 (정상 결과).
+  const own = async (args: Record<string, unknown>) => text(args.confirm ? 'done' : 'plan only');
+  registrar.tool('store_own', 'o', { confirm: z.boolean().optional() }, own);
+  registrar.tool('store_plan', 'p', { confirm: z.boolean().default(false) }, own);
+  // confirmVisible 은 공개 전환만 막는다 — 없어도 (비공개로) 실행된다.
+  registrar.tool('store_visible', 'v', { confirmVisible: z.boolean().default(false) }, async () => text('uploaded'));
   registrar.tool('store_throw', 't', {}, async () => {
     throw new Error('boom');
   });
@@ -118,6 +125,24 @@ describe('registrar → 실행 기록', () => {
     const r = await t.client.callTool({ name: 'store_write', arguments: { name: 'a' } });
     await t.close();
     expect(r.isError).toBeFalsy();
+  });
+});
+
+describe('자체 확인을 가진 도구', () => {
+  // 레지스트라 가드를 거치지 않으니 핸들러의 dry-run 이 성공 결과로 온다 — ok 로 남으면 "실행됨" 으로 읽힌다.
+  it('ownGate · 자체 confirm 도구를 확인 없이 부르면 preview, 확인하면 ok', async () => {
+    const env = { MIMI_SEED_AUDIT_DIR: dir, MIMI_SEED_APPROVAL: 'off' };
+    const t = await boot(env);
+    await t.client.callTool({ name: 'store_own', arguments: {} });
+    await t.client.callTool({ name: 'store_own', arguments: { confirm: true } });
+    await t.client.callTool({ name: 'store_plan', arguments: { confirm: false } });
+    await t.client.callTool({ name: 'store_visible', arguments: {} });
+    await t.close();
+    const recs = records(env);
+    const by = (tool: string) => recs.filter((r) => r.tool === tool).map((r) => r.outcome).sort();
+    expect(by('store_own')).toEqual(['ok', 'preview']);
+    expect(by('store_plan')).toEqual(['preview']);
+    expect(by('store_visible')).toEqual(['ok']);
   });
 });
 

@@ -59,6 +59,9 @@ export interface ToolMeta {
 /** 자체 확인 파라미터 이름 — manifest `ownGate` 도구는 이 중 하나를 스키마에 가져야 한다. */
 export const CONFIRM_KEYS = ['confirm', 'confirmPublish', 'confirmVisible'] as const;
 
+/** 없으면(또는 false 면) 도구가 실행하지 않고 계획만 돌려주는 확인 플래그 — 실행 기록의 `preview` 판정. */
+export const DRY_RUN_KEYS = ['confirm', 'confirmPublish'] as const;
+
 /** 레지스트라가 주입한 가드의 preview 첫 줄. 테스트와 에이전트가 이 문자열로 dry-run 을 식별한다. */
 export const CONFIRM_PREVIEW_MARKER = '🛑 DRY-RUN';
 
@@ -460,11 +463,20 @@ export function createToolRegistrar(
       // manifest `approval` 도구는 플래그와 무관하게 매 호출 묻는다 — 플래그 없는 경로가 위험한 도구
       // (자격증명 목적지 변경 `*_save_config`, 새 id 로 비밀 업로드, 배포 워크플로 시작).
       const confirmKeys = Object.keys(finalShape).filter(isConfirmKey);
+      // 실행 기록용: 이 플래그가 없으면 도구가 **아무것도 하지 않고** 계획만 돌려준다 (ownGate · 자체 확인을 가진 쓰기
+      // 도구). confirmVisible · confirmCreate 는 호출의 일부(공개 전환, 지속 리포트 생성)만 막아서, 없어도 실행된다.
+      const dryRunKeys = confirmKeys.filter((k) => (DRY_RUN_KEYS as readonly string[]).includes(k));
       if (meta.approval || confirmKeys.length > 0) {
         const gated = finalHandler;
         const title = annotationsFor(meta).title;
+        const markIfDryRun = (args: Record<string, unknown>, extra: unknown) => {
+          if (dryRunKeys.length > 0 && !dryRunKeys.some((k) => args[k] === true)) markOutcome(extra, 'preview');
+        };
         finalHandler = async (args, extra) => {
-          if (!meta.approval && !confirmKeys.some((k) => args[k] === true)) return gated(args, extra);
+          if (!meta.approval && !confirmKeys.some((k) => args[k] === true)) {
+            markIfDryRun(args, extra);
+            return gated(args, extra);
+          }
           const signal = (extra as { signal?: AbortSignal } | undefined)?.signal;
           const { lines, truncated } = approvalArgLines(args);
           const refusal = await requestHumanApproval(
@@ -476,6 +488,7 @@ export function createToolRegistrar(
             markOutcome(extra, 'refused');
             return refusal;
           }
+          markIfDryRun(args, extra);
           return gated(args, extra);
         };
       }
