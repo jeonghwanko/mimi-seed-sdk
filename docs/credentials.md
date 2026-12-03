@@ -478,8 +478,9 @@ $env:ANTHROPIC_API_KEY = "sk-ant-..."      # PowerShell
 ## Video API keys and FFmpeg
 
 **Unlocks:** YouTube reference metadata (`video_research_youtube`), Pexels stock search
-(`video_search_stock_assets`), and OpenAI scene-image generation (`video_generate_image`). Each capability is
-optional; local/user-owned assets and FFmpeg rendering do not require these API keys.
+(`video_search_stock_assets`), OpenAI scene-image generation (`video_generate_image`), ElevenLabs narration
+(`video_list_voices`, `video_generate_narration`), and AI video clips through fal (`video_generate_clip`,
+`video_clip_status`). Each capability is optional; local/user-owned assets and FFmpeg rendering do not require these API keys.
 
 Set only the providers you plan to use. Keys are read from the environment and are never stored in the project:
 
@@ -487,7 +488,14 @@ Set only the providers you plan to use. Keys are read from the environment and a
 export YOUTUBE_API_KEY=<youtube-data-api-key>
 export PEXELS_API_KEY=<pexels-api-key>
 export OPENAI_API_KEY=<openai-api-key>
+export ELEVENLABS_API_KEY=<elevenlabs-api-key>
+export FAL_KEY=<fal-api-key>
 ```
+
+- **ElevenLabs:** create a key in the ElevenLabs web app under your profile's API keys. Narration is billed by
+  characters on your ElevenLabs plan, and commercial use depends on that plan.
+- **fal:** create a key in the fal dashboard under API keys. Each model has its own price on its fal model page;
+  mimi-seed does not estimate it.
 
 Rendering requires `ffmpeg` and `ffprobe` on `PATH`. If they live elsewhere, set
 `MIMI_SEED_FFMPEG_PATH` and optionally `MIMI_SEED_FFPROBE_PATH` to their absolute executable paths.

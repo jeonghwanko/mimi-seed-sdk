@@ -468,7 +468,9 @@ $env:ANTHROPIC_API_KEY = "sk-ant-..."      # PowerShell
 ## 영상 API 키와 FFmpeg
 
 **열리는 것:** YouTube 참고 영상 메타데이터(`video_research_youtube`), Pexels 스톡 검색
-(`video_search_stock_assets`), OpenAI 장면 이미지 생성(`video_generate_image`). 각 기능은 선택이며,
+(`video_search_stock_assets`), OpenAI 장면 이미지 생성(`video_generate_image`), ElevenLabs 내레이션
+(`video_list_voices`, `video_generate_narration`), fal 을 통한 AI 영상 클립(`video_generate_clip`,
+`video_clip_status`). 각 기능은 선택이며,
 로컬/사용자 소유 자산과 FFmpeg 렌더링에는 이 API 키들이 필요하지 않다.
 
 실제로 사용할 공급자만 환경변수로 설정한다. 키는 프로젝트에 저장하지 않는다.
@@ -477,7 +479,14 @@ $env:ANTHROPIC_API_KEY = "sk-ant-..."      # PowerShell
 export YOUTUBE_API_KEY=<youtube-data-api-key>
 export PEXELS_API_KEY=<pexels-api-key>
 export OPENAI_API_KEY=<openai-api-key>
+export ELEVENLABS_API_KEY=<elevenlabs-api-key>
+export FAL_KEY=<fal-api-key>
 ```
+
+- **ElevenLabs:** ElevenLabs 웹 앱의 프로필 → API 키에서 만든다. 내레이션은 ElevenLabs 요금제의 글자 수로
+  과금되고, 상업적 사용 가능 여부도 요금제에 따른다.
+- **fal:** fal 대시보드의 API 키 메뉴에서 만든다. 가격은 모델마다 fal 모델 페이지에 있으며 mimi-seed 는
+  추정하지 않는다.
 
 렌더링에는 `PATH`의 `ffmpeg`와 `ffprobe`가 필요하다. 다른 위치에 있다면
 `MIMI_SEED_FFMPEG_PATH`와 선택적으로 `MIMI_SEED_FFPROBE_PATH`에 실행 파일 절대경로를 지정한다.

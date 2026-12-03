@@ -110,6 +110,7 @@ export const timelineSchema = z.object({
   totalDurationSec: z.number().finite().positive().max(300),
   scenes: z.array(timelineSceneSchema).min(1).max(30),
   audioAssetId: z.string().min(1).max(200).optional(),
+  narrationAssetId: z.string().min(1).max(200).optional(),
   captionStyle: captionStyleSchema.optional(),
 }).superRefine((timeline, ctx) => {
   const calculated = timeline.scenes.reduce((sum, scene) => sum + scene.durationSec, 0);

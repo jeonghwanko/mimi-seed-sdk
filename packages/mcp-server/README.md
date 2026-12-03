@@ -182,7 +182,7 @@ export ANTHROPIC_API_KEY=sk-ant-...
 | Android 서명 | 3 | `android_signing_setup` / `android_generate_keystore` / `jenkins_upload_playstore_sa` |
 | 인증 / 연결 진단 | 5 | `mimi_seed_status` / `mimi_seed_auth_start` / `mimi_seed_auth_status` / `mimi_seed_remote_sync_credentials` |
 | AI (Claude) | 2 | `generate_release_notes_from_commits` / `generate_review_reply` |
-| 영상 제작 · YouTube 업로드 | 15 | `youtube_upload_video` / `youtube_get_video_status` / `youtube_update_video_privacy` / `video_plan_from_story` / `video_research_youtube` / `video_render` |
+| 영상 제작 · YouTube 업로드 | 19 | `youtube_upload_video` / `youtube_get_video_status` / `youtube_update_video_privacy` / `video_plan_from_story` / `video_research_youtube` / `video_render` |
 | YouTube | 10 | `youtube_get_channel` / `youtube_list_videos` / `youtube_get_analytics_report` / `youtube_get_content_insights` / `youtube_update_video_metadata` / `youtube_set_thumbnail` / `youtube_schedule_video` / `youtube_list_comments` / `youtube_list_comment_replies` / `youtube_reply_comment` |
 <!-- generated:readme-tools-table:end -->
 
@@ -317,6 +317,8 @@ Claude가 연쇄 호출:
 | `YOUTUBE_API_KEY` | 참고 영상 메타데이터 조사 (선택) |
 | `PEXELS_API_KEY` | Pexels 스톡 영상 검색 (선택) |
 | `OPENAI_API_KEY` | 장면 이미지 생성 (선택) |
+| `ELEVENLABS_API_KEY` | 내레이션 음성 생성 (선택) |
+| `FAL_KEY` | AI 영상 클립 생성 (선택) |
 | `MIMI_SEED_FFMPEG_PATH` / `MIMI_SEED_FFPROBE_PATH` | FFmpeg/ffprobe가 PATH에 없을 때 실행 파일 경로 (선택) |
 | `MIMI_SEED_TOOLSETS` / `MIMI_SEED_TOOLSETS_EXCLUDE` | 노출할 도구 영역만 고른다 — 도메인 키(`playstore,appstore` …) 또는 그룹 `store` · `google` · `search` · `media` · `build` · `all` 쉼표 구분. 미지정 = 전체. 서버마다 자기 도메인만 거른다 (소셜 서버: `facebook` · `instagram` · `threads` · `tiktok` · `crosspost`). `auth`·`checks` 는 항상 켜짐, 모르는 키는 stderr 경고 후 무시 (선택) |
 | `MIMI_SEED_APPROVAL` | 확정된 쓰기 작업(`confirm` 류 플래그 true)의 사용자 승인 방식 — `auto`(기본: elicitation 지원 클라이언트에서 승인 대화상자, 미지원이면 confirm 만으로 실행) · `required`(미지원 클라이언트에서 거부, 알 수 없는 값도 여기) · `telegram`(대화상자 대신 승인 전용 텔레그램 봇으로 묻는다 — 봇·헤드리스 에이전트용, `MIMI_SEED_APPROVAL_TELEGRAM_*`) · `off`(묻지 않음, 무인 실행 전용) (선택) |

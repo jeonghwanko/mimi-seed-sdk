@@ -18,6 +18,8 @@ FFmpeg가 하고, 프로젝트 폴더가 단일 출처다.
 | YouTube 레퍼런스 리서치 | `YOUTUBE_API_KEY` |
 | 라이선스 스톡 검색·다운로드 | `PEXELS_API_KEY` |
 | 장면 이미지 생성 | `OPENAI_API_KEY` (유료 — 반드시 미리보기 먼저) |
+| 내레이션 | `ELEVENLABS_API_KEY` + FFmpeg (유료 — 반드시 미리보기 먼저) |
+| AI 영상 클립 | `FAL_KEY` (유료 — 반드시 미리보기 먼저) |
 | 렌더와 검증 | FFmpeg + ffprobe가 `PATH`에 있거나 `MIMI_SEED_FFMPEG_PATH` / `MIMI_SEED_FFPROBE_PATH` 지정 |
 | YouTube 업로드·상태·공개 변경 | **`youtube` 스코프**가 포함된 Google 로그인 |
 
@@ -63,6 +65,7 @@ npx mimi-seed auth login --domains youtube
 |---|---|---|
 | 라이선스 스톡 | `video_download_stock_assets` | 먼저 미리보기, 그다음 `confirm=true`. Pexels 공식 호스트만, 파일당 100MB, 호출당 5개 |
 | 생성 이미지 | `video_generate_image` | `confirm=false`는 계획만 반환. 비용이 발생하므로 명시 승인 후 실행. 응답에는 이미지 바이트 없이 로컬 절대경로만 온다 |
+| AI 영상 클립 | `video_generate_clip` → `video_clip_status` | 한 번에 최대 5개 장면, fal 에 있는 영상 모델이면 무엇이든. `confirm=false`는 프롬프트·길이와 **fal 로 업로드될** 로컬 이미지를 보여준다. `clipJobId`를 바로 돌려주고, `video_clip_status`가 준비된 MP4를 내려받아 등록한다. 같은 장면·모델·프롬프트 요청이 있으면 거부해서 재시도가 두 번 과금되지 않는다 — `resubmit=true`는 fal 대시보드를 확인한 뒤에만 |
 | 내가 가진 소재 | `video_add_local_asset` | 절대경로 + 라이선스/소유 근거를 `assets.json`에 기록 |
 
 `assets.json`에 `allowedForRendering=true`로 기록되고 reference-only가 아닌 자산만 타임라인에 들어갈 수 있다.
@@ -79,6 +82,12 @@ npx mimi-seed auth login --domains youtube
 
 `video_build_timeline`이 `timeline.json`을 만든다. 화면 문구는 렌더에서 자막으로 번인되므로, 문구 검수는
 렌더 후가 아니라 이 단계에서 한다.
+
+**내레이션.** `video_list_voices`로 ElevenLabs 목소리를 고르고, `video_generate_narration`이 `project.json`
+장면별 `narration`을 음성으로 만들어 장면 길이만큼 무음을 채운 트랙 하나로 합친다. 길이 기준은 스토리보드다.
+문장이 장면보다 길면 자르지 않고 `overruns`를 돌려주므로, 문장을 줄이거나 장면을 늘린 뒤 다시 실행한다
+(이미 만든 장면은 다시 과금하지 않는다). 결과는 `narrationAssetId`로 넘기고, 타임라인 장면 길이는 프로젝트
+장면 길이와 같게 둔다. 내레이션은 한 번만 재생되고, `audioAssetId`의 배경음은 그 아래에 작게 반복된다.
 
 슬라이드쇼가 아니라 영상을 만든다: 모션을 섞고(피사체 기준 팬, 텍스트 등장, 오브젝트 애니메이션, 매치 컷,
 UI 캡처), 모든 장면에 같은 중앙 줌을 쓰지 않으며, 전환은 짧게, 장면 길이는 내레이션이 정한다. 같은 스틸을
