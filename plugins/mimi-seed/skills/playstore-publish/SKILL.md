@@ -34,7 +34,9 @@ mimi-seed MCP 서버(`@yoonion/mimi-seed-mcp`)의 Google Play 도구로 스토�
 | 리스팅 또는 이미지 조회 | `playstore_get_listing` 또는 `playstore_list_images` |
 | 출시 준비도 확인 | `playstore_check_submission_risks` |
 | 상품 조회 | `playstore_list_products` |
-| 미답변 리뷰 또는 설치 통계 | `playstore_list_reviews` 또는 `playstore_get_statistics` |
+| 미답변 리뷰 | `playstore_list_reviews` |
+| 크래시·ANR 비율 추이 | `playstore_get_statistics` |
+| 어떤 크래시·ANR이 터졌나 (원인별 묶음 · 스택 트레이스 · 이상 징후) | `playstore_list_vitals_issues` · `playstore_list_vitals_reports` · `playstore_list_vitals_anomalies` |
 
 쓰기 도구는 사용자가 요청한 작업에 필요할 때 로드한다.
 
@@ -73,7 +75,7 @@ mimi-seed MCP 서버(`@yoonion/mimi-seed-mcp`)의 Google Play 도구로 스토�
 배포가 확인돼도 "그 버전에 수정이 포함됐다"까지만 쓰고, 이 사용자의 문제가 해결됐다고 단정하지 않는다. 리뷰어가 이미 수정 버전 이상을 쓰고 있으면 업데이트로 해결된다고 쓰지 않는다.
 게시 요청이 들어오면 `playstore_reply_review`로 미리보기를 받고 명시 승인 후 게시한다.
 기존 답변이 있는 리뷰에 게시하면 해당 답변이 교체된다.
-설치·평점 추이는 `playstore_get_statistics`로 읽는다.
+크래시·ANR 비율 추이는 `playstore_get_statistics`로 읽는다. 무엇이 터졌는지는 `playstore_list_vitals_issues`(원인별 묶음)로 보고, 스택 트레이스는 그 이슈의 `name`을 `playstore_list_vitals_reports`에 넘겨 읽는다. 출시 뒤 회귀는 `playstore_list_vitals_anomalies`로 확인한다.
 
 ## 출시 후 긴급 복구
 

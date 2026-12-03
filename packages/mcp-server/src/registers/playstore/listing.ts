@@ -28,6 +28,9 @@ const M = catalog(
  * playstore_update_listing
  * playstore_list_tracks
  * playstore_get_statistics
+ * playstore_list_vitals_issues
+ * playstore_list_vitals_reports
+ * playstore_list_vitals_anomalies
  */
 export function registerListingTools(server: ToolRegistrar) {
   server.tool(
@@ -151,6 +154,62 @@ export function registerListingTools(server: ToolRegistrar) {
       const auth = await requirePlayStoreAuth(args.packageName, PLAY_DEVELOPER_REPORTING_SCOPE);
       const result = await playstore.getStatistics(auth, args.packageName, args);
       return jsonResult(result);
+    },
+  );
+
+  const vitalsRange = {
+    startDate: z.string().optional().describe('시작일 YYYY-MM-DD (00:00 UTC부터). endDate와 함께 지정, 둘 다 생략하면 최근 24시간'),
+    endDate: z.string().optional().describe('종료일 YYYY-MM-DD (이날 00:00 UTC 전까지, 미포함)'),
+    types: z.array(z.enum(['CRASH', 'ANR', 'NON_FATAL'])).optional().describe('오류 종류. 생략하면 전부'),
+    versionCode: z.number().int().positive().optional().describe('이 versionCode 만'),
+    filter: z.string().optional().describe('추가 AIP-160 조건 (위 조건과 AND). 예: deviceBrand = "samsung" · apiLevel = 34 · appProcessState = FOREGROUND · isUserPerceived'),
+    pageToken: z.string().optional().describe('다음 페이지 토큰 (다른 인자는 직전 호출과 같아야 함)'),
+  };
+
+  server.tool(
+    'playstore_list_vitals_issues',
+    'Android vitals 오류 이슈 — 크래시·ANR을 원인별로 묶은 목록(원인 예외·위치·보고서 수·영향 사용자·첫/마지막 버전·Play Console 링크). 비율 추이는 playstore_get_statistics, 스택 트레이스는 playstore_list_vitals_reports.',
+    {
+      packageName: androidPackageName.describe('패키지명 (예: com.example.app)'),
+      ...vitalsRange,
+      orderBy: z.enum(['errorReportCount desc', 'distinctUsers desc']).default('errorReportCount desc').describe('정렬. 기본: 보고서 수 많은 순'),
+      includeSampleReport: z.boolean().optional().describe('이슈마다 샘플 보고서 이름 1개 포함 (playstore_list_vitals_reports로 열람)'),
+      pageSize: z.number().int().min(1).max(1000).optional().describe('최대 이슈 수 (기본 20, 최대 1000)'),
+    },
+    async ({ packageName, ...query }) => {
+      const auth = await requirePlayStoreAuth(packageName, PLAY_DEVELOPER_REPORTING_SCOPE);
+      return jsonResult(await playstore.searchErrorIssues(auth, packageName, query));
+    },
+  );
+
+  server.tool(
+    'playstore_list_vitals_reports',
+    'Android vitals 오류 보고서 — 개별 크래시·ANR 보고서(스택 트레이스 reportText, 기기·OS·앱 버전, 발생 시각). issueId로 한 이슈만 볼 수 있다.',
+    {
+      packageName: androidPackageName.describe('패키지명 (예: com.example.app)'),
+      issueId: z.string().optional().describe('오류 이슈 — playstore_list_vitals_issues의 name(apps/<패키지>/errorIssues/<id>) 또는 숫자 id'),
+      ...vitalsRange,
+      pageSize: z.number().int().min(1).max(100).optional().describe('최대 보고서 수 (기본 5, 최대 100 — 보고서마다 스택 트레이스가 길다)'),
+    },
+    async ({ packageName, ...query }) => {
+      const auth = await requirePlayStoreAuth(packageName, PLAY_DEVELOPER_REPORTING_SCOPE);
+      return jsonResult(await playstore.searchErrorReports(auth, packageName, query));
+    },
+  );
+
+  server.tool(
+    'playstore_list_vitals_anomalies',
+    'Android vitals 이상 징후 — Play가 "평소보다 나빠졌다"고 감지한 지표 구간(지표·차원·기간). 출시 후 회귀 감시용.',
+    {
+      packageName: androidPackageName.describe('패키지명 (예: com.example.app)'),
+      startDate: z.string().optional().describe('이날 00:00 UTC 이후 활성인 것. 생략하면 처음부터'),
+      endDate: z.string().optional().describe('이날 00:00 UTC 전까지 활성인 것. 생략하면 지금까지'),
+      pageSize: z.number().int().min(1).max(100).optional().describe('최대 개수 (기본 20, 최대 100)'),
+      pageToken: z.string().optional().describe('다음 페이지 토큰'),
+    },
+    async ({ packageName, ...query }) => {
+      const auth = await requirePlayStoreAuth(packageName, PLAY_DEVELOPER_REPORTING_SCOPE);
+      return jsonResult(await playstore.listAnomalies(auth, packageName, query));
     },
   );
 }
