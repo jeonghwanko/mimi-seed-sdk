@@ -1,7 +1,7 @@
 # Tool catalog
 
 <!-- generated:catalog-total:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
-**278 tools across 28 domains** — per-domain counts below.
+**281 tools across 28 domains** — per-domain counts below.
 <!-- generated:catalog-total:end -->
 
 > The MCP server's "entities". One row per domain → register file → tools, with **W** (write) and **D**
@@ -28,7 +28,7 @@
 | Domain | Register file | Tools |
 |--------|---------------|------:|
 | App Store Connect | `registers/appstore.ts` → `registers/appstore/*.ts` | 64 |
-| Google Play | `registers/playstore.ts` → `registers/playstore/*.ts` | 38 |
+| Google Play | `registers/playstore.ts` → `registers/playstore/*.ts` | 41 |
 | ONE store | `registers/onestore.ts` | 14 |
 | Firebase | `registers/firebase.ts` | 21 |
 | AdMob | `registers/admob.ts` | 7 |
@@ -55,13 +55,14 @@
 | AI | `registers/ai.ts` | 2 |
 | Video production | `registers/video.ts` | 15 |
 | YouTube | `registers/youtube.ts` | 10 |
-| **Total** | **28 modules** | **278** |
+| **Total** | **28 modules** | **281** |
 <!-- generated:catalog-counts:end -->
 
 <!-- generated:catalog-domain:playstore:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
-## Google Play — `registers/playstore.ts` → `registers/playstore/*.ts` (38) · impl `playstore/*.ts`
+## Google Play — `registers/playstore.ts` → `registers/playstore/*.ts` (41) · impl `playstore/*.ts`
 
 - Read: `playstore_get_app` · `playstore_get_listing` · `playstore_list_tracks` · `playstore_get_statistics` ·
+  `playstore_list_vitals_issues` · `playstore_list_vitals_reports` · `playstore_list_vitals_anomalies` ·
   `playstore_list_images` · `playstore_list_reviews` · `playstore_list_inapp_products` ·
   `playstore_list_subscriptions` · `playstore_verify_service_account` · `playstore_list_service_accounts` ·
   `playstore_plan_release` · `playstore_list_products` · `playstore_list_recovery_actions` ·
