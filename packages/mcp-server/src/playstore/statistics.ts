@@ -9,13 +9,13 @@ const M = catalog(
     badDate: (date: string) => `날짜는 YYYY-MM-DD 형식이어야 해: ${date}`,
     badRange: (start: string, end: string) => `종료일(${end})은 시작일(${start})보다 뒤여야 해`,
     halfRange: '시작일과 종료일은 함께 지정하거나 둘 다 생략해야 해 (생략하면 최근 24시간)',
-    badIssueId: (id: string) => `오류 이슈 id 는 playstore_list_vitals_issues 가 준 이슈 name 이나 그 마지막 조각(영문·숫자·_·-)이어야 해. 보고서 name 은 받지 않아: ${id}`,
+    badIssueId: (id: string) => `오류 이슈 id 는 playstore_list_vitals_issues 가 준 이슈 name 이나 그 마지막 조각(영문·숫자·_)이어야 해. 보고서 name 은 받지 않아: ${id}`,
   },
   {
     badDate: (date: string) => `Dates must be in YYYY-MM-DD format: ${date}`,
     badRange: (start: string, end: string) => `The end date (${end}) must be after the start date (${start})`,
     halfRange: 'Pass both the start and end date, or neither (neither means the last 24 hours)',
-    badIssueId: (id: string) => `An error issue id must be an issue name from playstore_list_vitals_issues or its last segment (letters, digits, _ and -). Report names are not accepted: ${id}`,
+    badIssueId: (id: string) => `An error issue id must be an issue name from playstore_list_vitals_issues or its last segment (letters, digits and _). Report names are not accepted: ${id}`,
   },
 );
 
@@ -181,13 +181,13 @@ function vitalsBase(packageName: string) {
 /**
  * 이슈 name(`apps/<pkg>/…/<id>`)이나 `<id>` → `<id>`. 문서는 name 을 `apps/{app}/{issue}` 로만 밝히고 id 의 모양은
  * 정하지 않는다(실제 API 는 `errorIssueId = abc` 도 받는다) — 그래서 숫자로 좁히지 않고, 필터에 그대로 들어가니
- * 영문·숫자·_·- 만 받아 다른 조건을 끼워 넣지 못하게 한다. 보고서 name(`errorReports`)을 이슈로 받으면 아무것도
- * 맞지 않는 빈 결과가 조용히 나오므로 거부한다.
+ * 영문·숫자·_ 만 받아 다른 조건을 끼워 넣지 못하게 한다(`-` 는 AIP-160 의 부정 접두어라 뺀다). 보고서 name 에
+ * `errorReports` 조각이 있으면 이슈로 받지 않는다 — 실제 보고서 name 에 그 조각이 있는지는 데이터로 확인하지 못했다.
  */
-export function errorIssueNumber(id: string): string {
+export function parseErrorIssueId(id: string): string {
   const parts = id.trim().split('/');
   const last = parts.pop() ?? '';
-  if (!/^[A-Za-z0-9_-]+$/.test(last) || parts.includes('errorReports')) throw new Error(M().badIssueId(id));
+  if (!/^[A-Za-z0-9_]+$/.test(last) || parts.includes('errorReports')) throw new Error(M().badIssueId(id));
   return last;
 }
 
@@ -220,7 +220,7 @@ export interface VitalsReportQuery extends VitalsErrorFilter {
 
 /** vitals.errors.reports.search — 개별 오류 보고서 (reportText 에 스택 트레이스, 기기·OS·앱 버전). */
 export async function searchErrorReports(auth: OAuth2Client | JWT, packageName: string, query: VitalsReportQuery = {}) {
-  const filter = errorFilter(query, query.issueId ? [`errorIssueId = ${errorIssueNumber(query.issueId)}`] : []);
+  const filter = errorFilter(query, query.issueId ? [`errorIssueId = ${parseErrorIssueId(query.issueId)}`] : []);
   const res = await auth.request({
     url: `${vitalsBase(packageName)}/errorReports:search`,
     method: 'GET',

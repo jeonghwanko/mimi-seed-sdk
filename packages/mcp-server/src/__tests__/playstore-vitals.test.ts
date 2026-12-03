@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { OAuth2Client } from 'google-auth-library';
-import { errorIssueNumber, listAnomalies, searchErrorIssues, searchErrorReports } from '../playstore/tools.js';
+import { parseErrorIssueId, listAnomalies, searchErrorIssues, searchErrorReports } from '../playstore/tools.js';
 
 // Android vitals 의 이슈 · 보고서 · 이상 징후 — 세 메서드 모두 GET + 쿼리 파라미터다.
 // auth.request 를 모킹해 "어떤 요청을 만드는지"만 본다. 파라미터 이름(interval.startTime.year …,
@@ -65,7 +65,7 @@ describe('searchErrorIssues', () => {
 });
 
 describe('searchErrorReports', () => {
-  it('issueId 는 이슈 name 이든 숫자든 errorIssueId 필터가 된다 · 기본 5개', async () => {
+  it('issueId 는 이슈 name 이든 마지막 조각이든 errorIssueId 필터가 된다 · 기본 5개', async () => {
     for (const issueId of ['apps/com.app/errorIssues/123', '123']) {
       const { auth, request } = fakeAuth();
       await searchErrorReports(auth, 'com.app', { issueId });
@@ -81,13 +81,15 @@ describe('searchErrorReports', () => {
     await expect(searchErrorReports(auth, 'com.app', { issueId: 'a"b' })).rejects.toThrow();
     expect(request).not.toHaveBeenCalled();
     // id 의 모양은 문서가 정하지 않는다 — 숫자로 좁히지 않는다.
-    expect(errorIssueNumber(' apps/x/errorIssues/987 ')).toBe('987');
-    expect(errorIssueNumber('apps/x/aB3_-9')).toBe('aB3_-9');
+    expect(parseErrorIssueId(' apps/x/errorIssues/987 ')).toBe('987');
+    expect(parseErrorIssueId('apps/x/aB3_9')).toBe('aB3_9');
+    // - 는 AIP-160 의 부정 접두어 — 따옴표 없이 필터에 들어가면 뜻이 바뀔 수 있다.
+    expect(() => parseErrorIssueId('a-b')).toThrow();
   });
 
   // 샘플 보고서 name 을 issueId 로 넘기면 errorIssueId = <보고서 번호> 가 되어 빈 결과가 조용히 나온다.
   it('보고서 name 은 issueId 로 받지 않는다', () => {
-    expect(() => errorIssueNumber('apps/x/errorReports/55')).toThrow();
+    expect(() => parseErrorIssueId('apps/x/errorReports/55')).toThrow();
   });
 });
 
