@@ -222,7 +222,8 @@ export async function cmdAuth(args: string[]): Promise<void> {
 
 async function runSocialBin(bin: Parameters<typeof runMcpBin>[0], args: string[]): Promise<number> {
   const code = await runMcpBin(bin, args);
-  // `meta` 는 세 플랫폼이 다 돼야 0 이다 — 일부만 연결돼도 그 게시 도구는 소셜 서버에 있으니 저장된 게 있으면 알린다.
+  // 성공했거나, 실패했어도 소셜 서버 자격증명이 하나라도 저장돼 있으면 알린다 — 그 게시 도구는 소셜 서버에 있다.
+  // (`meta` 는 세 플랫폼이 다 돼야 0 이라, 일부만 연결된 경우가 여기 걸린다.)
   if (code === 0 || hasSocialServerCredential(detectAll())) log(kleur.dim(t().setup.socialServer));
   return code;
 }

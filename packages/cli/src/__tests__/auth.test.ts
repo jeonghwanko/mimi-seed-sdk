@@ -75,7 +75,7 @@ describe('cmdAuth — 소셜 서버 등록 안내', () => {
     expect(out).toContain('mimi-seed-social-mcp');
   });
 
-  it('연결이 실패하면 등록 안내 대신 실패 코드로 끝난다', async () => {
+  it('연결이 실패하고 저장된 소셜 자격증명도 없으면 등록 안내 대신 실패 코드로 끝난다', async () => {
     runMcpBin.mockResolvedValueOnce(1);
     const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
     await cmdAuth(['threads']);
