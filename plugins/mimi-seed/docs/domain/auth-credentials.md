@@ -84,7 +84,9 @@ All under `~/.mimi-seed/` (legacy `~/.preseed/` is still read as a fallback):
 - **AI tools** (`generate_release_notes_from_commits`, `generate_review_reply`) and video storyboard generation
   read `ANTHROPIC_API_KEY` from the **environment**, not from `~/.mimi-seed/`.
 - Video production uses optional environment credentials per capability: `YOUTUBE_API_KEY` for reference
-  metadata research, `PEXELS_API_KEY` for stock search, and `OPENAI_API_KEY` for generated images. Rendering
+  metadata research, `PEXELS_API_KEY` for stock search, `OPENAI_API_KEY` for generated images,
+  `ELEVENLABS_API_KEY` for narration, and `FAL_KEY` for generated video clips (`video/narration.ts`,
+  `video/clips.ts` — each key is sent only to its own API host). Rendering
   itself is local and needs FFmpeg on `PATH` or `MIMI_SEED_FFMPEG_PATH`.
 
 ## Domain-selective (incremental) Google OAuth

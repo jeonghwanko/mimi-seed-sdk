@@ -352,6 +352,7 @@ export function buildTimeline(
   scenes: VideoTimelineScene[],
   audioAssetId?: string,
   captionStyle?: VideoCaptionStyle,
+  narrationAssetId?: string,
 ): VideoTimeline {
   const dir = requireAbsolutePath(projectDir, 'projectDir');
   const project = loadProject(dir);
@@ -372,10 +373,11 @@ export function buildTimeline(
       throw new Error(M().sceneDuration(scene.id));
     }
   }
-  if (audioAssetId) {
-    const audio = byId.get(audioAssetId);
+  for (const audioId of [audioAssetId, narrationAssetId]) {
+    if (!audioId) continue;
+    const audio = byId.get(audioId);
     if (!audio || audio.kind !== 'audio' || !audio.allowedForRendering) {
-      throw new Error(M().badAudio(audioAssetId));
+      throw new Error(M().badAudio(audioId));
     }
   }
 
@@ -391,6 +393,7 @@ export function buildTimeline(
     totalDurationSec,
     scenes,
     audioAssetId,
+    narrationAssetId,
     captionStyle,
   }, M().timelineLabel);
   writeJsonAtomic(path.join(dir, TIMELINE_FILE), timeline);

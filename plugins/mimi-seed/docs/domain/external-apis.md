@@ -26,7 +26,7 @@
 | Facebook / Instagram / Threads | Meta Graph APIs | `fetch`; shared expiry/error recovery in `lib/meta-auth.ts` |
 | TikTok Business | API for Business v1.3 Organic API (`/tt_user/*`, `/business/*`) | `fetchWithTimeout`; short-term token refresh + POST unknown-outcome audit |
 | AI tools | Anthropic Messages API | `@anthropic-ai/sdk` (needs `ANTHROPIC_API_KEY`) |
-| Video production | Anthropic storyboard + YouTube Data API + Pexels API + OpenAI Image API + local FFmpeg/ffprobe | `@anthropic-ai/sdk` + `fetch` + `child_process` |
+| Video production | Anthropic storyboard + YouTube Data API + Pexels API + OpenAI Image API + ElevenLabs TTS (`video/narration.ts`) + fal queue API (`video/clips.ts`) + local FFmpeg/ffprobe | `@anthropic-ai/sdk` + `fetch` + `child_process` |
 
 Dependency ranges live in `mcp-server/package.json` (the SSOT — read it rather than trusting a number here):
 today the Google clients are individual `@googleapis/*` packages (see that file; `googleapis-common` ^9, Node 22+), `@modelcontextprotocol/sdk ^1.30`, `jose ^6`, `@onesub/providers ^0.5`,
@@ -140,6 +140,13 @@ marks that outcome unknown, while `posting.ts` atomically reserves the account +
 and writes a local audit record. The reservation prevents concurrent workers from publishing the same video and
 remains in place for pending, published, or unknown outcomes. Reconcile through
 `tiktok_business_get_publish_status` or the owned account before retrying.
+
+fal clip generation (`video/clips.ts`) is the same shape without an idempotency key: the job record is written
+before the POST, a 5xx or network failure leaves it `pending`, and an identical request is refused until the user
+passes `resubmit`. A 4xx is final (nothing was queued) and marks the job failed. Both ElevenLabs and fal calls use
+`redirect: 'error'` so a key never follows a redirect, and fal status/result calls go only to the
+`https://queue.fal.run` URLs fal returned. fal reports a failed or cancelled request as `COMPLETED` plus `error`,
+and keeps results only minutes to an hour, so the output URL is saved before the download.
 
 ## Google Ads reporting compatibility
 

@@ -19,6 +19,8 @@ Two boundaries decide most of what follows:
 | Reference research on YouTube | `YOUTUBE_API_KEY` |
 | Licensed stock search and download | `PEXELS_API_KEY` |
 | Generated scene images | `OPENAI_API_KEY` (paid — preview first) |
+| Narration | `ELEVENLABS_API_KEY` + FFmpeg (paid — preview first) |
+| Generated video clips | `FAL_KEY` (paid — preview first) |
 | Rendering and validation | FFmpeg + ffprobe on `PATH`, or `MIMI_SEED_FFMPEG_PATH` / `MIMI_SEED_FFPROBE_PATH` |
 | YouTube upload, status, privacy | Google sign-in **with the `youtube` scope** |
 
@@ -65,6 +67,7 @@ copy — rather than proof of what works.
 |---|---|---|
 | Licensed stock | `video_download_stock_assets` | Preview first; call again with `confirm=true`. Official Pexels hosts only, 100 MB/file, 5 per call |
 | Generated image | `video_generate_image` | `confirm=false` returns the plan; generation costs money, so confirm explicitly. Only the local path comes back — never image bytes |
+| Generated video clip | `video_generate_clip` → `video_clip_status` | Up to 5 scenes per call, any video model hosted on fal. `confirm=false` shows prompts, durations, and any local image that would be **uploaded to fal**. Returns `clipJobId`s at once; `video_clip_status` downloads the MP4 when it is ready and registers it. The same scene + model + prompt is refused while a request exists, so a retry never pays twice — `resubmit=true` only after checking the fal dashboard |
 | Your own footage | `video_add_local_asset` | Absolute path + the license/ownership basis, recorded in `assets.json` |
 
 Only assets recorded in `assets.json` with `allowedForRendering=true` — and not reference-only — can enter a
@@ -81,6 +84,13 @@ Build the timeline from the approved assets: scene order, per-scene duration, an
 
 `video_build_timeline` writes `timeline.json`. On-screen text becomes burned-in captions at render time, so
 review the wording here rather than after rendering.
+
+**Narration.** `video_list_voices` lists your ElevenLabs voices; `video_generate_narration` voices each scene's
+`narration` from `project.json` and joins them into one track, padding every scene with silence to its length.
+The storyboard sets the timing: if a line runs longer than its scene, nothing is cut — it reports `overruns`,
+you shorten the line or lengthen the scene, and run it again (scenes already voiced are not billed again). Pass
+the result as `narrationAssetId`, keeping the timeline's scene durations equal to the project's. It plays once;
+music in `audioAssetId` loops underneath at a lower level.
 
 Aim for a video, not a slideshow: vary the motion (subject-aware pan, text reveal, object animation, match cut,
 UI capture), avoid the same center zoom on every scene, keep transitions short, and let narration set scene
