@@ -37,7 +37,9 @@ index below is imported automatically; the linked docs are **not**, so `Read` th
    `#core/<path>.js` — the CLI bundles it, mcp-server compiles it into `dist/core`. Never copy code between the
    packages; move it into core ([`recipes.md`](docs/domain/recipes.md) §8), then build + test **both** packages.
 3. **Register files stay thin** — name, description, zod schema, thin handler in `registers/<domain>.ts`; API
-   logic in `<domain>/tools.ts`. A *new* register module is wired into `src/server.ts`, not `src/index.ts`.
+   logic in `<domain>/tools.ts`. A *new* register module is wired into `src/server.ts`, not `src/index.ts` — or,
+   for a social domain (`"server": "social"` in the manifest), into `src/social-server.ts`; the main server never
+   imports social code (`social-boundary.test.ts`).
    Tools register through the `ToolRegistrar` (`lib/tool-registrar.ts`); a tool's read / write / destructive
    classification lives in `tool-manifest.json` and drives its annotations and confirm guard.
 4. **One writer per credential file.** The package that validates a credential owns writing it (`ci.json` is the

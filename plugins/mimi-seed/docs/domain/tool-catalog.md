@@ -161,11 +161,11 @@
 | Naver Search Advisor (`naver.ts`) — no public Search Advisor API: crawler-view check + IndexNow | `naver_check_page` · **W** `naver_indexnow_submit` |
 | App Store public data (competitors) (`market.ts`) — iOS public data only, no credential; `market_watch_app` only compares; `market_save_baseline` moves the baseline | `market_search_apps` · `market_lookup_app` · `market_list_reviews` · `market_watch_app` · **W** `market_save_baseline` |
 | Google Ads (`googleads.ts`) | `googleads_list_campaigns` · `googleads_get_campaign_report` · `googleads_get_uac_report` · `googleads_list_accessible_customers` · `googleads_config_status` · **W** `googleads_save_config` (local config) |
-| Facebook (`facebook.ts`) | `facebook_list_pages` · `facebook_get_page` · `facebook_current_config` · **W** `facebook_save_config` · **D** `facebook_post_photo` (public) · **D** `facebook_post_multi_photo` (public) |
-| Instagram (`instagram.ts`) | `instagram_get_account` · **W** `instagram_save_config` · **D** `instagram_post_image` (public) · **D** `instagram_post_carousel` (public) |
-| Threads (`threads.ts`) — Meta Threads Graph API, **text-first** (IG 와 별개 계정·토큰) | `threads_get_account` · `threads_current_config` · **W** `threads_save_config` · **W** `threads_refresh_token` · **D** `threads_post` (public; text or image) · **D** `threads_post_video` (public; public video URL) · **D** `threads_post_carousel` (public; 2–20) |
-| Cross-post (`crosspost.ts`) — one post to Facebook / Instagram / Threads / YouTube / TikTok through the per-platform functions | **D** `social_publish` (dry-run plan by default; nothing posts if any target has a problem; every pre-send check runs before anything is sent; the same post (platform + account + content) is never posted twice unless named in repost; an unknown outcome blocks that account until resendUnknown) |
-| Social status (`social.ts`) — connection status of the social server | `social_status` |
+| Facebook (`facebook.ts`) — **social server** | `facebook_list_pages` · `facebook_get_page` · `facebook_current_config` · **W** `facebook_save_config` · **D** `facebook_post_photo` (public) · **D** `facebook_post_multi_photo` (public) |
+| Instagram (`instagram.ts`) — **social server** | `instagram_get_account` · **W** `instagram_save_config` · **D** `instagram_post_image` (public) · **D** `instagram_post_carousel` (public) |
+| Threads (`threads.ts`) — **social server**; Meta Threads Graph API, **text-first** (IG 와 별개 계정·토큰) | `threads_get_account` · `threads_current_config` · **W** `threads_save_config` · **W** `threads_refresh_token` · **D** `threads_post` (public; text or image) · **D** `threads_post_video` (public; public video URL) · **D** `threads_post_carousel` (public; 2–20) |
+| Cross-post (`crosspost.ts`) — **social server**; one post to Facebook / Instagram / Threads / YouTube / TikTok through the per-platform functions | **D** `social_publish` (dry-run plan by default; nothing posts if any target has a problem; every pre-send check runs before anything is sent; the same post (platform + account + content) is never posted twice unless named in repost; an unknown outcome blocks that account until resendUnknown) |
+| Social status (`social.ts`) — **social server**; its connection status | `social_status` |
 <!-- generated:catalog-table:cloud:end -->
 
 ## Build / CI / signing

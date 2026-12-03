@@ -68,7 +68,8 @@ implementation here; describe only the public boundary to the web console.
    (`docs/domain/recipes.md` §8), then build and test both packages.
 4. Keep register files thin: schemas and MCP handlers live in `registers/`; business logic lives in the domain's
    `tools.ts` or focused module. A **new** register module is wired into `packages/mcp-server/src/server.ts`
-   (`buildServer`), not `src/index.ts`. Tools register through the `ToolRegistrar` (`lib/tool-registrar.ts`);
+   (`buildServer`), not `src/index.ts` — or, for a social domain (`"server": "social"` in the manifest), into
+   `src/social-server.ts`; the main server never imports social code (`social-boundary.test.ts`). Tools register through the `ToolRegistrar` (`lib/tool-registrar.ts`);
    a tool's read / write / destructive classification lives in `tool-manifest.json` and drives its annotations
    and confirm guard.
 5. Preserve ESM conventions: TypeScript source imports use `.js` specifiers. Tool names are `snake_case`, files

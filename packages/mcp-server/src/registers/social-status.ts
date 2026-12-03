@@ -12,6 +12,9 @@ import { readPackageRootText } from '../lib/package-root.js';
 import { textResult } from '../lib/mcp-response.js';
 import { describeToolsets } from '../lib/toolsets.js';
 import { describeApproval } from '../lib/human-approval.js';
+import path from 'node:path';
+import os from 'node:os';
+import { findInvalidJsonFiles } from '../lib/json-file.js';
 import { catalog } from '#core/lang.js';
 
 /** 소셜 서버의 연결 진단 — 앱 운영 서버의 mimi_seed_status 에서 소셜 줄을 떼어 왔다. */
@@ -32,6 +35,9 @@ const S = catalog(
     youtubeProfiles: (list: string) => `✅ YouTube           — 업로드 권한 연결됨 (프로필 ${list})`,
     youtubeMissing:
       '❌ YouTube           — 업로드 권한 없음 → 메인 Mimi Seed 서버의 mimi_seed_auth_start(profile="youtube", domains=["youtube"])  (선택)',
+    invalidHeader: '── ⚠️ 읽을 수 없는 설정 파일 ─────────────────────',
+    invalidReason: (reason: string) => `   원인: ${reason}`,
+    invalidFix: '   → 해당 연결을 다시 설정하면 파일을 새로 씁니다. 고치기 전 내용을 보존하려면 먼저 백업하세요.',
     footer: '앱 스토어 · 클라우드 · CI · 영상 제작 연결은 메인 Mimi Seed 서버의 mimi_seed_status 로 확인한다.',
   },
   {
@@ -50,6 +56,9 @@ const S = catalog(
     youtubeProfiles: (list: string) => `✅ YouTube           — upload permission connected (profile ${list})`,
     youtubeMissing:
       '❌ YouTube           — no upload permission → mimi_seed_auth_start(profile="youtube", domains=["youtube"]) on the main Mimi Seed server  (optional)',
+    invalidHeader: '── ⚠️ Unreadable config files ─────────────────────',
+    invalidReason: (reason: string) => `   Cause: ${reason}`,
+    invalidFix: '   → Setting up that connection again rewrites the file. To keep its current contents, back it up first.',
     footer: 'App store, cloud, CI, and video-production connections are checked with mimi_seed_status on the main Mimi Seed server.',
   },
 );
@@ -137,6 +146,14 @@ export function registerSocialStatusTools(server: ToolRegistrar) {
         lines.push(m.youtubeProfiles(profiles.map((p) => (p.channelTitle ? `${p.profile}: ${p.channelTitle}` : p.profile)).join(', ')));
       } else {
         lines.push(m.youtubeMissing);
+      }
+
+      // 로더는 "없음"과 "깨짐"을 둘 다 null 로 돌려주므로 위 줄들은 ❌ 미설정으로만 보인다 — 깨진 파일은 따로 밝힌다.
+      const invalidFiles = findInvalidJsonFiles(path.join(os.homedir(), '.mimi-seed'));
+      if (invalidFiles.length > 0) {
+        lines.push('', m.invalidHeader);
+        for (const { file, reason } of invalidFiles) lines.push(`❌ ${file}`, m.invalidReason(reason));
+        lines.push(m.invalidFix);
       }
 
       lines.push('', m.footer);

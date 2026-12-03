@@ -2,7 +2,7 @@
 import { createInterface } from 'node:readline';
 import { resolveLang, catalog } from '#core/lang.js';
 import { printJson } from './lib/cli-args.js';
-import { readToolManifest } from './lib/package-root.js';
+import { manifestForServer, readToolManifest } from './lib/package-root.js';
 import { buildToolMenu, formatToolMenu, selectToolMenu } from './lib/tool-menu.js';
 import { resolveToolsets } from './lib/toolsets.js';
 
@@ -13,14 +13,21 @@ const M = catalog(
 
 async function main(args: string[]) {
   const lang = resolveLang();
-  const help = 'mimi-seed tools [--select <areas>]';
+  const help = 'mimi-seed tools [--server social] [--select <areas>]';
   if (args.length === 1 && ['--help', '-h'].includes(args[0])) {
     console.log(help);
     return;
   }
+  // 메뉴는 한 서버의 도구만 — 소셜 도구는 별도 서버(mimi-seed-social-mcp)라 메인 서버의 MIMI_SEED_TOOLS 에 넣으면 거부된다.
+  let server: 'main' | 'social' = 'main';
+  if (args[0] === '--server') {
+    if (args[1] !== 'social' && args[1] !== 'main') throw new Error(help);
+    server = args[1];
+    args = args.slice(2);
+  }
   if (args.length > 0 && (args.length !== 2 || args[0] !== '--select')) throw new Error(help);
 
-  const manifest = readToolManifest();
+  const manifest = manifestForServer(readToolManifest(), server);
   const selection = resolveToolsets(process.env, manifest);
   for (const warning of selection.warnings) console.error(warning);
   const menu = buildToolMenu(manifest, selection, lang);

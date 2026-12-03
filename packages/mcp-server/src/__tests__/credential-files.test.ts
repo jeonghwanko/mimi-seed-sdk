@@ -296,6 +296,24 @@ describe('도구 호출 — 깨진 파일을 밝히는 진단·상태 도구', (
     expect(text).not.toMatch(/[가-힣]/);
   });
 
+  it('social_status 도 깨진 소셜 설정 파일을 경로와 원인으로 밝힌다 (미설정으로만 보이지 않게)', async () => {
+    const file = write('threads.json', '{"accessToken":');
+    const text = await call('social_status');
+    expect(text).toContain('읽을 수 없는 설정 파일');
+    expect(text).toContain(file);
+    expect(text).toMatch(/❌ Threads\s+— 미설정/);
+  });
+
+  it('영어 모드: social_status 출력에 한글이 없다 (깨진 파일 섹션 포함)', async () => {
+    vi.stubEnv('MIMI_SEED_LANG', 'en');
+    const file = write('threads.json', '{"accessToken":');
+    const text = await call('social_status');
+    expect(text).toContain('Mimi Seed Social connection status');
+    expect(text).toContain('Unreadable config files');
+    expect(text).toContain(file);
+    expect(text).not.toMatch(/[가-힣]/);
+  });
+
   it('영어 모드: mimi_seed_auth_status 미인증 안내에 한글이 없다', async () => {
     vi.stubEnv('MIMI_SEED_LANG', 'en');
     const text = await call('mimi_seed_auth_status');

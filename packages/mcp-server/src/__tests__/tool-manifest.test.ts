@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { domainServer, manifestForServer, MCP_SERVER_IDS, readToolManifest, type McpServerId } from '../lib/package-root.js';
 import { annotationsFor, buildToolIndex } from '../lib/tool-registrar.js';
-import { withClient } from './helpers.js';
+import { withClient, withEachServer } from './helpers.js';
 
 // tool-manifest.json = 등록 도구 인벤토리 + 도메인 메타데이터의 SSOT.
 // 이 테스트는 실제 McpServer 를 기동해(boot smoke test) 등록된 도구 목록을
@@ -10,11 +10,6 @@ import { withClient } from './helpers.js';
 const manifest = readToolManifest();
 
 const manifestNames = Object.values(manifest.domains).flatMap((d) => d.tools);
-
-/** 두 서버(앱 운영 · 소셜)를 차례로 띄워 같은 검사를 한다 — 스키마 · 설명 · annotations 규칙은 서버와 무관하다. */
-async function withEachServer(fn: (client: Parameters<Parameters<typeof withClient>[0]>[0]) => Promise<void>) {
-  for (const id of MCP_SERVER_IDS) await withClient(fn, { server: id });
-}
 
 describe('tool-manifest (boot smoke test)', () => {
   it('manifest 자체 정합성 — total 일치, 도메인 간 중복 없음, 메타데이터 완비', () => {

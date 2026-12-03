@@ -25,7 +25,7 @@ vi.mock('node:os', async (original) => {
   return { ...actual, homedir: () => h.home, default: { ...actual.default, homedir: () => h.home } };
 });
 
-import { withClient } from './helpers.js';
+import { withClient, listAllTools, serverOf } from './helpers.js';
 
 const configDir = path.join(h.home, '.mimi-seed');
 const sentinel = path.join(configDir, 'tokens.json');
@@ -76,8 +76,9 @@ interface Target {
   args: Record<string, unknown>;
 }
 
-const targets: Target[] = await withClient(async (client) => {
-  const { tools } = await client.listTools();
+// 두 서버(앱 운영 · 소셜)의 도구 전부 — 소셜 도구도 같은 규칙을 지킨다.
+const targets: Target[] = await (async () => {
+  const tools = await listAllTools();
   const out: Target[] = [];
   for (const tool of tools) {
     const input = tool.inputSchema as JsonSchema;
@@ -92,7 +93,7 @@ const targets: Target[] = await withClient(async (client) => {
     }
   }
   return out;
-});
+})();
 
 function patternOf(schema: JsonSchema): string | undefined {
   if (schema.type === 'array') return schema.items?.pattern;
@@ -132,7 +133,7 @@ describe('패키지 식별자 파라미터 — 경로 순회 거부', () => {
         } catch (error) {
           return (error as Error).message;
         }
-      });
+      }, { server: serverOf(target.tool) });
       expect(text).toMatch(/Input validation error/);
       expect(text).toContain(param);
       expect(text).toMatch(/패키지명 형식|번들 ID 형식/);

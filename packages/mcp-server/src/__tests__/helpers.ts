@@ -4,7 +4,7 @@ import { buildServer } from '../server.js';
 import { buildSocialServer } from '../social-server.js';
 import { vi } from 'vitest';
 import type { Lang } from '#core/lang.js';
-import { domainServer, readToolManifest, type McpServerId } from '../lib/package-root.js';
+import { domainServer, MCP_SERVER_IDS, readToolManifest, type McpServerId } from '../lib/package-root.js';
 
 /**
  * 실제 서버를 InMemoryTransport 로 부팅해 client 를 넘겨주고, 끝나면 정리한다.
@@ -29,6 +29,24 @@ export async function withClient<T>(
     await client.close();
     await server.close();
   }
+}
+
+/**
+ * 두 서버(앱 운영 · 소셜)를 차례로 띄워 같은 검사를 한다. manifest 전체에 걸친 규칙(스키마 · 설명 · annotations ·
+ * 파라미터 검증)은 서버와 무관하므로, 도구 목록을 훑는 테스트는 한 서버만 보지 말고 이것을 쓴다.
+ */
+export async function withEachServer(
+  fn: (client: Client, server: McpServerId) => Promise<void>,
+  options: { env?: NodeJS.ProcessEnv; lang?: Lang } = {},
+): Promise<void> {
+  for (const id of MCP_SERVER_IDS) await withClient((client) => fn(client, id), { ...options, server: id });
+}
+
+/** 두 서버의 tools/list 를 합친 것. */
+export async function listAllTools(options: { env?: NodeJS.ProcessEnv; lang?: Lang } = {}) {
+  const tools: Awaited<ReturnType<Client['listTools']>>['tools'] = [];
+  await withEachServer(async (client) => { tools.push(...(await client.listTools()).tools); }, options);
+  return tools;
 }
 
 /** 도구를 등록하는 서버 — tool-manifest.json 도메인의 `"server"` (생략 = main). 모르는 이름이면 main. */

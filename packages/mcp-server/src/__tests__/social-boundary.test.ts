@@ -30,12 +30,14 @@ const SOCIAL_PATHS = [
 
 const isSocial = (rel: string) => SOCIAL_PATHS.some((p) => (p.endsWith('/') ? rel.startsWith(p) : rel === p));
 
-/** 정적 import · re-export 의 상대 경로 (`import type` 은 런타임에 사라지므로 뺀다). */
+/** 정적 import · re-export · 지연 import() 의 상대 경로 (`import type` 은 런타임에 사라지므로 뺀다). */
 function relativeImports(file: string): string[] {
   const text = readFileSync(file, 'utf8');
   const specs: string[] = [];
   for (const m of text.matchAll(/^\s*(?:import|export)\s+(?!type\b)[^'"]*?from\s+['"](\.[^'"]+)['"]/gm)) specs.push(m[1]);
   for (const m of text.matchAll(/^\s*import\s+['"](\.[^'"]+)['"]/gm)) specs.push(m[1]);
+  // 지연 import 도 결국 같은 프로세스에 싣는다.
+  for (const m of text.matchAll(/\bimport\(\s*['"](\.[^'"]+)['"]\s*\)/g)) specs.push(m[1]);
   return specs;
 }
 
@@ -64,7 +66,7 @@ function reach(entry: string): Map<string, string[]> {
 }
 
 describe('social boundary', () => {
-  it('server.ts 에서 정적 import 로 소셜 코드에 닿지 않는다', () => {
+  it('server.ts 에서 import (정적 · 지연) 로 소셜 코드에 닿지 않는다', () => {
     const reached = reach(path.join(SRC, 'server.ts'));
     const leaks = [...reached.entries()]
       .map(([file, chain]) => ({ rel: path.relative(SRC, file).replaceAll('\\', '/'), chain }))
