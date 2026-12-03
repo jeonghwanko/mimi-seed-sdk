@@ -18,6 +18,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-03
+
 ### Added
 
 - Narration for video projects: `video_list_voices` lists your ElevenLabs voices, and `video_generate_narration` voices each scene's `narration`, pads it with silence to the scene length, and registers one narration track. If a line runs longer than its scene it reports `overruns` instead of cutting anything; scenes already voiced are cached and not billed again. Needs `ELEVENLABS_API_KEY` and FFmpeg. The preview shows the billable character count.
