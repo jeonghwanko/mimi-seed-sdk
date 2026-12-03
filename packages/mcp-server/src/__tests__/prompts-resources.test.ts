@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { manifestForServer, readToolManifest, type ToolManifest } from '../lib/package-root.js';
 import { resolveToolsets } from '../lib/toolsets.js';
@@ -164,6 +164,29 @@ describe('prompts & resources (boot smoke test)', () => {
       expect((await client.listPrompts()).prompts.map((prompt) => prompt.name))
         .toEqual(['select-tools', 'getting-started']);
     }, { env: { MIMI_SEED_TOOLS: 'ga4_run_report' } });
+  });
+
+  it('소셜 서버의 메뉴 · 카탈로그는 소셜 도메인만, 영어 라벨로 서빙한다', async () => {
+    vi.stubEnv('MIMI_SEED_LANG', 'en');
+    try {
+      await withClient(async (client) => {
+        const { contents } = await client.readResource({ uri: 'mimi-seed://tools/menu' });
+        const menu = String((contents[0] as { text?: string } | undefined)?.text ?? '');
+        for (const id of ['instagram', 'threads', 'facebook', 'tiktok', 'crosspost', 'social']) expect(menu).toContain(`(${id})`);
+        expect(menu).toContain('Social connections and diagnostics (social)');
+        expect(menu).not.toContain('(playstore)');
+        expect(menu).not.toMatch(/[가-힣]/);
+
+        const catalogText = (await client.readResource({ uri: 'mimi-seed://tools/catalog' })).contents[0] as { text?: string };
+        const catalog = JSON.parse(String(catalogText.text ?? '')) as { total: number; domains: Array<{ id: string }> };
+        const social = manifestForServer(manifest, 'social');
+        expect(catalog.total).toBe(social.total);
+        expect(catalog.domains.map((d) => d.id).sort()).toEqual(Object.keys(social.domains).sort());
+        expect((await client.listPrompts().catch(() => ({ prompts: [] }))).prompts).toEqual([]);
+      }, { lang: 'en', server: 'social' });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('agent/guide 리소스가 풀버전 가이드를 서빙한다 (폴백 아님)', async () => {

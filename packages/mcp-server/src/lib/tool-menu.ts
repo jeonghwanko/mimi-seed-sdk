@@ -13,7 +13,7 @@ export interface ToolMenuArea {
 
 const menuOrder = [
   'ga4', 'bigquery', 'playstore', 'appstore', 'onestore', 'video', 'youtube', 'firebase', 'googleads',
-  'admob', 'drive', 'gsc', 'naver', 'market', 'instagram', 'threads', 'facebook', 'tiktok', 'crosspost',
+  'admob', 'drive', 'gsc', 'naver', 'market', 'instagram', 'threads', 'facebook', 'tiktok', 'crosspost', 'social',
   'ci', 'jenkins', 'checks', 'android', 'iam', 'billing', 'ai', 'auth',
 ];
 
@@ -27,6 +27,7 @@ const labels: Record<string, Record<MenuLanguage, string>> = {
   naver: { ko: '네이버 서치어드바이저', en: 'Naver Search Advisor' },
   market: { ko: 'Mobile Store · 경쟁 앱 관찰 (App Store 공개 데이터)', en: 'Mobile Store · Competitor apps (App Store public data)' },
   crosspost: { ko: '소셜 통합 게시', en: 'Cross-post to several social platforms' },
+  social: { ko: '소셜 연결·진단', en: 'Social connections and diagnostics' },
   checks: { ko: '출시 상태·제출 전 점검', en: 'Release status and submission checks' },
   android: { ko: 'Android 서명', en: 'Android signing' },
   ai: { ko: 'AI 초안 · 릴리스 노트 / 리뷰 답변', en: 'AI drafts · Release notes and review replies' },
