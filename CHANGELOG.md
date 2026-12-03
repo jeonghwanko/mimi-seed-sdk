@@ -22,13 +22,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **Breaking:** social posting moved to its own MCP server in the same package. Facebook, Instagram, Threads, TikTok, and `social_publish` are no longer on the main server, so agents that only run app operations don't load them. If you post, register the social server once: `claude mcp add mimi-seed-social -s user -- npx -y @yoonion/mimi-seed-mcp@latest mimi-seed-social-mcp` ([social guide](docs/user-guide/social.md#0-register-the-social-server)). It uses the same `~/.mimi-seed/` credentials, so nothing needs reconnecting. Its tools carry the new registration name (for example `mcp__mimi-seed-social__social_publish`), so update permission rules and prompts that name `mcp__mimi-seed__threads_post` and the like.
 - `mimi_seed_status` no longer lists Facebook, Instagram, Threads, and TikTok; it points to the social server, whose `social_status` shows them.
-- The `social` toolset group is gone. On the social server, filter with `facebook`, `instagram`, `threads`, `tiktok`, or `crosspost`. On the main server those keys are now unknown (a warning, and every domain stays on), and `MIMI_SEED_TOOLS` naming a social tool fails at startup.
+- The `social` toolset group is gone. On the social server, filter with `facebook`, `instagram`, `threads`, `tiktok`, or `crosspost`. On the main server those keys are now unknown (a warning, and every domain stays on), and `MIMI_SEED_TOOLS` naming a social tool fails at startup. `MIMI_SEED_TOOLSETS=social` on the social server selects only the always-on `social_status`.
 - With `MIMI_SEED_APPROVAL=telegram`, give the social server its own approval bot: Telegram lets one process read a bot's updates.
 
 ### Tool changes
 
 - Added: `social_status` (social server).
 - Moved to the social server: `facebook_*`, `instagram_*`, `threads_*`, `tiktok_business_*`, `social_publish`.
+
+## [0.29.1] - 2026-12-03
+
+### Changed
+
+- `mimi-seed telemetry on` can send optional SDK usage events to `mimi-seed.oddbout.com` without a team console. Collection stays off until you opt in for that destination. The Cloudflare collector runs a daily aggregation and removes events older than 90 days. Existing explicitly configured team collectors still work. See the [SDK usage notice](https://mimi-seed.oddbout.com/privacy/sdk-usage/).
+
+### Tool changes
+
+- none
 
 ## [0.29.0] - 2026-12-03
 
