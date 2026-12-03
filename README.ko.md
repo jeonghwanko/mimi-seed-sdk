@@ -474,7 +474,7 @@ SDK에 기여한다면 **도메인 온톨로지** [`docs/domain/`](docs/domain/)
 | **Android 서명** | 3 | `android_signing_setup` · `android_generate_keystore` · `jenkins_upload_playstore_sa` |
 | **인증 / 연결 진단** | 5 | `mimi_seed_status` · `mimi_seed_auth_start` · `mimi_seed_auth_status` · `mimi_seed_remote_sync_credentials` |
 | **AI (Claude)** | 2 | `generate_release_notes_from_commits` · `generate_review_reply` |
-| **영상 제작 · YouTube 업로드** | 15 | `youtube_upload_video` · `youtube_get_video_status` · `youtube_update_video_privacy` · `video_plan_from_story` · `video_research_youtube` · `video_render` |
+| **영상 제작 · YouTube 업로드** | 19 | `youtube_upload_video` · `youtube_get_video_status` · `youtube_update_video_privacy` · `video_plan_from_story` · `video_research_youtube` · `video_render` |
 | **YouTube** | 10 | `youtube_get_channel` · `youtube_list_videos` · `youtube_get_analytics_report` · `youtube_get_content_insights` · `youtube_update_video_metadata` · `youtube_set_thumbnail` · `youtube_schedule_video` · `youtube_list_comments` · `youtube_list_comment_replies` · `youtube_reply_comment` |
 <!-- generated:readme-tools-table:end -->
 
@@ -533,6 +533,8 @@ npm install @yoonion/mimi-seed-mcp --omit=optional
 | `YOUTUBE_API_KEY` | `video_research_youtube`의 참고 영상 메타데이터 조사 (선택) |
 | `PEXELS_API_KEY` | `video_search_stock_assets`의 라이선스 스톡 영상 검색 (선택) |
 | `OPENAI_API_KEY` | `video_generate_image`의 장면 이미지 생성 (선택) |
+| `ELEVENLABS_API_KEY` | `video_generate_narration`의 내레이션 음성 생성 (선택) |
+| `FAL_KEY` | `video_generate_clip`의 AI 영상 클립 생성 (선택) |
 | `MIMI_SEED_FFMPEG_PATH`<br>`MIMI_SEED_FFPROBE_PATH` | FFmpeg/ffprobe가 `PATH`에 없을 때 지정하는 선택적 절대경로 |
 | `MIMI_SEED_LANG` | CLI 출력 언어 강제 (`ko` / `en`) — `~/.mimi-seed/settings.json` 보다 우선. 둘 다 없으면 한국어 시스템 로캘은 한국어, 그 외 로캘은 영어 |
 | `MIMI_SEED_TOOLSETS`<br>`MIMI_SEED_TOOLSETS_EXCLUDE` | 로컬 MCP 전용: 노출할 도구 영역만 고른다 (`playstore,appstore` 같은 도메인 키 쉼표 구분, 또는 그룹 `store` · `google` · `search` · `media` · `build` · `all`). 미지정 = 전체. 서버마다 자기 도메인만 거른다 (소셜 서버: `facebook` · `instagram` · `threads` · `tiktok` · `crosspost`). `auth`·`checks` 는 항상 켜지고, 모르는 키는 경고 후 무시. 도구 lazy-load 가 없는 클라이언트에서 도구 목록을 줄일 때 쓴다 ([에이전트 가이드](docs/agent-guide.md#server-configuration--limiting-the-tool-surface-mimi_seed_toolsets)) |

@@ -1,7 +1,7 @@
 # Tool catalog
 
 <!-- generated:catalog-total:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
-**281 tools across 28 domains** — per-domain counts below.
+**285 tools across 28 domains** — per-domain counts below.
 <!-- generated:catalog-total:end -->
 
 > The MCP server's "entities". One row per domain → register file → tools, with **W** (write) and **D**
@@ -53,9 +53,9 @@
 | Android signing | `registers/android.ts` | 3 |
 | Auth | `registers/auth.ts` | 5 |
 | AI | `registers/ai.ts` | 2 |
-| Video production | `registers/video.ts` | 15 |
+| Video production | `registers/video.ts` | 19 |
 | YouTube | `registers/youtube.ts` | 10 |
-| **Total** | **28 modules** | **281** |
+| **Total** | **28 modules** | **285** |
 <!-- generated:catalog-counts:end -->
 
 <!-- generated:catalog-domain:playstore:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
@@ -190,9 +190,9 @@
 <!-- generated:catalog-table:cross:end -->
 
 <!-- generated:catalog-domain:video:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
-## Video production — `registers/video.ts` (15) · impl `video/*.ts`
+## Video production — `registers/video.ts` (19) · impl `video/*.ts`
 
-- Read: `youtube_get_video_status` · `video_job_status` · `video_validate`
+- Read: `youtube_get_video_status` · `video_job_status` · `video_validate` · `video_list_voices`
 - **W** research (saves under `research/`): `video_research_youtube` (metadata/reference-only) ·
   `video_search_stock_assets`
 - **W**
@@ -204,7 +204,8 @@
   `video_synthesize_research` (metadata/user notes → bounded brief) ·
   `video_download_stock_assets` (Pexels, preview then confirm) ·
   `video_generate_image` (OpenAI, preview then confirm) · `video_add_local_asset` · `video_build_timeline` ·
-  `video_render` (local FFmpeg job, preview then confirm)
+  `video_render` (local FFmpeg job, preview then confirm) · `video_generate_narration` · `video_generate_clip` ·
+  `video_clip_status`
 <!-- generated:catalog-domain:video:end -->
 - YouTube results are permanently marked `reference-only`; only assets with recorded provenance and
   `allowedForRendering=true` can enter a timeline.

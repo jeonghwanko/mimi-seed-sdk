@@ -104,7 +104,7 @@ Use the table to find tool names, then select only the active tools needed for t
 | CI (GitHub/GitLab) | `select:ci_save_config,ci_list_workflows,ci_trigger_build,ci_get_build_status,ci_list_recent_builds,ci_cancel_build` |
 | Android signing / keystore | `select:android_signing_setup,android_generate_keystore,jenkins_upload_keystore,jenkins_create_credential,jenkins_upload_playstore_sa` |
 | Service account end-to-end | `select:iam_list_service_accounts,iam_create_service_account,iam_list_keys,iam_create_key,iam_add_iam_policy_binding,setup_playstore_connection,playstore_register_service_account,playstore_verify_service_account,playstore_list_service_accounts,playstore_delete_service_account` |
-| Story → researched video | `select:video_save_plan,video_plan_from_story,video_research_youtube,video_search_stock_assets,video_synthesize_research,video_download_stock_assets,video_generate_image,video_add_local_asset,video_build_timeline,video_render,video_job_status,video_validate` |
+| Story → researched video | `select:video_save_plan,video_plan_from_story,video_research_youtube,video_search_stock_assets,video_synthesize_research,video_download_stock_assets,video_generate_image,video_add_local_asset,video_build_timeline,video_render,video_job_status,video_validate,video_list_voices,video_generate_narration,video_generate_clip,video_clip_status` |
 | YouTube upload / publish | `select:youtube_upload_video,youtube_get_video_status,youtube_update_video_privacy,youtube_update_video_metadata,youtube_set_thumbnail,youtube_schedule_video,mimi_seed_auth_start,mimi_seed_auth_status` |
 | YouTube channel + analytics | `select:youtube_get_channel,youtube_list_videos,youtube_get_analytics_report,mimi_seed_auth_start,mimi_seed_auth_status` |
 | YouTube comments | `select:youtube_list_comments,youtube_list_comment_replies,youtube_reply_comment,mimi_seed_auth_start,mimi_seed_auth_status` |
@@ -231,8 +231,9 @@ Notes that matter in practice:
 - AI features (`generate_release_notes_from_commits`, `generate_review_reply`) need
   `ANTHROPIC_API_KEY` in the environment.
 - Video production uses capability-specific environment keys: `ANTHROPIC_API_KEY` (storyboard),
-  `YOUTUBE_API_KEY` (reference research), `PEXELS_API_KEY` (licensed stock search), and
-  `OPENAI_API_KEY` (generated images). Rendering needs FFmpeg on `PATH` or
+  `YOUTUBE_API_KEY` (reference research), `PEXELS_API_KEY` (licensed stock search),
+  `OPENAI_API_KEY` (generated images), `ELEVENLABS_API_KEY` (narration), and `FAL_KEY` (generated video
+  clips). Rendering needs FFmpeg on `PATH` or
   `MIMI_SEED_FFMPEG_PATH`.
 - Google API calls time out after 60 s by default. Media uploads (YouTube video/thumbnail, Play images) get
   **3 hours** per call; set `MIMI_SEED_UPLOAD_TIMEOUT_MS` (milliseconds, positive integer) in the MCP server's

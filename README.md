@@ -477,7 +477,7 @@ full tool catalog, the auth/credential model, and known pitfalls — start at
 | **Android signing** | 3 | `android_signing_setup` · `android_generate_keystore` · `jenkins_upload_playstore_sa` |
 | **Auth** | 5 | `mimi_seed_status` · `mimi_seed_auth_start` · `mimi_seed_auth_status` · `mimi_seed_remote_sync_credentials` |
 | **AI** | 2 | `generate_release_notes_from_commits` · `generate_review_reply` |
-| **Video production** | 15 | `youtube_upload_video` · `youtube_get_video_status` · `youtube_update_video_privacy` · `video_plan_from_story` · `video_research_youtube` · `video_render` |
+| **Video production** | 19 | `youtube_upload_video` · `youtube_get_video_status` · `youtube_update_video_privacy` · `video_plan_from_story` · `video_research_youtube` · `video_render` |
 | **YouTube** | 10 | `youtube_get_channel` · `youtube_list_videos` · `youtube_get_analytics_report` · `youtube_get_content_insights` · `youtube_update_video_metadata` · `youtube_set_thumbnail` · `youtube_schedule_video` · `youtube_list_comments` · `youtube_list_comment_replies` · `youtube_reply_comment` |
 <!-- generated:readme-tools-table:end -->
 
@@ -536,6 +536,8 @@ To enable AI after a slim install, run `npm install --include=optional` in the s
 | `YOUTUBE_API_KEY` | Reference-video metadata research for `video_research_youtube` (optional) |
 | `PEXELS_API_KEY` | Licensed stock-video search for `video_search_stock_assets` (optional) |
 | `OPENAI_API_KEY` | Generated scene images for `video_generate_image` (optional) |
+| `ELEVENLABS_API_KEY` | Narration for `video_generate_narration` (optional) |
+| `FAL_KEY` | Generated video clips for `video_generate_clip` (optional) |
 | `MIMI_SEED_FFMPEG_PATH`<br>`MIMI_SEED_FFPROBE_PATH` | Optional absolute executable paths when FFmpeg/ffprobe are not on `PATH` |
 | `MIMI_SEED_LANG` | Force CLI output language (`ko` / `en`) — wins over `~/.mimi-seed/settings.json`; with neither set, a Korean system locale gets Korean and any other locale English |
 | `MIMI_SEED_TOOLSETS`<br>`MIMI_SEED_TOOLSETS_EXCLUDE` | Local MCP only: expose just these tool domains (comma-separated domain keys such as `playstore,appstore`, or groups `store` · `google` · `search` · `media` · `build` · `all`). Unset = every domain. Each server filters its own domains (the social server: `facebook` · `instagram` · `threads` · `tiktok` · `crosspost`). `auth` and `checks` are always on; unknown keys are ignored with a warning. Keeps tool lists small in clients without lazy tool loading ([agent guide](docs/agent-guide.md#server-configuration--limiting-the-tool-surface-mimi_seed_toolsets)) |

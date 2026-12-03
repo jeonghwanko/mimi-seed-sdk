@@ -75,6 +75,30 @@ const M = catalog(
   },
 );
 
+/** 내레이션 아래 배경음 크기 (약 -12 dB). 덕킹 대신 고정 게인 — 설계 문서 §9 Q4. */
+export const MUSIC_UNDER_NARRATION = 0.25;
+
+/**
+ * 짧은 FFmpeg 작업을 동기적으로(호출 안에서) 돌린다 — 내레이션 트랙 합치기처럼 수 초면 끝나는 일.
+ * 긴 렌더는 startRender 의 비동기 작업을 쓴다. 실행 파일은 렌더와 같은 규칙(MIMI_SEED_FFMPEG_PATH / PATH)으로 고른다.
+ */
+export async function runFfmpeg(args: string[], cwd: string): Promise<void> {
+  const ffmpeg = process.env.MIMI_SEED_FFMPEG_PATH ?? 'ffmpeg';
+  await verifyExecutable(ffmpeg);
+  try {
+    await execFileAsync(ffmpeg, ['-nostdin', '-y', ...args], {
+      cwd,
+      timeout: 120_000,
+      windowsHide: true,
+      maxBuffer: 8 * 1024 * 1024,
+    });
+  } catch (error) {
+    const raw = (error as { stderr?: string | Buffer }).stderr;
+    const stderr = typeof raw === 'string' ? raw : raw?.toString('utf8') ?? '';
+    throw new Error(`${M().ffmpegExit((error as { code?: number }).code ?? null)}\n${stderr.split(/\r?\n/).slice(-15).join('\n')}`, { cause: error });
+  }
+}
+
 function jobPath(projectDir: string, jobId: string): string {
   return path.join(path.resolve(projectDir), '.jobs', `${jobId}.json`);
 }
@@ -156,6 +180,17 @@ export function buildFfmpegPlan(
     args.push('-stream_loop', '-1', '-i', audio.path);
   }
 
+  // 내레이션은 반복하지 않는다 — 배경음(audioAssetId)과 달리 한 번만 재생하고, 짧으면 무음으로 채운다.
+  let narrationIndex: number | undefined;
+  if (timeline.narrationAssetId) {
+    const narration = byId.get(timeline.narrationAssetId);
+    if (!narration || narration.kind !== 'audio' || !narration.allowedForRendering || !existsSync(narration.path)) {
+      throw new Error(M().audioAsset(timeline.narrationAssetId));
+    }
+    narrationIndex = assets.length + (audioIndex !== undefined ? 1 : 0);
+    args.push('-i', narration.path);
+  }
+
   const filters: string[] = timeline.scenes.map((scene, index) => (
     `[${index}:v]scale=${project.settings.width}:${project.settings.height}:force_original_aspect_ratio=increase,` +
     `crop=${project.settings.width}:${project.settings.height},fps=${project.settings.fps},` +
@@ -176,10 +211,23 @@ export function buildFfmpegPlan(
     videoLabel = '[vout]';
   }
 
-  args.push('-filter_complex', filters.join(';'), '-map', videoLabel);
-  if (audioIndex !== undefined) {
-    args.push('-map', `${audioIndex}:a:0`, '-c:a', 'aac', '-b:a', '192k', '-shortest');
+  const total = timeline.totalDurationSec;
+  let audioMap: string[] = [];
+  if (narrationIndex !== undefined) {
+    // apad 로 무한히 늘린 뒤 atrim 으로 영상 길이에 정확히 맞춘다 — -shortest 가 영상을 자르지 않게.
+    filters.push(`[${narrationIndex}:a]apad,atrim=0:${total},asetpts=PTS-STARTPTS[nar]`);
+    if (audioIndex !== undefined) {
+      filters.push(`[${audioIndex}:a]volume=${MUSIC_UNDER_NARRATION},atrim=0:${total},asetpts=PTS-STARTPTS[bg]`);
+      filters.push('[nar][bg]amix=inputs=2:duration=first:normalize=0[aout]');
+    } else {
+      filters.push('[nar]anull[aout]');
+    }
+    audioMap = ['-map', '[aout]', '-c:a', 'aac', '-b:a', '192k'];
+  } else if (audioIndex !== undefined) {
+    audioMap = ['-map', `${audioIndex}:a:0`, '-c:a', 'aac', '-b:a', '192k', '-shortest'];
   }
+
+  args.push('-filter_complex', filters.join(';'), '-map', videoLabel, ...audioMap);
   args.push(
     '-t', String(timeline.totalDurationSec),
     '-c:v', 'libx264',

@@ -79,6 +79,8 @@ export interface VideoTimeline {
   totalDurationSec: number;
   scenes: VideoTimelineScene[];
   audioAssetId?: string;
+  /** 한 번만 재생되는 내레이션 트랙. audioAssetId(배경음)와 함께 있으면 배경음을 줄여 섞는다. */
+  narrationAssetId?: string;
   captionStyle?: VideoCaptionStyle;
 }
 

@@ -18,6 +18,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Narration for video projects: `video_list_voices` lists your ElevenLabs voices, and `video_generate_narration` voices each scene's `narration`, pads it with silence to the scene length, and registers one narration track. If a line runs longer than its scene it reports `overruns` instead of cutting anything; scenes already voiced are cached and not billed again. Needs `ELEVENLABS_API_KEY` and FFmpeg. The preview shows the billable character count.
+- AI video clips through fal: `video_generate_clip` sends up to 5 scene prompts per call (optionally image-to-video from an image asset, whose file is uploaded to fal) to any video model hosted on fal, such as Seedance or Kling, and `video_clip_status` downloads the finished MP4 and registers it with its provenance. Each request is recorded under `.jobs/` before it is sent, and an identical request is refused while one exists, so a retry never pays twice (`resubmit=true` overrides it). Needs `FAL_KEY`.
+- `video_build_timeline` takes `narrationAssetId`. Narration plays once and is padded to the video length; music in `audioAssetId` keeps looping and is lowered under the narration.
+
+### Tool changes
+
+- Added: `video_list_voices`, `video_generate_narration`, `video_generate_clip`, `video_clip_status`.
+
 ## [0.31.0] - 2026-12-03
 
 ### Added

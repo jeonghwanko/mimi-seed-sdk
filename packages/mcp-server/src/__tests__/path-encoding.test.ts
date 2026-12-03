@@ -41,6 +41,7 @@ const ALLOWED: Array<{ file: string; expr: string; why: string }> = [
   { file: 'jenkins/http.ts', expr: 'suffix', why: '호출부가 만든 고정 경로 접미사 (잡 경로는 세그먼트별로 인코딩)' },
   { file: 'instagram/api.ts', expr: 'parsed.error.error_subcode', why: '에러 메시지 문자열이지 URL 이 아니다' },
   { file: 'threads/api.ts', expr: 'parsed.error.error_subcode', why: '에러 메시지 문자열이지 URL 이 아니다' },
+  { file: 'video/clips.ts', expr: 'modelPath', why: 'fal 모델 경로 — 세그먼트마다 encodePathSegment 로 인코딩한 뒤 / 로 이은 값' },
 ];
 
 const INTERPOLATION = /\/\$\{(?!encodePathSegment\(|encodeURIComponent\()([^}]*)\}/g;
