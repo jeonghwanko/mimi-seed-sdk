@@ -171,14 +171,22 @@ export function takeInbox(r: Relay, id: string): RelayCallback[] {
 
 // ── getUpdates 위치 ─────────────────────────────────────────────────────────
 
-export function readOffset(r: Relay): number {
-  const v = readJson(path.join(r.dir, 'offset.json')) as { offset?: unknown } | undefined;
-  return typeof v?.offset === 'number' && Number.isInteger(v.offset) && v.offset >= 0 ? v.offset : 0;
+/**
+ * 저장한 위치를 믿는 기간. 텔레그램은 확인하지 않은 업데이트를 24시간만 두고, 일주일 넘게 업데이트가 없으면 다음
+ * update_id 를 **무작위로** 고른다 — 오래된 위치가 새 ID 보다 크면 그 아래 응답을 영영 받지 못한다. 위치는 폴러가
+ * 처리한 뒤 죽은 경우의 중복을 줄이려는 것뿐이니, 오래된 값은 버리고 처음부터(0) 받는다 (다시 온 응답은 무해하다).
+ */
+export const OFFSET_TRUST_MS = 24 * 60 * 60 * 1000;
+
+export function readOffset(r: Relay, now: number): number {
+  const v = readJson(path.join(r.dir, 'offset.json')) as { offset?: unknown; at?: unknown } | undefined;
+  if (typeof v?.at !== 'number' || now - v.at >= OFFSET_TRUST_MS) return 0;
+  return typeof v.offset === 'number' && Number.isInteger(v.offset) && v.offset >= 0 ? v.offset : 0;
 }
 
-/** 위치는 앞으로만 간다 — 느린 폴러가 뒤늦게 더 작은 값을 써서 처리한 응답을 다시 받게 하지 않는다. */
-export function writeOffset(r: Relay, offset: number): void {
-  writeState(path.join(r.dir, 'offset.json'), { offset: Math.max(offset, readOffset(r)) });
+/** 위치는 (믿을 수 있는 동안) 앞으로만 간다 — 느린 폴러가 뒤늦게 더 작은 값을 써서 처리한 응답을 다시 받게 하지 않는다. */
+export function writeOffset(r: Relay, offset: number, now: number): void {
+  writeState(path.join(r.dir, 'offset.json'), { offset: Math.max(offset, readOffset(r, now)), at: now });
 }
 
 // ── 폴러 ──────────────────────────────────────────────────────────────────
@@ -206,7 +214,9 @@ export function releasePoller(r: Relay): void {
 
 /** 만료된 주인 표시와 아무도 꺼내 가지 않은 우편함을 지운다. */
 export function pruneRelay(r: Relay, now: number): void {
-  for (const sub of ['owners', 'inbox'] as const) {
+  // 잠긴 파일 하나(Windows 백신 등) 때문에 나머지 청소를 멈추지 않는다 — 끝까지 돌고 첫 오류만 알린다.
+  let firstError: Error | undefined;
+  for (const sub of ['', 'owners', 'inbox'] as const) {
     let names: string[];
     try {
       names = fs.readdirSync(path.join(r.dir, sub));
@@ -216,6 +226,8 @@ export function pruneRelay(r: Relay, now: number): void {
     }
     for (const name of names) {
       const file = path.join(r.dir, sub, name);
+      // 맨 위 폴더에서는 offset.json · poller.json 을 쓰다 남은 임시 파일만 본다.
+      if (sub === '' && !name.endsWith('.tmp')) continue;
       try {
         if (name.endsWith('.tmp')) {
           // 다른 프로세스가 쓰는 도중일 수 있다 (막 만든 임시 파일은 비어 있어 깨진 파일처럼 읽힌다) — 오래된 것만 지운다.
@@ -228,8 +240,10 @@ export function pruneRelay(r: Relay, now: number): void {
           removeQuietly(file);
         }
       } catch (e) {
-        if (!isCode(e, 'ENOENT')) throw e; // 그 사이 다른 프로세스가 지웠다
+        // ENOENT: 그 사이 다른 프로세스가 지웠다. 그 밖의 오류는 기억해 두고 다음 파일로 간다.
+        if (!isCode(e, 'ENOENT')) firstError ??= e instanceof Error ? e : new Error(String(e));
       }
     }
   }
+  if (firstError) throw firstError;
 }

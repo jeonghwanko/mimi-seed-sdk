@@ -490,16 +490,27 @@ describe('텔레그램 승인 — 봇 하나를 여러 서버가 함께 쓴다',
     expect(await requestTelegramApproval(b, callFor('b-call'), { env })).toBeNull();
   });
 
-  it('공유 위치는 처리한 뒤에 쓰고 뒤로 가지 않는다', async () => {
+  it('공유 위치는 처리한 뒤에 쓰고, 그 사이 다른 서버가 더 올렸으면 뒤로 가지 않는다', async () => {
     const { tg, env, a, bMessage, dir } = await twoServers();
+    const offsetFile = path.join(dir, 'offset.json');
+    const readFile = () => JSON.parse(fs.readFileSync(offsetFile, 'utf8')) as { offset: number };
     tg.press({ verb: 'a' }, bMessage);
     await requestTelegramApproval(a, callFor('a-call'), { env });
-    const offset = (JSON.parse(fs.readFileSync(path.join(dir, 'offset.json'), 'utf8')) as { offset: number }).offset;
+    const offset = readFile().offset;
     expect(offset).toBeGreaterThan(0);
-    fs.writeFileSync(path.join(dir, 'offset.json'), JSON.stringify({ offset: offset + 100 }));
+    // 이 서버가 묻는 동안 다른 서버가 더 앞까지 처리하고 썼다.
+    tg.onGetUpdates(() => fs.writeFileSync(offsetFile, JSON.stringify({ offset: offset + 100, at: Date.now() })));
     tg.press({ verb: 'a' }, bMessage);
     await requestTelegramApproval(a, callFor('a-call'), { env });
-    expect((JSON.parse(fs.readFileSync(path.join(dir, 'offset.json'), 'utf8')) as { offset: number }).offset).toBe(offset + 100);
+    expect(readFile().offset).toBe(offset + 100);
+  });
+
+  it('하루 넘게 묵은 공유 위치는 믿지 않는다 — 일주일 조용하면 텔레그램이 update_id 를 무작위로 다시 고른다', async () => {
+    const { tg, env, a, dir } = await twoServers();
+    fs.writeFileSync(path.join(dir, 'offset.json'), JSON.stringify({ offset: 999_999, at: Date.now() - 25 * 60 * 60 * 1000 }));
+    await requestTelegramApproval(a, callFor('a-call'), { env });
+    const last = tg.of('getUpdates').at(-1)!.body as { offset: number };
+    expect(last.offset).toBeLessThan(999_999);
   });
 
   it('두 서버가 동시에 폴러가 돼 마지막에 쓴 쪽이 409 를 받아도, 한 번 다시 물어 실패하지 않는다', async () => {
