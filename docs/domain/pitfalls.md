@@ -425,7 +425,14 @@ So a call that arrives with a confirm-style flag set is held until the **user** 
   and keeps the request open; the agent repeats the identical call to collect the answer. The approval is keyed by
   `callKey` (tool + full arguments) and consumed once, so an approved request can't be replayed with other arguments.
   Only a button from an allowed user id **in the configured chat** counts. Telegram allows one `getUpdates` reader per
-  token (409), so one approval bot per process; concurrent calls in one process share one in-flight poll. The token
+  token (409), so the processes on one computer share a bot through `lib/telegram-relay.ts`: whichever is waiting
+  polls, and a button for another process's request goes into that process's HMAC-signed inbox file. The **owner**
+  decides — it re-checks chat and user with its own config — so a poller with a looser config can't approve for a
+  stricter one. The owner marker is written before `sendMessage` (an instant press still routes), the shared offset
+  only after handling (a crash re-delivers), and a finished request leaves a `done` marker so a re-delivered button
+  is a no-op instead of an "expired" edit over a real decision. A 409 falls back to the inbox only while another
+  **live local** poller exists; otherwise it is a real conflict (another computer, an older version, a webhook) and
+  fails. Concurrent calls in one process still share one in-flight poll. The token
   sits in the API URL path, so every Telegram error is redacted before it reaches a result or stderr.
 - **A refusal returns `isError` with "do not retry".** An agent that re-calls on `⛔` just reopens the dialog;
   the server instructions and [`../agent-guide.md`](../agent-guide.md) §5 say to stop and ask.
@@ -440,5 +447,6 @@ Facebook, Instagram, Threads, TikTok, `social_publish` and `social_status` are r
 (`mcp__mimi-seed-social__*`), so a `select:` batch or permission rule written for `mcp__mimi-seed__threads_post`
 finds nothing. `MIMI_SEED_TOOLSETS=facebook` on the main server is an unknown key now (warning, everything stays
 on), and `MIMI_SEED_TOOLS` naming a social tool fails at boot there. Each server is its own process, so
-`MIMI_SEED_APPROVAL=telegram` needs a separate approval bot per server (one `getUpdates` reader per token).
+`MIMI_SEED_APPROVAL=telegram` must be set on each registration — the two servers can share one approval bot
+(the relay in §26).
 `gen-docs` refuses a batch that mixes the two servers.

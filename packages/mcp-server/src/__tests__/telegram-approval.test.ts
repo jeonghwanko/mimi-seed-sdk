@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -54,6 +57,7 @@ function fakeTelegram(opts: { autoPress?: Press } = {}) {
   let nextUpdate = 1;
   let failWith: { status: number; code: number; description: string } | undefined;
   let rejectWith: Error | undefined;
+  let beforeGetUpdates: (() => void) | undefined;
 
   const press = ({ verb, userId = OWNER, chatId = OWNER }: Press, msg: Sent = sent[sent.length - 1]) => {
     const data = msg.body.reply_markup!.inline_keyboard[0][verb === 'a' ? 0 : 1].callback_data;
@@ -74,6 +78,7 @@ function fakeTelegram(opts: { autoPress?: Press } = {}) {
     const body = JSON.parse(String(init?.body ?? '{}')) as Body;
     calls.push({ method, body, url });
     if (rejectWith) throw rejectWith;
+    if (method === 'getUpdates') beforeGetUpdates?.();
     if (failWith && method === 'getUpdates') {
       return new Response(JSON.stringify({ ok: false, error_code: failWith.code, description: failWith.description }), { status: failWith.status });
     }
@@ -97,11 +102,21 @@ function fakeTelegram(opts: { autoPress?: Press } = {}) {
     of: (method: string) => calls.filter((c) => c.method === method),
     failGetUpdates: (f: typeof failWith) => { failWith = f; },
     reject: (e: Error) => { rejectWith = e; },
+    onGetUpdates: (f: () => void) => { beforeGetUpdates = f; },
   };
 }
 
+// 같은 봇을 쓰는 서버들이 나누는 상태 폴더 (lib/telegram-relay.ts) — 테스트마다 새로 만든다.
+const stateDirs: string[] = [];
+const freshStateDir = () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-relay-'));
+  stateDirs.push(dir);
+  return dir;
+};
+
 const baseEnv = (extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({
   MIMI_SEED_APPROVAL: 'telegram',
+  MIMI_SEED_APPROVAL_STATE_DIR: freshStateDir(),
   MIMI_SEED_APPROVAL_TELEGRAM_TOKEN: TOKEN,
   MIMI_SEED_APPROVAL_TELEGRAM_CHAT_ID: String(OWNER),
   MIMI_SEED_APPROVAL_WAIT_SECONDS: '0',
@@ -129,6 +144,7 @@ async function boot(env: NodeJS.ProcessEnv = baseEnv()) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  for (const dir of stateDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
 describe('텔레그램 승인 — 설정', () => {
@@ -354,5 +370,107 @@ describe('텔레그램 승인 — 실패', () => {
     expect(r?.content[0]).toMatchObject({ text: expect.stringMatching(/^⏳/) });
     expect(tg.of('sendMessage')).toHaveLength(2);
     expect(tg.of('editMessageReplyMarkup').length + tg.of('editMessageText').length).toBeGreaterThan(0);
+  });
+});
+
+describe('텔레그램 승인 — 봇 하나를 여러 서버가 함께 쓴다', () => {
+  // 서로 다른 McpServer = 서로 다른 상태. 같은 상태 폴더를 쓰면 같은 PC 의 두 mimi-seed 프로세스와 같다.
+  const callFor = (id: string) => ({
+    name: 'store_delete', title: 'Store delete', args: { id, confirm: true }, argLines: [`  id: "${id}"`], truncated: false,
+  });
+  const pending = /^⏳/;
+  const text = (r: Awaited<ReturnType<typeof requestTelegramApproval>>) => (r?.content[0] as { text: string } | undefined)?.text;
+  const requestIdOf = (msg: Sent) => msg.body.reply_markup!.inline_keyboard[0][0].callback_data.slice(2);
+  const closes = (tg: ReturnType<typeof fakeTelegram>, messageId: number) =>
+    [...tg.of('editMessageText'), ...tg.of('editMessageReplyMarkup')].filter((c) => (c.body as { message_id?: number }).message_id === messageId);
+
+  async function twoServers() {
+    const tg = fakeTelegram();
+    const env = baseEnv();
+    const a = new McpServer({ name: 'server-a', version: '0' });
+    const b = new McpServer({ name: 'server-b', version: '0' });
+    // B 가 묻고 답 없이 끝난다 (기다림 0초).
+    expect(text(await requestTelegramApproval(b, callFor('b-call'), { env }))).toMatch(pending);
+    const bMessage = tg.sent[0];
+    return { tg, env, a, b, bMessage, dir: path.join(env.MIMI_SEED_APPROVAL_STATE_DIR!, TOKEN.split(':')[0]) };
+  }
+
+  it('A 가 받은 B 의 승인은 B 에게 넘어가고, A 는 B 의 메시지를 닫지 않는다', async () => {
+    const { tg, env, a, b, bMessage } = await twoServers();
+    tg.press({ verb: 'a' }, bMessage);
+    // A 가 자기 요청을 기다리며 묻다가 B 의 응답을 받는다.
+    expect(text(await requestTelegramApproval(a, callFor('a-call'), { env }))).toMatch(pending);
+    expect(closes(tg, bMessage.messageId)).toHaveLength(0);
+    expect(tg.of('answerCallbackQuery')).toHaveLength(0);
+    // B 가 같은 호출을 다시 하면 우편함의 승인으로 한 번 실행된다.
+    expect(await requestTelegramApproval(b, callFor('b-call'), { env })).toBeNull();
+    expect(closes(tg, bMessage.messageId).length).toBeGreaterThan(0);
+  });
+
+  it('서명이 맞지 않는 우편함은 무시하고 지운다 — 파일을 만드는 것만으로 승인되지 않는다', async () => {
+    const { env, b, bMessage, dir } = await twoServers();
+    const id = requestIdOf(bMessage);
+    const file = path.join(dir, 'inbox', `${id}.json`);
+    const cq = { id: 'cq-forged', from: { id: OWNER }, message: { message_id: bMessage.messageId, chat: { id: OWNER } }, data: `a:${id}` };
+    fs.writeFileSync(file, JSON.stringify({ body: JSON.stringify({ id, cq }), sig: '00'.repeat(32) }));
+    expect(text(await requestTelegramApproval(b, callFor('b-call'), { env }))).toMatch(pending);
+    expect(fs.existsSync(file)).toBe(false);
+  });
+
+  it('끝난 요청에 다시 온 응답(폴러가 죽어 재전송)은 아무 일도 하지 않는다', async () => {
+    const { tg, env, a, b, bMessage } = await twoServers();
+    tg.press({ verb: 'a' }, bMessage);
+    expect(await requestTelegramApproval(b, callFor('b-call'), { env })).toBeNull();
+    const before = closes(tg, bMessage.messageId).length;
+    const answered = tg.of('answerCallbackQuery').length;
+    tg.press({ verb: 'a' }, bMessage); // 같은 버튼 응답이 다시 온다
+    await requestTelegramApproval(a, callFor('a-call'), { env });
+    expect(closes(tg, bMessage.messageId)).toHaveLength(before);
+    expect(tg.of('answerCallbackQuery')).toHaveLength(answered);
+  });
+
+  it('주인이 죽은 요청의 버튼은 만료로 답하고 내린다', async () => {
+    const { tg, env, a, bMessage, dir } = await twoServers();
+    const marker = path.join(dir, 'owners', `${requestIdOf(bMessage)}.json`);
+    const owner = JSON.parse(fs.readFileSync(marker, 'utf8')) as Record<string, unknown>;
+    fs.writeFileSync(marker, JSON.stringify({ ...owner, pid: 2 ** 31 - 2 })); // 없는 프로세스
+    tg.press({ verb: 'a' }, bMessage);
+    await requestTelegramApproval(a, callFor('a-call'), { env });
+    expect(closes(tg, bMessage.messageId).length).toBeGreaterThan(0);
+    expect(tg.of('answerCallbackQuery')).toHaveLength(1);
+  });
+
+  it('다른 서버가 묻고 있으면 텔레그램에 묻지 않고 우편함만 본다', async () => {
+    const { tg, env, a, dir } = await twoServers();
+    const polls = tg.of('getUpdates').length;
+    fs.writeFileSync(path.join(dir, 'poller.json'), JSON.stringify({ pid: process.pid, instance: 'someone-else', at: Date.now() }));
+    expect(text(await requestTelegramApproval(a, callFor('a-call'), { env }))).toMatch(pending);
+    expect(tg.of('getUpdates')).toHaveLength(polls);
+  });
+
+  it('폴러가 죽었거나 오래 조용하면 이어받아 묻는다', async () => {
+    const { tg, env, a, dir } = await twoServers();
+    const polls = tg.of('getUpdates').length;
+    fs.writeFileSync(path.join(dir, 'poller.json'), JSON.stringify({ pid: 2 ** 31 - 2, instance: 'dead', at: Date.now() }));
+    await requestTelegramApproval(a, callFor('a-call'), { env });
+    fs.writeFileSync(path.join(dir, 'poller.json'), JSON.stringify({ pid: process.pid, instance: 'quiet', at: Date.now() - 60_000 }));
+    await requestTelegramApproval(a, callFor('a-call-2'), { env });
+    expect(tg.of('getUpdates')).toHaveLength(polls + 2);
+  });
+
+  it('409 가 이 PC 의 살아 있는 다른 서버 때문이면 실패가 아니라 우편함으로 물러난다', async () => {
+    const { tg, env, a, dir } = await twoServers();
+    tg.failGetUpdates({ status: 409, code: 409, description: 'Conflict: terminated by other getUpdates request' });
+    // 묻는 도중에 다른 서버가 폴러가 된다.
+    tg.onGetUpdates(() => fs.writeFileSync(path.join(dir, 'poller.json'), JSON.stringify({ pid: process.pid, instance: 'other', at: Date.now() })));
+    expect(text(await requestTelegramApproval(a, callFor('a-call'), { env }))).toMatch(pending);
+  });
+
+  it('409 인데 이 PC 에 다른 폴러가 없으면 설정 문제로 알린다 (다른 컴퓨터·예전 버전·웹훅)', async () => {
+    const { tg, env, a } = await twoServers();
+    tg.failGetUpdates({ status: 409, code: 409, description: 'Conflict: terminated by other getUpdates request' });
+    const r = await requestTelegramApproval(a, callFor('a-call'), { env });
+    expect(r?.isError).toBe(true);
+    expect(text(r)).toMatch(/이 PC 밖/);
   });
 });

@@ -18,6 +18,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- One Telegram approval bot now serves every Mimi Seed server on the same computer — Claude Code and Codex, the main and the social server, every session. Give them all the same `MIMI_SEED_APPROVAL_TELEGRAM_TOKEN`: one process reads the bot's updates and hands each answer to the server that asked, through `~/.mimi-seed/telegram-approval/` (move it with `MIMI_SEED_APPROVAL_STATE_DIR`). Each server still checks the chat and the allowed users itself. Using that bot from another computer, from a Mimi Seed older than this release, or with a webhook still conflicts — update every server before they share a bot.
+
+### Tool changes
+
+- none
+
 ## [0.31.0] - 2026-12-03
 
 ### Added
