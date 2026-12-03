@@ -83,7 +83,7 @@ internals; examples use placeholders (`com.example.app`, `<packageName>`). See t
 npm run build && npm test      # inside the package you changed
 npm run typecheck              # both packages, tests included — each `npm test` runs this first (tsup and the mcp-server build config skip tests)
 npm run plugin:check           # docs / skills / manifests / versions
-npm test                       # root: plugin drift + both package suites
+npm test                       # root: plugin drift + scripts/*.test.mjs guards + both package suites
 ```
 
 What each red test is telling you: [`docs/domain/testing.md`](docs/domain/testing.md).

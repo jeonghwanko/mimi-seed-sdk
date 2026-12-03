@@ -119,7 +119,8 @@ npm run plugin:check
 npm test
 ```
 
-The root `npm test` checks Codex plugin drift and runs both package test suites. The root `npm run build` is a
+The root `npm test` checks Codex plugin drift, runs the `scripts/*.test.mjs` repository guards (`npm run
+test:scripts`, e.g. each package's lockfile root against its `package.json`), and runs both package test suites. The root `npm run build` is a
 bootstrap operation that installs and builds both packages; prefer package-scoped builds during normal edits.
 
 `packages/cli` builds with `tsup`, which does **not** type-check, and the `packages/mcp-server` build config
