@@ -1,5 +1,7 @@
 # TikTok Business Organic API 설정
 
+> TikTok 도구는 별도 소셜 MCP 서버에 있다 — 한 번 등록한다: [소셜 서버 등록](user-guide/social.ko.md#0-소셜-서버-등록).
+
 이 문서는 Mimi Seed의 `tiktok_business_*` 도구로 **소유한 TikTok Business Account**에 공개 영상을
 게시하기 위한 최초 연결 절차를 설명한다. 광고용 Marketing API 장기 토큰이나 일반
 `developers.tiktok.com` Login Kit 설정과는 다른 흐름이다.

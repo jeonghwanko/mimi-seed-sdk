@@ -1,5 +1,7 @@
 # Social setup checklist
 
+> Posting tools are a separate MCP server — register it once: [Register the social server](social.md#0-register-the-social-server).
+
 One page for the first-time setup of the posting channels: YouTube, Facebook, Instagram, Threads, and TikTok.
 Set up only the ones you will post to. Each step links to the full instructions in the
 [credential reference](../credentials.md).

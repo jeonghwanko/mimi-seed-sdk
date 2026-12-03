@@ -22,8 +22,10 @@ function run(args: string[]) {
 
 describe('mimi-seed tools', () => {
   it('기본은 메인 서버 메뉴 — 소셜 서비스는 고를 수 없다', () => {
-    const r = run(['--select', 'threads']);
-    expect(r.status).toBe(1);
+    expect(run(['--select', 'threads']).status).toBe(1);
+  }, 120_000);
+
+  it('기본 메뉴에서 메인 서버의 서비스는 고를 수 있다', () => {
     expect(run(['--select', 'ga4']).stdout).toContain('ga4_run_report');
   }, 120_000);
 

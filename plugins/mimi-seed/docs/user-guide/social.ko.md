@@ -29,8 +29,10 @@ claude mcp add mimi-seed-social -s user -- npx -y @yoonion/mimi-seed-mcp@latest 
 `social_status` 로 한다. YouTube 로그인과 영상 제작은 메인 서버에 그대로 있다. 소셜 서버는 `social_publish` 의
 `youtube` 대상에만 그 로그인을 쓴다.
 
-`MIMI_SEED_APPROVAL=telegram` 을 쓰면 소셜 서버에는 **승인 봇을 따로** 둔다. 텔레그램은 한 봇의 업데이트를 한
-프로세스만 읽게 한다.
+**설정은 따로다.** `env` 는 등록마다 따로라 소셜 서버는 메인 서버의 설정을 물려받지 않는다. `MIMI_SEED_APPROVAL`
+(과 `MIMI_SEED_APPROVAL_TELEGRAM_*` 변수)을 소셜 서버에도 넣는다 — 안 넣으면 기본값 `auto` 로 돌아, 봇의 공개 게시가
+에이전트의 `confirm` 만으로 나간다. 지금 모드는 `social_status` 가 보여 준다. `telegram` 이면 소셜 서버에는 **승인 봇을
+따로** 둔다. 텔레그램은 한 봇의 업데이트를 한 프로세스만 읽게 한다.
 
 ## 1. 계정 연결
 

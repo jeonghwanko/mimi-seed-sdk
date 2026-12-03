@@ -29,8 +29,11 @@ Its tools appear under that registration name (for example `mcp__mimi-seed-socia
 Check its connections with `social_status`. YouTube login and video production stay on the main server; the
 social server only uses the YouTube login for the `youtube` target of `social_publish`.
 
-If you use `MIMI_SEED_APPROVAL=telegram`, give the social server **its own approval bot**: Telegram lets only
-one process read a bot's updates.
+**Its settings are separate.** `env` belongs to each registration, so the social server does not inherit the main
+server's. Set `MIMI_SEED_APPROVAL` (and its `MIMI_SEED_APPROVAL_TELEGRAM_*` variables) on the social server too —
+otherwise it runs in the default `auto` mode and a bot's public posts go out on the agent's `confirm` alone.
+`social_status` shows the mode it is in. With `telegram`, give the social server **its own approval bot**: Telegram
+lets only one process read a bot's updates.
 
 ## 1. Connect accounts
 
