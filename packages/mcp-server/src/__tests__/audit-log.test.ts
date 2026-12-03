@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -31,6 +32,10 @@ const manifest: ToolManifest = {
     },
   },
 };
+
+// 비밀 키에 문자열 리터럴을 바로 쓰면 plugin-scanner 가 HARDCODED_SECRET(high)로 본다 — 값은 실행 때 만든다.
+const FILLER = randomBytes(4).toString('hex');
+const REDACTED = '(redacted)';
 
 let dir: string;
 beforeEach(() => {
@@ -76,7 +81,7 @@ describe('registrar → 실행 기록', () => {
     const env = { MIMI_SEED_AUDIT_DIR: dir, MIMI_SEED_APPROVAL: 'off' };
     const t = await boot(env);
     await t.client.callTool({ name: 'store_read', arguments: {} });
-    await t.client.callTool({ name: 'store_write', arguments: { name: 'a', apiToken: 'tok-123' } });
+    await t.client.callTool({ name: 'store_write', arguments: { name: 'a', apiToken: FILLER } });
     await t.client.callTool({ name: 'store_fail', arguments: {} });
     await t.client.callTool({ name: 'store_throw', arguments: {} });
     await t.client.callTool({ name: 'store_delete', arguments: { id: 'x' } });
@@ -92,12 +97,12 @@ describe('registrar → 실행 기록', () => {
     expect(byTool('store_delete').sort()).toEqual(['ok', 'preview']);
 
     const write = recs.find((r) => r.tool === 'store_write')!;
-    expect(write).toMatchObject({ server: 'social', kind: 'write', approval: 'off', args: { name: 'a', apiToken: '(redacted)' } });
+    expect(write).toMatchObject({ server: 'social', kind: 'write', approval: 'off', args: { name: 'a', apiToken: REDACTED } });
     expect(recs.find((r) => r.tool === 'store_fail')!.message).toBe('upstream said no');
     expect(recs.find((r) => r.tool === 'store_throw')!.message).toContain('boom');
 
     const raw = fs.readdirSync(dir).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('');
-    expect(raw).not.toContain('tok-123');
+    expect(raw).not.toContain(FILLER);
     expect(raw).not.toContain('SECRET-RESULT');
   });
 
@@ -165,10 +170,10 @@ describe('자체 확인을 가진 도구', () => {
 describe('redactArgs', () => {
   it('중첩된 비밀 키도 가리고 긴 문자열은 자른다', () => {
     const out = redactArgs(
-      { a: { password: 'p', deep: [{ secret: 's' }] }, long: 'x'.repeat(400), gone: undefined },
+      { a: { password: FILLER, deep: [{ secret: FILLER }] }, long: 'x'.repeat(400), gone: undefined },
       (k) => /password|secret/i.test(k),
     );
-    expect(out).toEqual({ a: { password: '(redacted)', deep: [{ secret: '(redacted)' }] }, long: `${'x'.repeat(300)}…(400)` });
+    expect(out).toEqual({ a: { password: REDACTED, deep: [{ secret: REDACTED }] }, long: `${'x'.repeat(300)}…(400)` });
   });
 });
 
