@@ -37,7 +37,7 @@ export function buildSocialServer(version: string, options: { env?: NodeJS.Proce
   for (const warning of toolsets.warnings) console.error(`[mimi-seed-social] ${warning}`);
   const toolLang = options.lang ?? resolveLang();
   const translate = toolTextTranslator(toolLang);
-  const registrar = createToolRegistrar(server, { manifest, toolsets, translate, env });
+  const registrar = createToolRegistrar(server, { manifest, toolsets, translate, env, serverId: 'social' });
 
   registerSocialStatusTools(registrar);
   registerFacebookTools(registrar);

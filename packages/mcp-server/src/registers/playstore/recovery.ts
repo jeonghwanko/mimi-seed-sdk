@@ -11,6 +11,7 @@ import {
 } from '../../playstore/messages.js';
 import { playstore } from './shared.js';
 import { catalog } from '#core/lang.js';
+import { previewWhen, unconfirmed } from '../../lib/audit-log.js';
 
 const M = catalog(
   {
@@ -55,6 +56,7 @@ export function registerRecoveryTools(server: ToolRegistrar) {
     },
   );
 
+  previewWhen('playstore_create_recovery_action', unconfirmed);
   server.tool(
     'playstore_create_recovery_action',
     [
@@ -92,6 +94,7 @@ export function registerRecoveryTools(server: ToolRegistrar) {
     },
   );
 
+  previewWhen('playstore_deploy_recovery_action', unconfirmed);
   server.tool(
     'playstore_deploy_recovery_action',
     [
@@ -114,6 +117,7 @@ export function registerRecoveryTools(server: ToolRegistrar) {
     },
   );
 
+  previewWhen('playstore_cancel_recovery_action', unconfirmed);
   server.tool(
     'playstore_cancel_recovery_action',
     [

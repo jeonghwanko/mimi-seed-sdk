@@ -17,6 +17,7 @@ import {
 } from '../android/messages.js';
 import { textResult } from '../lib/mcp-response.js';
 import { catalog } from '#core/lang.js';
+import { previewWhen, unconfirmed } from '../lib/audit-log.js';
 
 const M = catalog(
   {
@@ -145,6 +146,7 @@ export function registerAndroidTools(server: ToolRegistrar) {
   );
 
   // ── 2. Play SA JSON → Jenkins 업로드 ─────────────────────────────────────
+  previewWhen('jenkins_upload_playstore_sa', unconfirmed);
   server.tool(
     'jenkins_upload_playstore_sa',
     [

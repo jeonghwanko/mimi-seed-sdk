@@ -7,6 +7,7 @@ import { requireAuth } from '../helpers.js';
 import { friendlyGoogleError } from '../lib/google-errors.js';
 import { wrapDomain } from '../lib/wrap-domain.js';
 import { jsonResult } from '../lib/mcp-response.js';
+import { previewWhen, unconfirmed } from '../lib/audit-log.js';
 
 const ga4 = wrapDomain(ga4Raw, (err) => friendlyGoogleError(err));
 
@@ -111,6 +112,7 @@ export function registerGa4Tools(server: ToolRegistrar) {
     },
   );
 
+  previewWhen('ga4_create_bigquery_link', unconfirmed);
   server.tool(
     'ga4_create_bigquery_link',
     'GA4 → BigQuery export 링크 생성. confirm 생략/false 시 읽기 전용 계획만 반환하고, confirm: true 일 때만 계획을 재검사한 뒤 생성한다. 기존 링크가 있으면 no-op.',

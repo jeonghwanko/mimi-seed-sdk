@@ -11,6 +11,7 @@ import { readDataSafetyCsv } from '../../playstore/data-safety.js';
 import { dataSafetyDryRunLines, dataSafetyUploadedLines } from '../../playstore/messages.js';
 import { playstore } from './shared.js';
 import { catalog } from '#core/lang.js';
+import { previewWhen, unconfirmed } from '../../lib/audit-log.js';
 
 const M = catalog(
   {
@@ -216,6 +217,7 @@ export function registerListingTools(server: ToolRegistrar) {
 
 /** playstore_upload_data_safety */
 export function registerDataSafetyTool(server: ToolRegistrar) {
+  previewWhen('playstore_upload_data_safety', unconfirmed);
   server.tool(
     'playstore_upload_data_safety',
     [

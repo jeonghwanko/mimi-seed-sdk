@@ -1,5 +1,17 @@
 /** auth 도구 · 파라미터 설명의 영어 — 키는 한국어 원문 (lib/tool-text.ts). 원문을 고치면 키도 고친다. */
 export default {
+  '쓰기·파괴적 도구의 실행 기록을 최신 것부터 읽는다 — 언제, 어느 서버(main/social)에서, 어떤 도구를, 어떤 인자로 불렀고 결과가 무엇이었나(preview=dry-run만 · refused=승인 거절 · ok · error · threw). 인자의 비밀은 가려져 있고 결과 본문은 없다. 에이전트가 무엇을 바꿨는지 사람이 확인할 때 쓴다. 기록은 ~/.mimi-seed/audit (MIMI_SEED_AUDIT_DIR, 끄기: MIMI_SEED_AUDIT=off).':
+    'Read the execution log of write and destructive tools, newest first — when, on which server (main/social), which tool with which arguments, and the outcome (preview = dry-run only · refused = approval declined · ok · error · threw). Secrets in arguments are masked and result bodies are not kept. Use it to check what an agent changed. The log lives in ~/.mimi-seed/audit (MIMI_SEED_AUDIT_DIR; turn off with MIMI_SEED_AUDIT=off).',
+  '최근 며칠 (기본 7)':
+    'How many recent days (default 7)',
+  '도구 이름. _ 로 끝나면 접두어 (예: playstore_)':
+    'Tool name. Ending in _ means a prefix (e.g. playstore_)',
+  '이 결과만. preview·refused 는 아무것도 바뀌지 않은 호출, ok 는 도구가 성공을 돌려준 호출':
+    'Only these outcomes. preview and refused are calls that changed nothing; ok is a call the tool reported as successful',
+  '이 서버의 기록만':
+    'Only records from this server',
+  '최대 개수 (기본 50)':
+    'Max records (default 50)',
   '초기 설정, 전체 연결 확인 또는 인증 문제 진단에 사용합니다. 앱 운영 서비스(Google OAuth / Play SA / App Store / Jenkins / CI / Google Ads / BigQuery) 설정 상태를 한 번에 스캔해 ✅ / ❌ 트래픽 라이트 리포트와 번호 매긴 다음 단계를 반환합니다. 미설정 서비스마다 어떤 도구를 호출하면 되는지 구체적으로 알려줍니다.':
     'Use for initial setup, checking all connections, or diagnosing authentication problems. Scans the configuration status of the app-operations services (Google OAuth / Play SA / App Store / Jenkins / CI / Google Ads / BigQuery) at once and returns a ✅ / ❌ traffic-light report with numbered next steps. For each unconfigured service, it states specifically which tool to call.',
   'Google OAuth 로그인 링크를 발급하고 백그라운드 콜백 서버를 시작. 응답에 포함된 URL을 브라우저에서 열고 승인하면 localhost:9876으로 자동 콜백 → 토큰이 ~/.mimi-seed/tokens.json에 저장됨. 이후 playstore_*, firebase_*, admob_* 등 다른 MCP 도구 바로 호출 가능. domains 로 필요한 권한 도메인만 골라 요청 가능 (미지정 시 전체). 재로그인 시 기존 부여 권한은 유지되고 새 권한만 추가됨(incremental). 토큰 만료(invalid_rapt) / 재인증 필요 시 사용. 10분 내 완료해야 함.':

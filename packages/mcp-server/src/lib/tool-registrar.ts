@@ -7,6 +7,7 @@ import type { ToolManifest } from './package-root.js';
 import type { ToolsetSelection } from './toolsets.js';
 import { approvalMode, clientCanElicit, requestHumanApproval, type ApprovalMode } from './human-approval.js';
 import { telegramConfig } from './telegram-approval.js';
+import { appendAudit, isDeclaredPreview, oneLineMessage, redactArgs, type AuditOutcome } from './audit-log.js';
 
 /**
  * 도구 등록의 단일 관문.
@@ -27,6 +28,8 @@ import { telegramConfig } from './telegram-approval.js';
  *    실행되지 않는다.
  * 4. **폐기 예정 별칭** — manifest `deprecated` 의 옛 이름을 정식 도구의 스키마·핸들러로
  *    함께 등록한다 (설명에 [DEPRECATED …] 접두).
+ * 5. **실행 기록** — 쓰기·파괴적·`approval` 도구의 호출마다 결과(preview / refused / ok / error / threw)를
+ *    lib/audit-log.ts 에 한 줄 남긴다. 가드·승인보다 바깥에서 감싸 dry-run 과 거절도 남는다.
  *
  * manifest 에 없는 이름은 throw 한다 — manifest 가 곧 인벤토리이므로 빠지면 즉시 드러나야 한다.
  */
@@ -301,6 +304,20 @@ export interface ToolRegistrar {
 
 type AnyHandler = (args: Record<string, unknown>, extra: unknown) => CallToolResult | Promise<CallToolResult>;
 
+/**
+ * 한 호출 안에서 가드·승인 단계가 "실행하지 않은 이유" 를 기록 래퍼에게 넘기는 자리. 핸들러는 도구마다 하나라
+ * 호출별 상태를 클로저에 둘 수 없다 — SDK 가 호출마다 새로 만드는 `extra` 객체를 키로 쓴다.
+ */
+const callOutcome = new WeakMap<object, AuditOutcome>();
+const markOutcome = (extra: unknown, outcome: AuditOutcome) => {
+  if (extra !== null && typeof extra === 'object') callOutcome.set(extra, outcome);
+};
+
+const resultMessage = (result: CallToolResult) => {
+  const first = result.content?.find((c) => c.type === 'text');
+  return first && 'text' in first ? oneLineMessage(String(first.text)) : undefined;
+};
+
 export function createToolRegistrar(
   server: McpServer,
   options: {
@@ -313,6 +330,8 @@ export function createToolRegistrar(
     translate?: (text: string) => string;
     /** `MIMI_SEED_APPROVAL` 을 읽을 환경 (buildServer({ env }) 와 같은 것). 생략하면 process.env. */
     env?: NodeJS.ProcessEnv;
+    /** 실행 기록에 남길 서버 이름 ('main' | 'social'). */
+    serverId?: string;
   },
 ): ToolRegistrar {
   const { manifest, toolsets } = options;
@@ -330,6 +349,48 @@ export function createToolRegistrar(
     return meta;
   };
 
+  const serverId = options.serverId ?? 'main';
+
+  /** 읽기 도구는 남기지 않는다 — 바뀐 것이 없고, 호출이 많아 기록이 묻힌다. */
+  const audited = (meta: ToolMeta, handler: AnyHandler): AnyHandler => {
+    if (meta.kind === 'read' && !meta.approval) return handler;
+    return async (args, extra) => {
+      const started = Date.now();
+      const write = (outcome: AuditOutcome, message?: string) =>
+        appendAudit(
+          {
+            ts: new Date(started).toISOString(),
+            server: serverId,
+            tool: meta.name,
+            kind: meta.kind,
+            outcome,
+            approval: approvalMode(env),
+            args: redactArgs(args ?? {}, (key) => SECRET_KEY.test(key)),
+            ms: Date.now() - started,
+            ...(message ? { message } : {}),
+          },
+          env,
+        );
+      let result: CallToolResult;
+      try {
+        result = await handler(args, extra);
+      } catch (e) {
+        write('threw', oneLineMessage(e instanceof Error ? e.message : String(e)));
+        throw e;
+      }
+      // refused > error > preview > ok. preview 는 "아무것도 바뀌지 않았다" 의 보장이라 확실할 때만 — 레지스트라 가드가
+      // 막았거나, 도구가 previewWhen 으로 그 호출을 dry-run 이라고 선언했을 때.
+      const marked = extra !== null && typeof extra === 'object' ? callOutcome.get(extra) : undefined;
+      const outcome: AuditOutcome =
+        marked === 'refused' ? 'refused'
+        : result.isError ? 'error'
+        : marked === 'preview' || isDeclaredPreview(meta.name, args ?? {}) ? 'preview'
+        : 'ok';
+      write(outcome, outcome === 'ok' || outcome === 'preview' ? undefined : resultMessage(result));
+      return result;
+    };
+  };
+
   const register = (
     meta: ToolMeta,
     description: string,
@@ -341,7 +402,7 @@ export function createToolRegistrar(
     server.registerTool<ZodRawShapeCompat, ZodRawShapeCompat>(
       meta.name,
       { title: annotationsFor(meta).title, description, inputSchema: shape, outputSchema, annotations: annotationsFor(meta) },
-      handler,
+      audited(meta, handler),
     );
   };
 
@@ -392,7 +453,10 @@ export function createToolRegistrar(
         };
         finalDescription = `${t(description)} ${t(GUARD_DESCRIPTION)}`;
         finalHandler = async (args, extra) => {
-          if (args.confirm !== true) return confirmPreview(name, args);
+          if (args.confirm !== true) {
+            markOutcome(extra, 'preview');
+            return confirmPreview(name, args);
+          }
           return run(args, extra);
         };
       }
@@ -414,7 +478,11 @@ export function createToolRegistrar(
             { name, title, args, argLines: lines, truncated },
             { signal, mode: approvalMode(env), env },
           );
-          return refusal ?? gated(args, extra);
+          if (refusal) {
+            markOutcome(extra, 'refused');
+            return refusal;
+          }
+          return gated(args, extra);
         };
       }
 

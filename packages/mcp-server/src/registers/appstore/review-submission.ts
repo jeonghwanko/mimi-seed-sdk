@@ -7,6 +7,7 @@ import { appStoreRiskPolicyShape, releaseReadinessResult, releaseReadinessShape 
 import { textResult } from '../../lib/mcp-response.js';
 import { reviewSubmissionsText, submitForReviewDryRunText } from '../../appstore/messages.js';
 import { catalog } from '#core/lang.js';
+import { previewWhen, unconfirmed } from '../../lib/audit-log.js';
 
 const M = catalog(
   {
@@ -131,6 +132,7 @@ export function registerSubmitForReviewTools(server: ToolRegistrar) {
     releaseReadinessShape,
   );
 
+  previewWhen('appstore_submit_for_review', unconfirmed);
   server.tool(
     'appstore_submit_for_review',
     [

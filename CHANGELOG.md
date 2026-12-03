@@ -21,6 +21,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - Android vitals beyond rates: `playstore_list_vitals_issues` groups crashes and ANRs by cause (exception, location, report count, affected users, first and last version), `playstore_list_vitals_reports` returns individual reports with the stack trace, and `playstore_list_vitals_anomalies` lists the metric spans Play flagged as worse than usual. They use the same Play Developer Reporting API access as `playstore_get_statistics`.
+- Tool execution log: every call to a write or destructive tool (on both servers) is appended as one JSON line to `~/.mimi-seed/audit/tools-YYYY-MM.jsonl` — time, server, tool, arguments with secrets masked, and the outcome: `preview` (a dry-run — nothing changed), `refused` (approval declined — nothing changed), `ok` (the tool reported success), `error`, or `threw`. Result bodies are never kept. Read it with `mimi_seed_audit_log`. Move it with `MIMI_SEED_AUDIT_DIR`, or turn it off with `MIMI_SEED_AUDIT=off`; a log that can't be written never fails the call.
 
 ### Fixed
 
@@ -28,7 +29,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Tool changes
 
-- Added: `playstore_list_vitals_issues`, `playstore_list_vitals_reports`, `playstore_list_vitals_anomalies`.
+- Added: `playstore_list_vitals_issues`, `playstore_list_vitals_reports`, `playstore_list_vitals_anomalies`, `mimi_seed_audit_log`.
 
 ## [0.30.0] - 2026-12-03
 
