@@ -57,7 +57,8 @@ arguments and is used once. A request expires after 30 minutes.
 1. Create a bot with @BotFather **only for approvals** — not the bot your agent talks through. One bot serves every
    Mimi Seed server on this computer — Claude Code and Codex, main and social, every session: one of them reads the
    bot's updates and passes each answer to the server that asked. Don't use the same bot from another computer or
-   put a webhook on it. Each registration still needs these variables in its own `env`; the social server does not
+   put a webhook on it, and run every server as the same OS user without different `MIMI_SEED_APPROVAL_STATE_DIR`
+   values — that folder is how they share it. Each registration still needs these variables in its own `env`; the social server does not
    inherit the main server's.
 2. Send your new bot any message, so it may message you.
 3. Find your numeric user id (for example with a user-info bot) and set the MCP server's `env`:

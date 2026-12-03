@@ -417,7 +417,7 @@ describe('텔레그램 승인 — 봇 하나를 여러 서버가 함께 쓴다',
     expect(fs.existsSync(file)).toBe(false);
   });
 
-  it('끝난 요청에 다시 온 응답(폴러가 죽어 재전송)은 아무 일도 하지 않는다', async () => {
+  it('끝난 요청에 다시 온 응답(폴러가 죽어 재전송)은 메시지를 건드리지 않는다', async () => {
     const { tg, env, a, b, bMessage } = await twoServers();
     tg.press({ verb: 'a' }, bMessage);
     expect(await requestTelegramApproval(b, callFor('b-call'), { env })).toBeNull();
@@ -426,7 +426,7 @@ describe('텔레그램 승인 — 봇 하나를 여러 서버가 함께 쓴다',
     tg.press({ verb: 'a' }, bMessage); // 같은 버튼 응답이 다시 온다
     await requestTelegramApproval(a, callFor('a-call'), { env });
     expect(closes(tg, bMessage.messageId)).toHaveLength(before);
-    expect(tg.of('answerCallbackQuery')).toHaveLength(answered);
+    expect(tg.of('answerCallbackQuery')).toHaveLength(answered + 1); // 알림만 (버튼 스피너가 돌지 않게), 메시지는 그대로
   });
 
   it('주인이 죽은 요청의 버튼은 만료로 답하고 내린다', async () => {
@@ -472,5 +472,60 @@ describe('텔레그램 승인 — 봇 하나를 여러 서버가 함께 쓴다',
     const r = await requestTelegramApproval(a, callFor('a-call'), { env });
     expect(r?.isError).toBe(true);
     expect(text(r)).toMatch(/이 PC 밖/);
+  });
+
+  it('한 요청에 버튼이 여러 번 눌려도 처음 인정된 응답이 결정한다 — 거절 뒤 승인이 거절을 덮지 않는다', async () => {
+    const { tg, env, a, b, bMessage } = await twoServers();
+    tg.press({ verb: 'd' }, bMessage);
+    tg.press({ verb: 'a' }, bMessage);
+    await requestTelegramApproval(a, callFor('a-call'), { env }); // A 가 둘 다 B 의 우편함에 넣는다
+    expect(text(await requestTelegramApproval(b, callFor('b-call'), { env }))).toMatch(/거절/);
+  });
+
+  it('그룹의 다른 사람이 나중에 누른 버튼이 허용된 사람의 승인을 지우지 않는다', async () => {
+    const { tg, env, a, b, bMessage } = await twoServers();
+    tg.press({ verb: 'a' }, bMessage);
+    tg.press({ verb: 'd', userId: OWNER + 1 }, bMessage);
+    await requestTelegramApproval(a, callFor('a-call'), { env });
+    expect(await requestTelegramApproval(b, callFor('b-call'), { env })).toBeNull();
+  });
+
+  it('공유 위치는 처리한 뒤에 쓰고 뒤로 가지 않는다', async () => {
+    const { tg, env, a, bMessage, dir } = await twoServers();
+    tg.press({ verb: 'a' }, bMessage);
+    await requestTelegramApproval(a, callFor('a-call'), { env });
+    const offset = (JSON.parse(fs.readFileSync(path.join(dir, 'offset.json'), 'utf8')) as { offset: number }).offset;
+    expect(offset).toBeGreaterThan(0);
+    fs.writeFileSync(path.join(dir, 'offset.json'), JSON.stringify({ offset: offset + 100 }));
+    tg.press({ verb: 'a' }, bMessage);
+    await requestTelegramApproval(a, callFor('a-call'), { env });
+    expect((JSON.parse(fs.readFileSync(path.join(dir, 'offset.json'), 'utf8')) as { offset: number }).offset).toBe(offset + 100);
+  });
+
+  it('두 서버가 동시에 폴러가 돼 마지막에 쓴 쪽이 409 를 받아도, 한 번 다시 물어 실패하지 않는다', async () => {
+    const { tg, env, a } = await twoServers();
+    let first = true;
+    tg.onGetUpdates(() => {
+      if (!first) return tg.failGetUpdates(undefined);
+      first = false;
+      tg.failGetUpdates({ status: 409, code: 409, description: 'Conflict: terminated by other getUpdates request' });
+    });
+    expect(text(await requestTelegramApproval(a, callFor('a-call'), { env }))).toMatch(pending);
+    expect(tg.of('getUpdates').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('주인 표시를 남기지 못하면 묻지 않고 실패한다 — 자리를 차지하는 유령 요청이 남지 않는다', async () => {
+    const { tg, env, a, dir } = await twoServers();
+    const owners = path.join(dir, 'owners');
+    fs.rmSync(owners, { recursive: true, force: true });
+    fs.writeFileSync(owners, 'not a directory');
+    const sent = tg.sent.length;
+    const r = await requestTelegramApproval(a, callFor('a-call'), { env });
+    expect(r?.isError).toBe(true);
+    expect(tg.sent).toHaveLength(sent);
+    fs.rmSync(owners, { force: true });
+    fs.mkdirSync(owners);
+    expect(text(await requestTelegramApproval(a, callFor('a-call'), { env }))).toMatch(pending);
+    expect(tg.sent).toHaveLength(sent + 1);
   });
 });

@@ -13,12 +13,16 @@ import { CREDENTIAL_DIR_MODE, CREDENTIAL_FILE_MODE, writeFileAtomic } from '#cor
  *
  * - `owners/<id>.json`: 요청 주인 표시 (pid · 인스턴스 · 만료). 메시지를 보내기 **전에** 쓴다 — 버튼이 빨리 눌려도
  *   폴러가 주인을 찾는다. 주인이 살아 있지 않은 요청에만 폴러가 "만료" 로 답하고 버튼을 내린다.
- * - `inbox/<id>.json`: 전달된 버튼 응답 + HMAC 서명 (키는 봇 토큰에서 만든다). 서명이 틀린 파일은 무시하고 지운다 —
+ * - `inbox/<id>.<update_id>.json`: 전달된 버튼 응답 하나 + HMAC 서명 (키는 봇 토큰에서 만든다). 서명이 틀린 파일은 무시하고 지운다 —
  *   "이 폴더에 JSON 이 있다" 가 승인이 되지 않게.
  * - `offset`: 다음 `getUpdates` 위치. 우편함에 넣은 **뒤에** 올린다 — 폴러가 그 사이에 죽으면 다음 폴러가 같은
  *   업데이트를 다시 받고, 이미 끝난 요청에 대한 응답은 아무 일도 하지 않는다.
  * - `poller.json`: 지금 묻고 있는 프로세스와 그 마지막 시각. 살아 있는 다른 폴러가 있으면 묻지 않고 우편함만 본다.
- *   잠금이 아니라 안내다 — 둘이 동시에 물어도 텔레그램이 한쪽에 409 를 줄 뿐이고, 그쪽은 우편함으로 물러난다.
+ *   잠금이 아니라 안내다 — 둘이 동시에 물어도 텔레그램이 한쪽에 409 를 줄 뿐이고, 그쪽은 우편함으로 물러나거나
+ *   잠시 뒤 한 번 다시 묻는다.
+ *
+ * 이 파일의 함수는 파일 시스템 오류를 던진다. 부르는 쪽(telegram-approval.ts)이 감싸서, 공유 상태를 못 써도 도구
+ * 호출이 예외로 깨지지 않고 "실패" 나 "기다림" 으로 끝나게 한다.
  *
  * 위치: `~/.mimi-seed/telegram-approval/<봇 id>/` (`MIMI_SEED_APPROVAL_STATE_DIR` 로 바꾼다). 봇 id 는 토큰의 앞 숫자로,
  * 공개 정보다. 비밀이 아니므로 자격증명 규칙(암호화 봉투)은 쓰지 않고, 원자적 쓰기·0600 만 쓴다.
@@ -127,26 +131,42 @@ export function ownerState(r: Relay, id: string, now: number): 'live' | 'done' |
 
 const sign = (r: Relay, body: string) => createHmac('sha256', r.key).update(body).digest('hex');
 
-export function putInbox(r: Relay, id: string, cq: RelayCallback): void {
-  const body = JSON.stringify({ id, cq });
-  writeState(path.join(r.dir, 'inbox', `${id}.json`), { body, sig: sign(r, body) });
+/**
+ * 버튼 응답 하나를 주인의 우편함에 넣는다. 응답마다 파일이 따로다 (`<id>.<update_id>.json`) — 한 요청에 눌린 버튼이
+ * 여럿이어도(그룹의 다른 사람, 거절 뒤 승인) 뒤의 것이 앞의 것을 덮지 않고, 주인은 눌린 순서대로 처리한다.
+ */
+export function putInbox(r: Relay, id: string, updateId: number, cq: RelayCallback): void {
+  const body = JSON.stringify({ id, updateId, cq });
+  writeState(path.join(r.dir, 'inbox', `${id}.${updateId}.json`), { body, sig: sign(r, body) });
 }
 
-/** 이 요청 앞으로 온 버튼 응답을 꺼낸다 (꺼내면 지운다). 서명이 맞지 않으면 지우고 없는 것으로 본다. */
-export function takeInbox(r: Relay, id: string): RelayCallback | undefined {
-  const file = path.join(r.dir, 'inbox', `${id}.json`);
-  const entry = readJson(file) as { body?: unknown; sig?: unknown } | undefined;
-  if (!entry) return undefined;
-  removeQuietly(file);
-  if (typeof entry.body !== 'string' || typeof entry.sig !== 'string') return undefined;
-  const want = Buffer.from(sign(r, entry.body), 'hex');
-  const got = Buffer.from(entry.sig, 'hex');
-  if (got.length !== want.length || !timingSafeEqual(got, want)) {
-    process.stderr.write(`[mimi-seed] telegram approval: dropped an unsigned relay entry for ${id}\n`);
-    return undefined;
+/** 이 요청 앞으로 온 버튼 응답을 눌린 순서대로 꺼낸다 (꺼내면 지운다). 서명이 맞지 않는 것은 지우고 건너뛴다. */
+export function takeInbox(r: Relay, id: string): RelayCallback[] {
+  const inbox = path.join(r.dir, 'inbox');
+  let names: string[];
+  try {
+    names = fs.readdirSync(inbox);
+  } catch (e) {
+    if (isCode(e, 'ENOENT')) return []; // 폴더가 지워졌다 — 받은 응답이 없다
+    throw e;
   }
-  const parsed = JSON.parse(entry.body) as { id?: unknown; cq?: RelayCallback };
-  return parsed.id === id ? parsed.cq : undefined;
+  const found: { updateId: number; cq: RelayCallback }[] = [];
+  // 쓰는 도중의 임시 파일(….json.<pid>.<uuid>.tmp)은 .json 으로 끝나지 않아 걸러진다.
+  for (const name of names.filter((n) => n.startsWith(`${id}.`) && n.endsWith('.json'))) {
+    const file = path.join(inbox, name);
+    const entry = readJson(file) as { body?: unknown; sig?: unknown } | undefined;
+    removeQuietly(file);
+    if (!entry || typeof entry.body !== 'string' || typeof entry.sig !== 'string') continue;
+    const want = Buffer.from(sign(r, entry.body), 'hex');
+    const got = Buffer.from(entry.sig, 'hex');
+    if (got.length !== want.length || !timingSafeEqual(got, want)) {
+      process.stderr.write(`[mimi-seed] telegram approval: dropped an unsigned relay entry for ${id}\n`);
+      continue;
+    }
+    const parsed = JSON.parse(entry.body) as { id?: unknown; updateId?: unknown; cq?: RelayCallback };
+    if (parsed.id === id && typeof parsed.updateId === 'number' && parsed.cq) found.push({ updateId: parsed.updateId, cq: parsed.cq });
+  }
+  return found.sort((a, b) => a.updateId - b.updateId).map((f) => f.cq);
 }
 
 // ── getUpdates 위치 ─────────────────────────────────────────────────────────
@@ -156,8 +176,9 @@ export function readOffset(r: Relay): number {
   return typeof v?.offset === 'number' && Number.isInteger(v.offset) && v.offset >= 0 ? v.offset : 0;
 }
 
+/** 위치는 앞으로만 간다 — 느린 폴러가 뒤늦게 더 작은 값을 써서 처리한 응답을 다시 받게 하지 않는다. */
 export function writeOffset(r: Relay, offset: number): void {
-  writeState(path.join(r.dir, 'offset.json'), { offset });
+  writeState(path.join(r.dir, 'offset.json'), { offset: Math.max(offset, readOffset(r)) });
 }
 
 // ── 폴러 ──────────────────────────────────────────────────────────────────
@@ -196,7 +217,10 @@ export function pruneRelay(r: Relay, now: number): void {
     for (const name of names) {
       const file = path.join(r.dir, sub, name);
       try {
-        if (sub === 'owners') {
+        if (name.endsWith('.tmp')) {
+          // 다른 프로세스가 쓰는 도중일 수 있다 (막 만든 임시 파일은 비어 있어 깨진 파일처럼 읽힌다) — 오래된 것만 지운다.
+          if (now - fs.statSync(file).mtimeMs > LEFTOVER_MS) removeQuietly(file);
+        } else if (sub === 'owners') {
           // 끝남 표시는 다시 오는 업데이트를 막으려고 조금 더 둔다.
           const o = readJson(file) as { expiresAt?: unknown } | undefined;
           if (!o || typeof o.expiresAt !== 'number' || o.expiresAt + (LEFTOVER_MS - REQUEST_LIFETIME_MS) <= now) removeQuietly(file);

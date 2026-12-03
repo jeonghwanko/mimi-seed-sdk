@@ -5,6 +5,7 @@ import { catalog } from '#core/lang.js';
 import { fetchWithTimeout } from './http.js';
 import { callKey, DECLINE_COOLDOWN_MS, oneLine, type ApprovalCall } from './human-approval.js';
 import {
+  APPROVAL_STATE_DIR_ENV,
   beatPoller,
   dropOwner,
   finishOwner,
@@ -264,17 +265,33 @@ function relayOf(st: TgState, cfg: TelegramConfig, env: NodeJS.ProcessEnv): Rela
   return st.relay;
 }
 
+/**
+ * 공유 상태(lib/telegram-relay.ts) 작업을 감싼다. 디스크가 잠겼거나(Windows 백신·색인기) 가득 찼거나 쓸 수 없어도
+ * 도구 호출이 예외로 깨지지 않게, stderr 에 남기고 `fallback` 을 쓴다. 승인 쪽으로 기우는 fallback 은 없다 —
+ * 놓친 응답은 "기다림" 으로, 못 읽은 주인은 "건드리지 않음" 으로 끝난다.
+ */
+function shared<T>(what: string, fn: () => T, fallback: T): T {
+  try {
+    return fn();
+  } catch (e) {
+    process.stderr.write(`[mimi-seed] telegram approval: could not ${what} (${e instanceof Error ? e.message : String(e)})\n`);
+    return fallback;
+  }
+}
+
 /** 요청을 이 프로세스에서 지운다. 공유 표시는 "끝남" 으로 남겨, 다시 오는 같은 버튼 응답이 아무 일도 하지 않게 한다. */
 function forget(st: TgState, req: TgRequest) {
   if (st.byKey.get(req.key) === req) st.byKey.delete(req.key);
   st.byId.delete(req.id);
-  if (st.relay) finishOwner(st.relay, req.id, req.expiresAt);
+  const relay = st.relay;
+  if (relay) shared('mark a request finished', () => finishOwner(relay, req.id, req.expiresAt), undefined);
 }
 
 /** 수명이 다한 요청을 버리고 그 메시지의 버튼을 내린다 (실패해도 무시 — 버튼을 눌러도 만료로 답한다). */
 function prune(cfg: TelegramConfig, st: TgState, t: number) {
   for (const [k, until] of st.refusedUntil) if (until <= t) st.refusedUntil.delete(k);
-  if (st.relay) pruneRelay(st.relay, t);
+  const relay = st.relay;
+  if (relay) shared('prune the shared approval state', () => pruneRelay(relay, t), undefined);
   for (const req of [...st.byKey.values()]) {
     if (req.expiresAt > t) continue;
     forget(st, req);
@@ -311,18 +328,25 @@ async function answerCallback(cfg: TelegramConfig, id: string, text: string) {
 const CALLBACK_DATA = /^([ad]):([0-9a-f]{16})$/;
 const displayName = (u: TgUser) => oneLine(u.username ? `@${u.username}` : u.first_name || String(u.id)).slice(0, 64);
 
-async function handleCallback(cfg: TelegramConfig, st: TgState, cq: TgCallback, t: number) {
+/** `updateId` 는 폴러가 텔레그램에서 직접 받은 응답에만 있다 (우편함에서 꺼낸 응답에는 없다 — 그건 늘 이 서버 것이다). */
+async function handleCallback(cfg: TelegramConfig, st: TgState, cq: TgCallback, t: number, updateId?: number) {
   const m = T();
   const match = CALLBACK_DATA.exec(cq.data ?? '');
   if (!match) return;
   const [, verb, id] = match;
   const req = st.byId.get(id);
-  if (!req) {
+  const relay = st.relay;
+  if (!req && relay) {
     // 이 서버의 요청이 아니다. 같은 봇을 쓰는 다른 서버가 기다리면 그 우편함으로 넘긴다 — 누른 사람 검사와 결정은
-    // 그 주인이 자기 설정으로 한다. 끝난 요청에 다시 온 응답(폴러가 죽어 재전송)은 무시한다.
-    const owner = st.relay ? ownerState(st.relay, id, t) : 'none';
-    if (owner === 'live') return putInbox(st.relay!, id, cq);
-    if (owner === 'done') return;
+    // 그 주인이 자기 설정으로 한다. 끝난 요청에 다시 온 응답(폴러가 죽어 재전송)은 알림만 답하고 메시지는 두며,
+    // 주인 표시를 못 읽으면 남의 메시지일 수 있으니 아무것도 건드리지 않는다.
+    const owner = shared('read a request owner', () => ownerState(relay, id, t), 'unknown' as const);
+    if (owner === 'live') {
+      if (updateId !== undefined) shared('relay a button press', () => putInbox(relay, id, updateId, cq), undefined);
+      return;
+    }
+    if (owner === 'unknown') return;
+    if (owner === 'done') return answerCallback(cfg, cq.id, m.toastExpired);
   }
   // 채팅과 누른 사람을 둘 다 본다 — 승인 봇을 다른 채팅에 끌어들이거나, 그룹의 다른 사람이 누른 버튼은 인정하지 않는다.
   // 다른 서버의 폴러가 넘겨 준 응답도 여기서 이 서버의 설정으로 다시 검사한다.
@@ -360,10 +384,13 @@ async function drainInbox(cfg: TelegramConfig, st: TgState, now: () => number) {
   const relay = st.relay!;
   for (const req of [...st.byId.values()]) {
     if (req.status !== 'pending') continue;
-    const cq = takeInbox(relay, req.id);
-    if (cq) await handleCallback(cfg, st, cq, now());
+    // 눌린 순서대로 — 처음 인정된 응답이 결정하고, 뒤의 것은 "이미 끝남" 알림만 받는다 (직접 받을 때와 같다).
+    for (const cq of shared('read the approval inbox', () => takeInbox(relay, req.id), [])) await handleCallback(cfg, st, cq, now());
   }
 }
+
+/** 한 번 물러난 뒤 다시 묻기 전에 쉬는 시간 (무작위 — 동시에 폴러가 된 두 서버가 또 겹치지 않게). */
+const CONFLICT_RETRY_MS = () => 200 + Math.floor(Math.random() * 600);
 
 /** 폴러가 아닐 때 다음 확인까지 쉬는 시간. 다른 폴러가 넘겨 준 응답을 이 간격으로 본다. */
 const RELAY_CHECK_MS = 1000;
@@ -383,33 +410,50 @@ function pollOnce(cfg: TelegramConfig, st: TgState, timeoutSeconds: number, now:
       await drainInbox(cfg, st, now);
     }
   };
+  // 표시를 못 읽으면 "다른 폴러 없음" 으로 보고 직접 묻는다 — 겹치면 409 처리로 돌아온다.
+  const otherActive = () => shared('read the poller marker', () => otherPollerActive(relay, now()), false);
+  const beat = () => shared('mark this process as the poller', () => beatPoller(relay, now()), undefined);
+  const is409 = (e: unknown) => e instanceof TelegramError && e.code === 409;
   st.poll = (async () => {
     await drainInbox(cfg, st, now);
-    if (otherPollerActive(relay, now())) return waitForOther();
-    beatPoller(relay, now());
-    const offset = Math.max(st.offset, readOffset(relay));
-    let updates: TgUpdate[];
-    try {
-      updates = await telegram<TgUpdate[]>(
+    if (otherActive()) return waitForOther();
+    beat();
+    const offset = Math.max(st.offset, shared('read the shared offset', () => readOffset(relay), 0));
+    const ask = () =>
+      telegram<TgUpdate[]>(
         cfg,
         'getUpdates',
         { offset, timeout: timeoutSeconds, allowed_updates: ['callback_query'] },
         timeoutSeconds * 1000 + API_TIMEOUT_MS,
       );
+    let updates: TgUpdate[];
+    try {
+      updates = await ask();
     } catch (e) {
-      // 409: 다른 getUpdates 가 겹쳤다. 그게 이 PC 의 살아 있는 다른 서버라면 그쪽에 맡기고 우편함으로 물러난다.
-      // 아니면(다른 컴퓨터·예전 버전·웹훅) 실제 설정 문제다 — 그대로 실패로 알린다.
-      if (e instanceof TelegramError && e.code === 409 && otherPollerActive(relay, now())) return waitForOther();
-      throw e;
+      // 409: 다른 getUpdates 와 겹쳤다. 이 PC 의 다른 서버가 거의 같은 때 폴러가 됐을 수 있다 (둘 다 "폴러 없음" 을 보고
+      // 각자 표시를 썼다 — 마지막에 쓴 쪽이 409 를 받으면 표시는 자기 것이다). 살아 있는 다른 폴러가 보이면 맡기고,
+      // 아니면 잠시 뒤 **한 번만** 다시 묻는다. 그래도 409 면 이 PC 밖(다른 컴퓨터·예전 버전·웹훅)의 문제다.
+      if (!is409(e)) throw e;
+      if (otherActive()) return waitForOther();
+      await sleep(CONFLICT_RETRY_MS());
+      if (otherActive()) return waitForOther();
+      beat();
+      try {
+        updates = await ask();
+      } catch (e2) {
+        if (is409(e2) && otherActive()) return waitForOther();
+        throw e2;
+      }
     }
     let next = offset;
     for (const u of updates) {
       next = Math.max(next, u.update_id + 1);
-      if (u.callback_query) await handleCallback(cfg, st, u.callback_query, now());
+      if (u.callback_query) await handleCallback(cfg, st, u.callback_query, now(), u.update_id);
+      beat(); // 처리가 길어져도(응답마다 텔레그램 호출 둘) 살아 있다고 알린다 — 다른 서버가 끼어들지 않게
     }
     // 처리(우편함 쓰기 포함)를 마친 **뒤에** 위치를 올린다 — 그 사이 죽으면 다음 폴러가 다시 받는다.
     st.offset = next;
-    if (next > offset) writeOffset(relay, next);
+    if (next > offset) shared('save the shared offset', () => writeOffset(relay, next), undefined);
   })().finally(() => {
     st.poll = undefined;
   });
@@ -454,7 +498,14 @@ export async function requestTelegramApproval(
   if (!config) return refuse(m.misconfigured(call.name, problem));
 
   const st = stateOf(server);
-  relayOf(st, config, env);
+  let relay: Relay;
+  try {
+    relay = relayOf(st, config, env);
+  } catch (e) {
+    // 공유 상태 폴더를 만들 수 없다 (읽기 전용 HOME 등) — 실행하지 않는다.
+    return refuse(m.failed(call.name, `${APPROVAL_STATE_DIR_ENV}: ${e instanceof Error ? e.message : String(e)}`));
+  }
+  const release = () => shared('release the poller marker', () => releasePoller(relay), undefined);
   const key = callKey(call.name, call.args);
   prune(config, st, now());
   const until = st.refusedUntil.get(key);
@@ -469,6 +520,8 @@ export async function requestTelegramApproval(
         await pollOnce(config, st, 0, now);
       } catch (e) {
         return refuse(m.failed(call.name, failReason(e)));
+      } finally {
+        release(); // 아래에서 바로 돌아가도 폴러 표시를 남기지 않는다
       }
       const t = now();
       const until2 = st.refusedUntil.get(key);
@@ -486,9 +539,10 @@ export async function requestTelegramApproval(
     req = pending;
     st.byKey.set(key, pending);
     st.byId.set(id, pending);
-    // 보내기 전에 주인 표시를 남긴다 — 버튼이 바로 눌려 다른 서버의 폴러가 받아도 이 서버로 넘어오게.
-    markOwner(st.relay!, id, pending.expiresAt);
     try {
+      // 보내기 전에 주인 표시를 남긴다 — 버튼이 바로 눌려 다른 서버의 폴러가 받아도 이 서버로 넘어오게.
+      // 못 남기면 보내지 않는다: 다른 서버가 이 요청의 버튼을 "주인 없음" 으로 닫아 버린다.
+      markOwner(relay, id, pending.expiresAt);
       const sent = await telegram<TgMessage>(config, 'sendMessage', {
         chat_id: config.chatId,
         // parse_mode 없이 평문으로 보낸다 — 인자 값이 서식·링크로 해석되지 않게.
@@ -505,7 +559,7 @@ export async function requestTelegramApproval(
     } catch (e) {
       if (st.byKey.get(key) === pending) st.byKey.delete(key);
       st.byId.delete(id);
-      dropOwner(st.relay!, id);
+      shared('drop a request owner', () => dropOwner(relay, id), undefined);
       return refuse(m.failed(call.name, e instanceof Error ? e.message : String(e)));
     }
     process.stderr.write(`[mimi-seed] telegram approval ${req.id}: asked for ${call.name}\n`);
@@ -523,7 +577,7 @@ export async function requestTelegramApproval(
     return refuse(m.failed(call.name, failReason(e)));
   } finally {
     // 기다림이 끝나면 폴러 자리를 내준다 — 기다리는 다른 서버가 오래된 표시를 기다리지 않고 바로 이어받는다.
-    releasePoller(st.relay!);
+    release();
   }
 
   if (req.status === 'approved') {

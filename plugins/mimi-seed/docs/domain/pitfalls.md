@@ -430,9 +430,13 @@ So a call that arrives with a confirm-style flag set is held until the **user** 
   decides — it re-checks chat and user with its own config — so a poller with a looser config can't approve for a
   stricter one. The owner marker is written before `sendMessage` (an instant press still routes), the shared offset
   only after handling (a crash re-delivers), and a finished request leaves a `done` marker so a re-delivered button
-  is a no-op instead of an "expired" edit over a real decision. A 409 falls back to the inbox only while another
-  **live local** poller exists; otherwise it is a real conflict (another computer, an older version, a webhook) and
-  fails. Concurrent calls in one process still share one in-flight poll. The token
+  is a no-op instead of an "expired" edit over a real decision. Each relayed press is its own inbox file and the owner handles them in update order, so the first allowed press
+  decides — a later press (someone else in a group, Approve after Decline) can't overwrite it. A 409 falls back to the
+  inbox while another **live local** poller exists; otherwise it waits a random 200–800 ms and asks once more (two
+  servers that became pollers at the same moment), and only a second 409 is a real conflict (another computer, an
+  older version, a webhook). Relay file errors are logged and never throw out of a tool call; the one that blocks is
+  the owner marker — no marker, no message, because another server would close it as ownerless. A reused pid can make
+  a dead owner look alive until its request expires (30 min). Concurrent calls in one process still share one in-flight poll. The token
   sits in the API URL path, so every Telegram error is redacted before it reaches a result or stderr.
 - **A refusal returns `isError` with "do not retry".** An agent that re-calls on `⛔` just reopens the dialog;
   the server instructions and [`../agent-guide.md`](../agent-guide.md) §5 say to stop and ask.
