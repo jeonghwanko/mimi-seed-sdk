@@ -26,7 +26,7 @@
 | Facebook / Instagram / Threads | Meta Graph APIs | `fetch`; shared expiry/error recovery in `lib/meta-auth.ts` |
 | TikTok Business | API for Business v1.3 Organic API (`/tt_user/*`, `/business/*`) | `fetchWithTimeout`; short-term token refresh + POST unknown-outcome audit |
 | AI tools | Anthropic Messages API | `@anthropic-ai/sdk` (needs `ANTHROPIC_API_KEY`) |
-| Video production | Anthropic storyboard + YouTube Data API + Pexels API + OpenAI Image API + ElevenLabs TTS (`video/narration.ts`) + fal queue API (`video/clips.ts`) + local FFmpeg/ffprobe | `@anthropic-ai/sdk` + `fetch` + `child_process` |
+| Video production | Anthropic storyboard + YouTube Data API + Pexels API + OpenAI Image API + ElevenLabs TTS (`video/narration.ts`) or the Windows built-in voice through Windows PowerShell's System.Speech (`video/windows-voice.ts`, no network) + fal queue API (`video/clips.ts`) + local FFmpeg/ffprobe | `@anthropic-ai/sdk` + `fetch` + `child_process` |
 
 Dependency ranges live in `mcp-server/package.json` (the SSOT — read it rather than trusting a number here):
 today the Google clients are individual `@googleapis/*` packages (see that file; `googleapis-common` ^9, Node 22+), `@modelcontextprotocol/sdk ^1.30`, `jose ^6`, `@onesub/providers ^0.5`,

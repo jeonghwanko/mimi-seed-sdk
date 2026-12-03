@@ -1,4 +1,5 @@
-// ElevenLabs 내레이션 — 스토리보드 장면별 음성을 만들고, 장면 길이에 맞춰 한 트랙으로 합친다.
+// 내레이션 — 스토리보드 장면별 음성을 만들고, 장면 길이에 맞춰 한 트랙으로 합친다.
+// 엔진: ElevenLabs (유료, 키 필요) 또는 Windows 기본 목소리 (무료, 키 없음, Windows 전용 — windows-voice.ts).
 //
 // 설계: docs/design/media-generation-providers.md §4.1.
 // - 길이 기준은 스토리보드다. 음성이 장면보다 길면 늘이거나 자르지 않고 overruns 로 돌려준다.
@@ -17,6 +18,7 @@ import { loadProject, registerAsset } from './project.js';
 import { sanitizeExternalText } from './providers.js';
 import { runFfmpeg } from './render.js';
 import type { VideoAsset } from './types.js';
+import { listWindowsVoices, speakToWav, WINDOWS_VOICE } from './windows-voice.js';
 
 const M = catalog(
   {
@@ -27,6 +29,9 @@ const M = catalog(
     noAlignment: 'ElevenLabs 응답에 음성 타이밍(alignment)이 없어 길이를 잴 수 없습니다.',
     noNarration: '내레이션 문구가 있는 장면이 없습니다. video_save_plan 의 scenes[].narration 을 채우세요.',
     license: 'ElevenLabs generated output; commercial use depends on the ElevenLabs plan and terms',
+    windowsLicense: 'Generated locally with a Windows built-in voice (System.Speech); check the Windows license terms before commercial use',
+    voiceRequired: '❌ ElevenLabs 엔진은 voiceId 가 필요합니다. video_list_voices 로 고르세요.',
+    badVoice: (engine: string) => `❌ ${engine} 엔진에 맞지 않는 voiceId 입니다. video_list_voices 로 고르세요.`,
     next: 'video_build_timeline 에 narrationAssetId 로 넘기세요. 타임라인 장면 길이는 프로젝트 장면 길이와 같게 두세요.',
   },
   {
@@ -37,6 +42,9 @@ const M = catalog(
     noAlignment: 'The ElevenLabs response has no timing (alignment), so its length cannot be measured.',
     noNarration: 'No scene has narration text. Fill scenes[].narration with video_save_plan.',
     license: 'ElevenLabs generated output; commercial use depends on the ElevenLabs plan and terms',
+    windowsLicense: 'Generated locally with a Windows built-in voice (System.Speech); check the Windows license terms before commercial use',
+    voiceRequired: '❌ The ElevenLabs engine needs a voiceId. Pick one with video_list_voices.',
+    badVoice: (engine: string) => `❌ That voiceId does not fit the ${engine} engine. Pick one with video_list_voices.`,
     next: 'Pass it to video_build_timeline as narrationAssetId. Keep the timeline scene durations equal to the project scenes.',
   },
 );
@@ -50,6 +58,10 @@ const OVERRUN_TOLERANCE_SEC = 0.05;
 
 export const VOICE_ID = /^[A-Za-z0-9]{1,64}$/;
 export const TTS_MODEL_ID = /^[a-z0-9_]{1,64}$/;
+
+/** elevenlabs: 유료·키 필요 · windows: 이 컴퓨터의 기본 목소리 (무료, 키 없음, Windows 전용) */
+export const NARRATION_ENGINES = ['elevenlabs', 'windows'] as const;
+export type NarrationEngine = (typeof NARRATION_ENGINES)[number];
 
 function apiKey(): string {
   const value = process.env.ELEVENLABS_API_KEY?.trim();
@@ -91,12 +103,19 @@ const voicesResponse = z.object({
 });
 
 export interface ListVoicesInput {
+  engine?: NarrationEngine;
   search?: string;
   pageSize?: number;
   nextPageToken?: string;
 }
 
 export async function listVoices(input: ListVoicesInput) {
+  if (input.engine === 'windows') {
+    const needle = input.search?.toLowerCase();
+    const voices = (await listWindowsVoices())
+      .filter((v) => !needle || `${v.name} ${v.culture} ${v.gender}`.toLowerCase().includes(needle));
+    return { engine: 'windows' as const, voices, hasMore: false };
+  }
   const params = new URLSearchParams({ page_size: String(input.pageSize ?? 30) });
   if (input.search) params.set('search', input.search);
   if (input.nextPageToken) params.set('next_page_token', input.nextPageToken);
@@ -123,7 +142,10 @@ export async function listVoices(input: ListVoicesInput) {
 
 export interface NarrationInput {
   projectDir: string;
-  voiceId: string;
+  /** 생략하면 elevenlabs */
+  engine?: NarrationEngine;
+  /** elevenlabs 는 필수. windows 는 생략하면 프로젝트 언어에 맞는 첫 목소리 */
+  voiceId?: string;
   modelId?: string;
 }
 
@@ -137,7 +159,7 @@ export interface NarrationSegmentPlan {
   metaPath: string;
 }
 
-const cacheMeta = z.object({ speechSec: z.number().finite().nonnegative() });
+const cacheMeta = z.object({ speechSec: z.number().finite().nonnegative(), voice: z.string().optional() });
 
 function cacheDir(projectDir: string): string {
   return path.join(path.resolve(projectDir), 'assets', 'generated', 'narration-cache');
@@ -149,13 +171,25 @@ function cacheDir(projectDir: string): string {
  */
 export function planNarration(input: NarrationInput) {
   const project = loadProject(input.projectDir);
-  const modelId = input.modelId ?? DEFAULT_TTS_MODEL;
+  const engine: NarrationEngine = input.engine ?? 'elevenlabs';
+  if (engine === 'elevenlabs') {
+    if (!input.voiceId) throw new Error(M().voiceRequired);
+    if (!VOICE_ID.test(input.voiceId)) throw new Error(M().badVoice(engine));
+  } else if (input.voiceId && !WINDOWS_VOICE.test(input.voiceId)) {
+    throw new Error(M().badVoice(engine));
+  }
+  // windows 는 모델이 없다. 목소리를 고르지 않았으면 '언어로 고름' 을 캐시 열쇠에 넣는다.
+  const modelId = engine === 'windows' ? 'system-speech' : input.modelId ?? DEFAULT_TTS_MODEL;
+  const voiceId = input.voiceId ?? (engine === 'windows' ? `auto:${project.language}` : '');
+  const extension = engine === 'windows' ? 'wav' : 'mp3';
   const segments: NarrationSegmentPlan[] = [];
   for (const scene of project.scenes) {
     const text = scene.narration.trim();
     if (!text) continue;
-    const hash = createHash('sha256').update(JSON.stringify([input.voiceId, modelId, text])).digest('hex');
-    const audioPath = path.join(cacheDir(input.projectDir), `${hash}.mp3`);
+    // elevenlabs 는 예전 캐시 열쇠를 그대로 둔다 (이미 돈 낸 장면을 다시 요청하지 않게)
+    const key = engine === 'elevenlabs' ? [voiceId, modelId, text] : [engine, voiceId, modelId, text];
+    const hash = createHash('sha256').update(JSON.stringify(key)).digest('hex');
+    const audioPath = path.join(cacheDir(input.projectDir), `${hash}.${extension}`);
     const metaPath = path.join(cacheDir(input.projectDir), `${hash}.json`);
     segments.push({
       sceneId: scene.id,
@@ -169,10 +203,15 @@ export function planNarration(input: NarrationInput) {
   }
   if (segments.length === 0) throw new Error(M().noNarration);
   return {
-    voiceId: input.voiceId,
+    engine,
+    voiceId,
     modelId,
+    language: project.language,
     segments,
-    billableCharacters: segments.filter((s) => !s.cached).reduce((sum, s) => sum + s.characters, 0),
+    // Windows 목소리는 돈이 들지 않는다
+    billableCharacters: engine === 'windows'
+      ? 0
+      : segments.filter((s) => !s.cached).reduce((sum, s) => sum + s.characters, 0),
     cachedScenes: segments.filter((s) => s.cached).length,
   };
 }
@@ -263,12 +302,26 @@ export async function generateNarration(input: NarrationInput) {
   const plan = planNarration(input);
   const project = loadProject(input.projectDir);
 
+  const usedVoices = new Set<string>();
   const speech = new Map<string, number>();
   const results: Array<{ sceneId: string; speechSec: number; sceneSec: number; cached: boolean }> = [];
   for (const segment of plan.segments) {
-    const speechSec = segment.cached
-      ? cacheMeta.parse(readJson(segment.metaPath)).speechSec
-      : await synthesize(segment, plan.voiceId, plan.modelId);
+    let speechSec: number;
+    if (segment.cached) {
+      const meta = cacheMeta.parse(readJson(segment.metaPath));
+      speechSec = meta.speechSec;
+      if (meta.voice) usedVoices.add(meta.voice);
+    } else if (plan.engine === 'windows') {
+      const made = await speakToWav(segment.text, segment.audioPath, {
+        voice: input.voiceId,
+        lang: plan.language,
+      });
+      speechSec = made.speechSec;
+      if (made.voice) usedVoices.add(made.voice);
+      writeJsonAtomic(segment.metaPath, { speechSec, voice: made.voice });
+    } else {
+      speechSec = await synthesize(segment, plan.voiceId, plan.modelId);
+    }
     speech.set(segment.sceneId, speechSec);
     results.push({ sceneId: segment.sceneId, speechSec, sceneSec: segment.sceneSec, cached: segment.cached });
   }
@@ -295,10 +348,12 @@ export async function generateNarration(input: NarrationInput) {
     kind: 'audio',
     sourceType: 'generated',
     path: outputPath,
-    license: M().license,
-    attribution: `ElevenLabs voice ${plan.voiceId}`,
+    license: plan.engine === 'windows' ? M().windowsLicense : M().license,
+    attribution: plan.engine === 'windows'
+      ? `Windows voice ${[...usedVoices].join(', ') || plan.voiceId}`
+      : `ElevenLabs voice ${plan.voiceId}`,
     allowedForRendering: true,
-    provider: `elevenlabs:${plan.modelId}`,
+    provider: plan.engine === 'windows' ? 'windows:system-speech' : `elevenlabs:${plan.modelId}`,
     prompt: plan.segments.map((s) => `[${s.sceneId}] ${s.text}`).join('\n'),
   });
   return {
