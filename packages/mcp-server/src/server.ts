@@ -52,6 +52,7 @@ export function buildServer(version: string, options: { env?: NodeJS.ProcessEnv;
       'For a targeted read, start with the domain tool. Use mimi_seed_status for onboarding, connection diagnostics, or unresolved authentication errors.',
       'For preview-gated writes, get the preview and explicit approval before confirming the same operation.',
       'A confirmed call may also open an approval dialog for the user; if it returns ⛔ (not approved), nothing changed — do not retry, ask the user.',
+      'If it returns ⏳, the user was asked on Telegram and has not answered yet — nothing changed; tell the user, and after they approve repeat the identical call (same arguments).',
     ].join(' '),
   });
 

@@ -6,6 +6,7 @@ import { catalog } from '#core/lang.js';
 import type { ToolManifest } from './package-root.js';
 import type { ToolsetSelection } from './toolsets.js';
 import { approvalMode, clientCanElicit, requestHumanApproval, type ApprovalMode } from './human-approval.js';
+import { telegramConfig } from './telegram-approval.js';
 
 /**
  * 도구 등록의 단일 관문.
@@ -295,7 +296,7 @@ export interface ToolRegistrar {
   readonly toolsets: ToolsetSelection;
   readonly manifest: ToolManifest;
   /** 승인 게이트가 지금 살아 있는가 — 모드 + 연결된 클라이언트의 elicitation 지원 (mimi_seed_status 가 보고한다). */
-  approvalStatus(): { mode: ApprovalMode; clientCanElicit: boolean };
+  approvalStatus(): { mode: ApprovalMode; clientCanElicit: boolean; telegramProblem?: string };
 }
 
 type AnyHandler = (args: Record<string, unknown>, extra: unknown) => CallToolResult | Promise<CallToolResult>;
@@ -347,7 +348,14 @@ export function createToolRegistrar(
   return {
     toolsets,
     manifest,
-    approvalStatus: () => ({ mode: approvalMode(env), clientCanElicit: clientCanElicit(server) }),
+    approvalStatus: () => {
+      const mode = approvalMode(env);
+      return {
+        mode,
+        clientCanElicit: clientCanElicit(server),
+        ...(mode === 'telegram' ? { telegramProblem: telegramConfig(env).problem } : {}),
+      };
+    },
     tool(name, description, shape, handler, outputSchema) {
       const meta = metaOf(name);
       if (meta.deprecatedFor) {
@@ -404,7 +412,7 @@ export function createToolRegistrar(
           const refusal = await requestHumanApproval(
             server,
             { name, title, args, argLines: lines, truncated },
-            { signal, mode: approvalMode(env) },
+            { signal, mode: approvalMode(env), env },
           );
           return refusal ?? gated(args, extra);
         };

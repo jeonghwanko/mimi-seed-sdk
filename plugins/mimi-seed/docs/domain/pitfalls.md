@@ -420,6 +420,13 @@ So a call that arrives with a confirm-style flag set is held until the **user** 
   value the server doesn't recognise (`require`, `strict`, `true` …) also means `required`: a security setting must
   not fail open. Unattended runs with no one to ask set `off`. `mimi_seed_status` prints which of these is live in
   the connected client.
+- **`telegram` mode is asynchronous on purpose.** Bot clients often time a tool call out at 60 s, and a person on a
+  phone answers in minutes. So a call waits at most `MIMI_SEED_APPROVAL_WAIT_SECONDS` (default 40), then returns `⏳`
+  and keeps the request open; the agent repeats the identical call to collect the answer. The approval is keyed by
+  `callKey` (tool + full arguments) and consumed once, so an approved request can't be replayed with other arguments.
+  Only a button from an allowed user id **in the configured chat** counts. Telegram allows one `getUpdates` reader per
+  token (409), so one approval bot per process; concurrent calls in one process share one in-flight poll. The token
+  sits in the API URL path, so every Telegram error is redacted before it reaches a result or stderr.
 - **A refusal returns `isError` with "do not retry".** An agent that re-calls on `⛔` just reopens the dialog;
   the server instructions and [`../agent-guide.md`](../agent-guide.md) §5 say to stop and ask.
 

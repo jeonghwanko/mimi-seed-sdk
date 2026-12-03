@@ -20,6 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- `MIMI_SEED_APPROVAL=telegram` sends confirmed actions to you on Telegram with Approve / Decline buttons, for bots and headless agents that cannot show an approval dialog. The agent gets `⏳` while you decide and repeats the same call afterwards; an approval works once and only for the exact same arguments. Setup: [team security](docs/user-guide/team-security.md#telegram-approval).
 - `mimi-seed check --local` now ends with the commit range `mimi-seed notes` would use for the same release candidate. It shows the latest tag → HEAD as full SHAs, the commit count, and a note when the count is over notes' default 30. It warns when uncommitted changes in the checked folder mean the check and the notes are looking at different candidates.
 - Release Doctor output lists what this run checked, including when the Firebase Cloud Messaging scan stopped at the source-file cap.
 - A `select:` batch in the agent guide for one release candidate: check → release-notes draft → apply notes.
