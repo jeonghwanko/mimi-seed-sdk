@@ -18,6 +18,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-03
+
 ### Changed
 
 - **Breaking:** social posting moved to its own MCP server in the same package. Facebook, Instagram, Threads, TikTok, and `social_publish` are no longer on the main server, so agents that only run app operations don't load them. If you post, register the social server once: `claude mcp add mimi-seed-social -s user -- npx -y @yoonion/mimi-seed-mcp@latest mimi-seed-social-mcp` ([social guide](docs/user-guide/social.md#0-register-the-social-server)). It uses the same `~/.mimi-seed/` credentials, so nothing needs reconnecting. Its tools carry the new registration name (for example `mcp__mimi-seed-social__social_publish`), so update permission rules and prompts that name `mcp__mimi-seed__threads_post` and the like.
