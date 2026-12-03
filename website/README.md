@@ -17,3 +17,5 @@ wrangler pages deploy public --project-name mimi-seed-project-site --branch main
 Cloudflare Pages serves [mimi-seed.oddbout.com](https://mimi-seed.oddbout.com/) from the production branch. The custom domain uses a CNAME to `mimi-seed-project-site.pages.dev`.
 
 The privacy policy and terms have Korean pages at `/privacy/` and `/terms/` and English translations at `/en/privacy/` and `/en/terms/`. Change both languages together, and keep each page's footer language picker pointing at its counterpart.
+
+`public/sitemap.xml` lists every page with its `hreflang` pair, and `public/robots.txt` points crawlers to it. When you add, move, or remove a page, update the sitemap in the same change. After publishing, resubmit `https://mimi-seed.oddbout.com/sitemap.xml` in Google Search Console.

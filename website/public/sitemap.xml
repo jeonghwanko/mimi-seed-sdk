@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://mimi-seed.oddbout.com/</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://mimi-seed.oddbout.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mimi-seed.oddbout.com/en/"/>
+  </url>
+  <url>
+    <loc>https://mimi-seed.oddbout.com/en/</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://mimi-seed.oddbout.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mimi-seed.oddbout.com/en/"/>
+  </url>
+  <url>
+    <loc>https://mimi-seed.oddbout.com/privacy/</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://mimi-seed.oddbout.com/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mimi-seed.oddbout.com/en/privacy/"/>
+  </url>
+  <url>
+    <loc>https://mimi-seed.oddbout.com/en/privacy/</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://mimi-seed.oddbout.com/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mimi-seed.oddbout.com/en/privacy/"/>
+  </url>
+  <url>
+    <loc>https://mimi-seed.oddbout.com/privacy/sdk-usage/</loc>
+  </url>
+  <url>
+    <loc>https://mimi-seed.oddbout.com/terms/</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://mimi-seed.oddbout.com/terms/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mimi-seed.oddbout.com/en/terms/"/>
+  </url>
+  <url>
+    <loc>https://mimi-seed.oddbout.com/en/terms/</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://mimi-seed.oddbout.com/terms/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mimi-seed.oddbout.com/en/terms/"/>
+  </url>
+</urlset>

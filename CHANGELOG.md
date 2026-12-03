@@ -21,6 +21,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - `MIMI_SEED_APPROVAL=telegram` sends confirmed actions to you on Telegram with Approve / Decline buttons, for bots and headless agents that cannot show an approval dialog. The agent gets `⏳` while you decide and repeats the same call afterwards; an approval works once and only for the exact same arguments. Setup: [team security](docs/user-guide/team-security.md#telegram-approval).
+
+## [0.28.0] - 2026-12-03
+
+### Added
+
+- Competitor app tools (`market_*`). They read public App Store data only and need no credential: keyword search, one app's public listing (version, release notes, price, rating and rating count, screenshot count, description), and its recent public reviews (up to the latest 500 per country). `market_watch_app` compares an app against a local baseline under `~/.mimi-seed/market-watch/` and returns the changed fields plus reviews posted since then. `market_watch_app` is read-only; only `market_save_baseline` moves the baseline, so a check you never read cannot hide a change. When more than one page of reviews is new, it reads further pages until it reaches a review it has seen. If one of those later pages cannot be read, `market_watch_app` still returns the changes and says the review list may be incomplete, and `market_save_baseline` refuses to save so no review is skipped. Google Play is not covered, because Play has no public API.
+
+### Tool changes
+
+- Added: `market_search_apps`, `market_lookup_app`, `market_list_reviews`, `market_watch_app`, `market_save_baseline`.
+
+## [0.27.0] - 2026-12-01
+
+### Added
+
+- `generate_review_reply` can check a fix version before the reply mentions it. Pass `packageName` + `fixedInVersionCode` (and optionally `reviewVersionCode`) for Play, or `appId` + `fixedInVersion` (+ `appStorePlatform` when several Apple platforms share the version) for the App Store. Unpaired arguments are rejected instead of ignored, and Play version codes never appear in the reply. The tool reads the store itself and sets what the reply may say:
+  - shipped: "the version with the fix is out"
+  - rolling out: "it is rolling out"
+  - reviewer already on that build: "we'll look into it again"
+  - otherwise: nothing about a fix or timeline
+
+  The result shows the store check separately from the user-stated "fix is in this version", which the tool cannot verify.
+- `playstore_list_reviews` includes `appVersionCode` / `appVersionName`, the build each review was written on.
+- The `review-inbox` prompt and the `playstore-publish` skill tell agents to confirm the fix version, show the review's build, and say only what the store confirms.
 - `mimi-seed check --local` now ends with the commit range `mimi-seed notes` would use for the same release candidate. It shows the latest tag → HEAD as full SHAs, the commit count, and a note when the count is over notes' default 30. It warns when uncommitted changes in the checked folder mean the check and the notes are looking at different candidates.
 - Release Doctor output lists what this run checked, including when the Firebase Cloud Messaging scan stopped at the source-file cap.
 - A `select:` batch in the agent guide for one release candidate: check → release-notes draft → apply notes.

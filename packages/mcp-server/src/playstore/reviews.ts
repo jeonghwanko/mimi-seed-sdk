@@ -128,6 +128,9 @@ function toReviewSummary(r: PlayReview) {
             starRating: c.userComment.starRating,
             lastModified: c.userComment.lastModified?.seconds,
             deviceMetadata: c.userComment.deviceMetadata?.productName,
+            // 리뷰를 쓸 때 쓰던 빌드. 수정이 든 versionCode 와 비교해 "이미 수정본을 쓰고도 남긴 리뷰"를 가린다.
+            appVersionCode: c.userComment.appVersionCode ?? undefined,
+            appVersionName: c.userComment.appVersionName ?? undefined,
           };
         }
         if (c.developerComment) {
