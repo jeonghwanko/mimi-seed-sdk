@@ -18,9 +18,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-03
+
 ### Added
 
 - `MIMI_SEED_APPROVAL=telegram` sends confirmed actions to you on Telegram with Approve / Decline buttons, for bots and headless agents that cannot show an approval dialog. The agent gets `⏳` while you decide and repeats the same call afterwards; an approval works once and only for the exact same arguments. Setup: [team security](docs/user-guide/team-security.md#telegram-approval).
+
+### Tool changes
+
+- none
 
 ## [0.28.0] - 2026-12-03
 
