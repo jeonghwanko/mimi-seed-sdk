@@ -16,14 +16,14 @@ export default {
     'Android vitals error issues — crashes and ANRs grouped by cause (exception, location, report count, affected users, first/last version, Play Console link). For rate trends use playstore_get_statistics; for stack traces use playstore_list_vitals_reports.',
   '정렬. 기본: 보고서 수 많은 순':
     'Sort order. Default: most reports first',
-  '이슈마다 샘플 보고서 이름 1개 포함 (playstore_list_vitals_reports로 열람)':
-    'Include one sample report name per issue (open it with playstore_list_vitals_reports)',
+  '이슈마다 샘플 보고서 이름 1개 포함 (그 이슈의 보고서는 playstore_list_vitals_reports의 issueId로 열람)':
+    'Include one sample report name per issue (read that issue\'s reports with playstore_list_vitals_reports issueId)',
   '최대 이슈 수 (기본 20, 최대 1000)':
     'Max issues (default 20, max 1000)',
-  'Android vitals 오류 보고서 — 개별 크래시·ANR 보고서(스택 트레이스 reportText, 기기·OS·앱 버전, 발생 시각). issueId로 한 이슈만 볼 수 있다.':
-    'Android vitals error reports — individual crash and ANR reports (stack trace in reportText, device, OS and app version, time). Pass issueId to see one issue.',
-  '오류 이슈 — playstore_list_vitals_issues의 name(apps/<패키지>/errorIssues/<id>) 또는 숫자 id':
-    'Error issue — the name from playstore_list_vitals_issues (apps/<package>/errorIssues/<id>) or the numeric id',
+  'Android vitals 오류 보고서 — 개별 크래시·ANR 보고서(스택 트레이스 reportText, 기기·OS·앱 버전, 발생 시각). issueId로 한 이슈의 보고서만 볼 수 있다.':
+    'Android vitals error reports — individual crash and ANR reports (stack trace in reportText, device, OS and app version, time). Pass issueId to see one issue\'s reports.',
+  '오류 이슈 — playstore_list_vitals_issues가 준 name 또는 그 마지막 조각':
+    'Error issue — the name from playstore_list_vitals_issues, or its last segment',
   '최대 보고서 수 (기본 5, 최대 100 — 보고서마다 스택 트레이스가 길다)':
     'Max reports (default 5, max 100 — each report carries a long stack trace)',
   'Android vitals 이상 징후 — Play가 "평소보다 나빠졌다"고 감지한 지표 구간(지표·차원·기간). 출시 후 회귀 감시용.':

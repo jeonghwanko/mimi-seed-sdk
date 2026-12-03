@@ -9,13 +9,13 @@ const M = catalog(
     badDate: (date: string) => `날짜는 YYYY-MM-DD 형식이어야 해: ${date}`,
     badRange: (start: string, end: string) => `종료일(${end})은 시작일(${start})보다 뒤여야 해`,
     halfRange: '시작일과 종료일은 함께 지정하거나 둘 다 생략해야 해 (생략하면 최근 24시간)',
-    badIssueId: (id: string) => `오류 이슈 id 는 숫자 또는 apps/<패키지>/errorIssues/<숫자> 형식이어야 해: ${id}`,
+    badIssueId: (id: string) => `오류 이슈 id 는 playstore_list_vitals_issues 가 준 이슈 name 이나 그 마지막 조각(영문·숫자·_·-)이어야 해. 보고서 name 은 받지 않아: ${id}`,
   },
   {
     badDate: (date: string) => `Dates must be in YYYY-MM-DD format: ${date}`,
     badRange: (start: string, end: string) => `The end date (${end}) must be after the start date (${start})`,
     halfRange: 'Pass both the start and end date, or neither (neither means the last 24 hours)',
-    badIssueId: (id: string) => `An error issue id must be a number or apps/<package>/errorIssues/<number>: ${id}`,
+    badIssueId: (id: string) => `An error issue id must be an issue name from playstore_list_vitals_issues or its last segment (letters, digits, _ and -). Report names are not accepted: ${id}`,
   },
 );
 
@@ -135,6 +135,8 @@ export interface VitalsErrorFilter {
 function utcMidnight(date: string): Date {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   if (!match) throw new Error(M().badDate(date));
+  // Date.UTC 는 0–99 년을 1900 년대로 옮긴다 — 1970 이전은 vitals 에 있을 수 없으니 거부한다.
+  if (Number(match[1]) < 1970) throw new Error(M().badDate(date));
   const d = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
   if (d.getUTCMonth() !== Number(match[2]) - 1) throw new Error(M().badDate(date));
   return d;
@@ -159,15 +161,16 @@ function intervalParams(startDate?: string, endDate?: string): Record<string, st
 }
 
 /**
- * 필드별 조건을 AIP-160 으로. OR 는 같은 필드끼리만 묶을 수 있고 OR 가 AND 보다 우선이라(문서 규칙),
- * 같은 필드의 OR 묶음을 괄호로 감싸 AND 로 잇는다.
+ * 필드별 조건을 AIP-160 으로. 필터는 "같은 필드의 OR 묶음들을 AND 로 이은" 형태(CNF)만 받고, OR 가 AND 보다
+ * 먼저 묶이므로 괄호가 필요 없다(문서 규칙). 괄호로 감싸면 사용자 조건 안의 AND 가 CNF 를 벗어나 400 이 될 수
+ * 있어서, 그냥 AND 로 잇는다.
  */
 function errorFilter(f: VitalsErrorFilter, extra: string[] = []): string | undefined {
   const parts: string[] = [];
-  if (f.types?.length) parts.push(`(${f.types.map((t) => `errorIssueType = ${t}`).join(' OR ')})`);
+  if (f.types?.length) parts.push(f.types.map((t) => `errorIssueType = ${t}`).join(' OR '));
   if (f.versionCode !== undefined) parts.push(`versionCode = ${f.versionCode}`);
   parts.push(...extra);
-  if (f.filter?.trim()) parts.push(`(${f.filter.trim()})`);
+  if (f.filter?.trim()) parts.push(f.filter.trim());
   return parts.length ? parts.join(' AND ') : undefined;
 }
 
@@ -175,10 +178,16 @@ function vitalsBase(packageName: string) {
   return `${REPORTING_API_BASE}/apps/${encodeURIComponent(packageName)}`;
 }
 
-/** `apps/<pkg>/errorIssues/123` 이나 `123` → `123`. 필터에 그대로 들어가므로 숫자만 받는다. */
+/**
+ * 이슈 name(`apps/<pkg>/…/<id>`)이나 `<id>` → `<id>`. 문서는 name 을 `apps/{app}/{issue}` 로만 밝히고 id 의 모양은
+ * 정하지 않는다(실제 API 는 `errorIssueId = abc` 도 받는다) — 그래서 숫자로 좁히지 않고, 필터에 그대로 들어가니
+ * 영문·숫자·_·- 만 받아 다른 조건을 끼워 넣지 못하게 한다. 보고서 name(`errorReports`)을 이슈로 받으면 아무것도
+ * 맞지 않는 빈 결과가 조용히 나오므로 거부한다.
+ */
 export function errorIssueNumber(id: string): string {
-  const last = id.trim().split('/').pop() ?? '';
-  if (!/^\d+$/.test(last)) throw new Error(M().badIssueId(id));
+  const parts = id.trim().split('/');
+  const last = parts.pop() ?? '';
+  if (!/^[A-Za-z0-9_-]+$/.test(last) || parts.includes('errorReports')) throw new Error(M().badIssueId(id));
   return last;
 }
 

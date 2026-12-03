@@ -173,7 +173,7 @@ export function registerListingTools(server: ToolRegistrar) {
       packageName: androidPackageName.describe('패키지명 (예: com.example.app)'),
       ...vitalsRange,
       orderBy: z.enum(['errorReportCount desc', 'distinctUsers desc']).default('errorReportCount desc').describe('정렬. 기본: 보고서 수 많은 순'),
-      includeSampleReport: z.boolean().optional().describe('이슈마다 샘플 보고서 이름 1개 포함 (playstore_list_vitals_reports로 열람)'),
+      includeSampleReport: z.boolean().optional().describe('이슈마다 샘플 보고서 이름 1개 포함 (그 이슈의 보고서는 playstore_list_vitals_reports의 issueId로 열람)'),
       pageSize: z.number().int().min(1).max(1000).optional().describe('최대 이슈 수 (기본 20, 최대 1000)'),
     },
     async ({ packageName, ...query }) => {
@@ -184,10 +184,10 @@ export function registerListingTools(server: ToolRegistrar) {
 
   server.tool(
     'playstore_list_vitals_reports',
-    'Android vitals 오류 보고서 — 개별 크래시·ANR 보고서(스택 트레이스 reportText, 기기·OS·앱 버전, 발생 시각). issueId로 한 이슈만 볼 수 있다.',
+    'Android vitals 오류 보고서 — 개별 크래시·ANR 보고서(스택 트레이스 reportText, 기기·OS·앱 버전, 발생 시각). issueId로 한 이슈의 보고서만 볼 수 있다.',
     {
       packageName: androidPackageName.describe('패키지명 (예: com.example.app)'),
-      issueId: z.string().optional().describe('오류 이슈 — playstore_list_vitals_issues의 name(apps/<패키지>/errorIssues/<id>) 또는 숫자 id'),
+      issueId: z.string().optional().describe('오류 이슈 — playstore_list_vitals_issues가 준 name 또는 그 마지막 조각'),
       ...vitalsRange,
       pageSize: z.number().int().min(1).max(100).optional().describe('최대 보고서 수 (기본 5, 최대 100 — 보고서마다 스택 트레이스가 길다)'),
     },

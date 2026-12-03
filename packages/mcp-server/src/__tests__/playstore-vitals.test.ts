@@ -48,8 +48,8 @@ describe('searchErrorIssues', () => {
       'interval.endTime.timeZone.id': 'UTC',
       sampleErrorReportLimit: 1,
     });
-    // OR 는 같은 필드끼리만, 그리고 AND 보다 우선이라 괄호로 묶는다.
-    expect(params.filter).toBe('(errorIssueType = CRASH OR errorIssueType = ANR) AND versionCode = 42 AND (deviceBrand = "samsung")');
+    // 필터는 CNF(같은 필드 OR 묶음들의 AND)만 받고 OR 가 AND 보다 먼저 묶인다 — 괄호 없이 AND 로 잇는다.
+    expect(params.filter).toBe('errorIssueType = CRASH OR errorIssueType = ANR AND versionCode = 42 AND deviceBrand = "samsung"');
   });
 
   it('날짜 하나만, 형식 오류, 뒤집힌 기간은 요청 전에 거부', async () => {
@@ -58,6 +58,8 @@ describe('searchErrorIssues', () => {
     await expect(searchErrorIssues(auth, 'com.app', { startDate: '2026/11/01', endDate: '2026-11-02' })).rejects.toThrow();
     await expect(searchErrorIssues(auth, 'com.app', { startDate: '2026-02-30', endDate: '2026-03-02' })).rejects.toThrow();
     await expect(searchErrorIssues(auth, 'com.app', { startDate: '2026-11-08', endDate: '2026-11-01' })).rejects.toThrow();
+    // Date.UTC 는 0–99 년을 1900 년대로 옮긴다 — 조용히 다른 날짜로 묻지 않게 거부.
+    await expect(searchErrorIssues(auth, 'com.app', { startDate: '0026-11-01', endDate: '0026-11-08' })).rejects.toThrow();
     expect(request).not.toHaveBeenCalled();
   });
 });
@@ -73,11 +75,19 @@ describe('searchErrorReports', () => {
     }
   });
 
-  it('숫자가 아닌 issueId 는 필터에 끼워 넣지 않고 거부한다', async () => {
+  it('다른 조건을 끼워 넣는 issueId 는 필터에 넣지 않고 거부한다', async () => {
     const { auth, request } = fakeAuth();
     await expect(searchErrorReports(auth, 'com.app', { issueId: '1 OR versionCode = 2' })).rejects.toThrow();
+    await expect(searchErrorReports(auth, 'com.app', { issueId: 'a"b' })).rejects.toThrow();
     expect(request).not.toHaveBeenCalled();
+    // id 의 모양은 문서가 정하지 않는다 — 숫자로 좁히지 않는다.
     expect(errorIssueNumber(' apps/x/errorIssues/987 ')).toBe('987');
+    expect(errorIssueNumber('apps/x/aB3_-9')).toBe('aB3_-9');
+  });
+
+  // 샘플 보고서 name 을 issueId 로 넘기면 errorIssueId = <보고서 번호> 가 되어 빈 결과가 조용히 나온다.
+  it('보고서 name 은 issueId 로 받지 않는다', () => {
+    expect(() => errorIssueNumber('apps/x/errorReports/55')).toThrow();
   });
 });
 
