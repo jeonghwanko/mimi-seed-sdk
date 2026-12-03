@@ -1,7 +1,7 @@
 # Tool catalog
 
 <!-- generated:catalog-total:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
-**271 tools across 26 domains** — per-domain counts below.
+**276 tools across 27 domains** — per-domain counts below.
 <!-- generated:catalog-total:end -->
 
 > The MCP server's "entities". One row per domain → register file → tools, with **W** (write) and **D**
@@ -37,6 +37,7 @@
 | GA4 | `registers/ga4.ts` | 8 |
 | Search Console | `registers/gsc.ts` | 6 |
 | Naver Search Advisor | `registers/naver.ts` | 2 |
+| App Store public data (competitors) | `registers/market.ts` | 5 |
 | Google Ads | `registers/googleads.ts` | 6 |
 | Facebook | `registers/facebook.ts` | 6 |
 | Google Cloud IAM | `registers/iam.ts` | 5 |
@@ -53,7 +54,7 @@
 | AI | `registers/ai.ts` | 2 |
 | Video production | `registers/video.ts` | 15 |
 | YouTube | `registers/youtube.ts` | 10 |
-| **Total** | **26 modules** | **271** |
+| **Total** | **27 modules** | **276** |
 <!-- generated:catalog-counts:end -->
 
 <!-- generated:catalog-domain:playstore:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
@@ -157,6 +158,7 @@
 | GA4 (`ga4.ts`) | `ga4_list_account_summaries` · `ga4_list_properties` · `ga4_list_data_streams` · `ga4_plan_bigquery_link` · `ga4_run_report` · **W** `ga4_create_property` · **W** `ga4_create_data_stream` · **W** `ga4_create_bigquery_link` (confirm 필요, 기존 링크는 no-op) |
 | Search Console (`gsc.ts`) | `gsc_list_sites` · `gsc_list_sitemaps` · `gsc_get_sitemap` · `gsc_inspect_url` · `gsc_search_analytics` · **W** `gsc_submit_sitemap` |
 | Naver Search Advisor (`naver.ts`) — no public Search Advisor API: crawler-view check + IndexNow | `naver_check_page` · **W** `naver_indexnow_submit` |
+| App Store public data (competitors) (`market.ts`) — iOS public data only, no credential; `market_watch_app` only compares; `market_save_baseline` moves the baseline | `market_search_apps` · `market_lookup_app` · `market_list_reviews` · `market_watch_app` · **W** `market_save_baseline` |
 | Google Ads (`googleads.ts`) | `googleads_list_campaigns` · `googleads_get_campaign_report` · `googleads_get_uac_report` · `googleads_list_accessible_customers` · `googleads_config_status` · **W** `googleads_save_config` (local config) |
 | Facebook (`facebook.ts`) | `facebook_list_pages` · `facebook_get_page` · `facebook_current_config` · **W** `facebook_save_config` · **D** `facebook_post_photo` (public) · **D** `facebook_post_multi_photo` (public) |
 | Instagram (`instagram.ts`) | `instagram_get_account` · **W** `instagram_save_config` · **D** `instagram_post_image` (public) · **D** `instagram_post_carousel` (public) |

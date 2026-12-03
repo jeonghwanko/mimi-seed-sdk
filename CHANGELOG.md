@@ -18,6 +18,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Competitor app tools (`market_*`). They read public App Store data only and need no credential: keyword search, one app's public listing (version, release notes, price, rating and rating count, screenshot count, description), and its recent public reviews (up to the latest 500 per country). `market_watch_app` compares an app against a local baseline under `~/.mimi-seed/market-watch/` and returns the changed fields plus reviews posted since then. `market_watch_app` is read-only; only `market_save_baseline` moves the baseline, so a check you never read cannot hide a change. When more than one page of reviews is new, it reads further pages until it reaches a review it has seen. If one of those later pages cannot be read, `market_watch_app` still returns the changes and says the review list may be incomplete, and `market_save_baseline` refuses to save so no review is skipped. Google Play is not covered, because Play has no public API.
+
+### Tool changes
+
+- Added: `market_search_apps`, `market_lookup_app`, `market_list_reviews`, `market_watch_app`, `market_save_baseline`.
+
 ## [0.27.0] - 2026-12-01
 
 ### Added

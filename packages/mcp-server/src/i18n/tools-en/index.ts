@@ -14,6 +14,7 @@ import ga4 from './ga4.js';
 import googleads from './googleads.js';
 import gsc from './gsc.js';
 import naver from './naver.js';
+import market from './market.js';
 import iam from './iam.js';
 import instagram from './instagram.js';
 import jenkins from './jenkins.js';
@@ -48,6 +49,7 @@ export const TOOL_TEXT_EN_SOURCES: Readonly<Record<string, Readonly<Record<strin
   googleads,
   gsc,
   naver,
+  market,
   iam,
   instagram,
   jenkins,
