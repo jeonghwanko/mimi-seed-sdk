@@ -289,8 +289,9 @@ can show the dialog (`🛡️ Approval:` line).
 Both servers append every write and destructive tool call to `~/.mimi-seed/audit/` with its outcome: `preview`
 (dry-run, nothing changed), `refused` (approval declined — nothing changed), `ok` (the tool reported success),
 `error`, `threw`. When the user asks what an agent did, read `mimi_seed_audit_log` instead of reconstructing it
-from the conversation. `outcomes: ["ok"]` lists everything that may have changed something; it can include a
-dry-run of a tool that never declared one, but a real change is never filed as `preview`. Arguments have secrets masked; result bodies are not kept.
+from the conversation. Only `preview` and `refused` guarantee nothing changed. `ok`, `error`, and `threw` may all
+have changed something — a call that times out after its request went out (an upload, a post) can still land — so
+filter with `outcomes: ["ok", "error", "threw"]` to see every possible change. Arguments have secrets masked; result bodies are not kept.
 `MIMI_SEED_AUDIT_DIR` moves the log and `MIMI_SEED_AUDIT=off` turns it off.
 
 ---
