@@ -83,7 +83,9 @@ npx mimi-seed auth login --domains youtube
 `video_build_timeline`이 `timeline.json`을 만든다. 화면 문구는 렌더에서 자막으로 번인되므로, 문구 검수는
 렌더 후가 아니라 이 단계에서 한다.
 
-**내레이션.** `video_list_voices`로 ElevenLabs 목소리를 고르고, `video_generate_narration`이 `project.json`
+**내레이션.** `video_list_voices`로 ElevenLabs 목소리를 고른다. `engine: "windows"`로 부르면 이 Windows
+컴퓨터에 깔린 목소리를 고르는데, 키도 돈도 들지 않지만 소리가 기계적이다 (Windows 전용, `voiceId`를 생략하면
+프로젝트 언어에 맞는 목소리). `video_generate_narration`이 `project.json`
 장면별 `narration`을 음성으로 만들어 장면 길이만큼 무음을 채운 트랙 하나로 합친다. 길이 기준은 스토리보드다.
 문장이 장면보다 길면 자르지 않고 `overruns`를 돌려주므로, 문장을 줄이거나 장면을 늘린 뒤 다시 실행한다
 (이미 만든 장면은 다시 과금하지 않는다). 결과는 `narrationAssetId`로 넘기고, 타임라인 장면 길이는 프로젝트

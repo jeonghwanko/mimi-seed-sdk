@@ -85,7 +85,9 @@ Build the timeline from the approved assets: scene order, per-scene duration, an
 `video_build_timeline` writes `timeline.json`. On-screen text becomes burned-in captions at render time, so
 review the wording here rather than after rendering.
 
-**Narration.** `video_list_voices` lists your ElevenLabs voices; `video_generate_narration` voices each scene's
+**Narration.** `video_list_voices` lists your ElevenLabs voices; with `engine: "windows"` it lists the voices
+installed on this Windows computer instead, which need no key and cost nothing but sound robotic (Windows only;
+without `voiceId` it picks one for the project language). `video_generate_narration` voices each scene's
 `narration` from `project.json` and joins them into one track, padding every scene with silence to its length.
 The storyboard sets the timing: if a line runs longer than its scene, nothing is cut — it reports `overruns`,
 you shorten the line or lengthen the scene, and run it again (scenes already voiced are not billed again). Pass
