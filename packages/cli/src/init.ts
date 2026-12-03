@@ -44,6 +44,7 @@ const M = catalog(
 
     localStep1: "Google 로그인 (Firebase / AdMob / Play / Ads) — 처음이면 내 Google Cloud 의 데스크톱 OAuth 클라이언트를 MIMI_SEED_GOOGLE_CLIENT_ID / _SECRET 로 지정 (docs/credentials.md#google-oauth):",
     localStep2: "로컬 MCP 서버 등록:",
+    localSocialHint: "   (Facebook · Instagram · Threads · TikTok 게시는 별도 서버: claude mcp add mimi-seed-social -s user -- npx -y @yoonion/mimi-seed-mcp@latest mimi-seed-social-mcp)",
     localCodexHint:
       '   Codex: ~/.codex/config.toml 에 [mcp_servers.mimi-seed-local] command="npx", args=["-y","@yoonion/mimi-seed-mcp@latest"]',
   },
@@ -75,6 +76,7 @@ const M = catalog(
 
     localStep1: "Sign in with Google (Firebase / AdMob / Play / Ads) — the first time, set MIMI_SEED_GOOGLE_CLIENT_ID / _SECRET to a Desktop OAuth client in your Google Cloud project (docs/credentials.md#google-oauth):",
     localStep2: "Register the local MCP server:",
+    localSocialHint: "   (Facebook · Instagram · Threads · TikTok posting is a separate server: claude mcp add mimi-seed-social -s user -- npx -y @yoonion/mimi-seed-mcp@latest mimi-seed-social-mcp)",
     localCodexHint:
       '   Codex: add [mcp_servers.mimi-seed-local] command="npx", args=["-y","@yoonion/mimi-seed-mcp@latest"] to ~/.codex/config.toml',
   },
@@ -210,6 +212,7 @@ export async function cmdInit(args: string[]): Promise<void> {
     log(M().localStep2);
     log(kleur.cyan("   claude mcp add mimi-seed-local -- npx -y @yoonion/mimi-seed-mcp@latest"));
     log(kleur.dim(M().localCodexHint));
+    log(kleur.dim(M().localSocialHint));
     log("");
     log(M().localStep1);
     log(kleur.cyan("   mimi-seed auth login"));

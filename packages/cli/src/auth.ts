@@ -59,6 +59,7 @@ ${kleur.bold("login 옵션:")}
 ${kleur.dim(`내부적으로 ${MCP_PKG} 의 mimi-seed-*-auth CLI를 호출합니다.`)}`,
     connectAll: "\n  한 번에 연결: mimi-seed setup",
     socialChecklist: "  처음이면 먼저 준비할 것: https://github.com/jeonghwanko/mimi-seed-sdk/blob/main/docs/user-guide/social-setup-checklist.ko.md",
+    socialServer: "  게시 도구는 별도 MCP 서버다 — 에이전트에 한 번 등록: claude mcp add mimi-seed-social -s user -- npx -y @yoonion/mimi-seed-mcp@latest mimi-seed-social-mcp",
   },
   {
     help: `${kleur.bold("mimi-seed auth")} — local credential setup
@@ -103,6 +104,7 @@ ${kleur.bold("login options:")}
 ${kleur.dim(`Under the hood this calls the mimi-seed-*-auth CLIs from ${MCP_PKG}.`)}`,
     connectAll: "\n  Connect everything at once: mimi-seed setup",
     socialChecklist: "  First time? What to prepare first: https://github.com/jeonghwanko/mimi-seed-sdk/blob/main/docs/user-guide/social-setup-checklist.md",
+    socialServer: "  The posting tools are a separate MCP server — register it once with your agent: claude mcp add mimi-seed-social -s user -- npx -y @yoonion/mimi-seed-mcp@latest mimi-seed-social-mcp",
   },
 );
 
@@ -178,6 +180,7 @@ export async function cmdAuth(args: string[]): Promise<void> {
   if (sub === "social") {
     // 오래 걸리는 건 각 플랫폼 콘솔에서 하는 준비다 — 마법사를 시작하기 전에 그 목록을 가리킨다.
     log(kleur.dim(M().socialChecklist));
+    log(kleur.dim(M().socialServer));
     const { cmdSetup } = await import("./setup.js");
     await cmdSetup(["--only", SOCIAL_CREDENTIALS.join(","), ...rest]);
     return;

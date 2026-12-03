@@ -432,3 +432,13 @@ So a call that arrives with a confirm-style flag set is held until the **user** 
 
 `human-approval.test.ts` drives the real registrar against an in-memory client that does and does not declare
 `elicitation`.
+
+## 27. Social tools live on a second server
+
+Facebook, Instagram, Threads, TikTok, `social_publish` and `social_status` are registered by the **social server**
+(`mimi-seed-social-mcp`), not the main one. A client sees them under that server's registration name
+(`mcp__mimi-seed-social__*`), so a `select:` batch or permission rule written for `mcp__mimi-seed__threads_post`
+finds nothing. `MIMI_SEED_TOOLSETS=facebook` on the main server is an unknown key now (warning, everything stays
+on), and `MIMI_SEED_TOOLS` naming a social tool fails at boot there. Each server is its own process, so
+`MIMI_SEED_APPROVAL=telegram` needs a separate approval bot per server (one `getUpdates` reader per token).
+`gen-docs` refuses a batch that mixes the two servers.
