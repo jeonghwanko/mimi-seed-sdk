@@ -18,6 +18,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Free narration with no key: `video_generate_narration` and `video_list_voices` take `engine: "windows"`, which voices scenes with the speech voice installed on this Windows computer (Windows only, sounds robotic, costs nothing). Without `voiceId` it picks a voice for the project language and stops if none is installed. Commercial use of Windows built-in voices is not confirmed by Microsoft; check the Windows license terms first. `engine` defaults to `elevenlabs`, so existing calls are unchanged.
+
+### Tool changes
+
+- none
+
 ## [0.32.0] - 2026-12-03
 
 ### Added
