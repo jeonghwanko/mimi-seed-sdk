@@ -18,7 +18,16 @@ describe('optional usage privacy', () => {
     await usageRun('check', home)('completed');
     expect(fetch).not.toHaveBeenCalled();
     expect(fs.existsSync(path.join(home, '.mimi-seed'))).toBe(false);
+    vi.stubEnv('MIMI_SEED_TELEMETRY', '1');
+    await usageRun('check', home)('completed');
+    expect(fetch).not.toHaveBeenCalled();
+    expect(fs.existsSync(path.join(home, '.mimi-seed'))).toBe(false);
+    vi.stubEnv('MIMI_SEED_TELEMETRY', undefined);
     cmdTelemetry(['on']);
+    await usageRun('check', home)('completed');
+    expect(fetch).toHaveBeenCalledWith('https://mimi-seed.oddbout.com/api/sdk-usage', expect.anything());
+    vi.mocked(fetch).mockClear();
+    cmdTelemetry(['off']);
     await usageRun('check', home)('completed');
     expect(fetch).not.toHaveBeenCalled();
     vi.stubEnv('MIMI_SEED_WEB_BASE', 'https://console.example.test');
@@ -49,8 +58,9 @@ describe('optional usage privacy', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('`telemetry on` without a console says why and exits 1, and the off notice is not shown without a console', () => {
+  it('rejects an invalid explicit address without falling back to the public collector', () => {
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    vi.stubEnv('MIMI_SEED_WEB_BASE', 'http://invalid.example.test');
     cmdTelemetry(['on']);
     expect(process.exitCode).toBe(1);
     expect(String(stderr.mock.calls[0]?.[0])).toMatch(/MIMI_SEED_WEB_BASE/);

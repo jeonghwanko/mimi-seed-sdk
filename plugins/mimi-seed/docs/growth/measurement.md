@@ -1,13 +1,14 @@
 # SDK activation measurement
 
-The CLI's `telemetry.ts` is the public payload contract. Measurement requires both opt-in and a team console configured via `MIMI_SEED_WEB_BASE`. There is no public collector.
+The CLI's `telemetry.ts` defines the payload. `mimi-seed telemetry on` opts in to the collector at `https://mimi-seed.oddbout.com/api/sdk-usage`, or to the team console selected with `MIMI_SEED_WEB_BASE`. Consent is tied to the destination. `MIMI_SEED_TELEMETRY=0` always disables sending, and the public collector requires saved opt-in even if `MIMI_SEED_TELEMETRY=1` is present.
 `mimi-seed telemetry --help` describes the commands and override. The local scanner stays offline;
 with consent, a separate best-effort report is sent after the command returns its result.
 
-The web console owns collection, storage and aggregation. It accepts only the bounded payload, deduplicates
-run IDs, separates CI from interactive usage and retains events for 90 days. No raw paths, app IDs,
-credentials, free-text errors or source are included. Installation IDs and salted project hashes are
-pseudonymous, not anonymous people.
+The public Worker accepts a bounded payload, deduplicates run IDs and stores only the fields used for
+aggregation or deletion requests. Its daily job separates CI from interactive usage, publishes the
+latest aggregate to the operator's D1 database and deletes events older than 90 days. No raw paths,
+app IDs, credentials, free-text errors or source are included. Installation IDs and salted project
+hashes are pseudonymous. See [collector operations](../../website/README.md#sdk-usage-collector).
 
 Read success as completed scans, including those that found blockers. Distinguish runtime failures from
 useful blocker findings. Setup completion means the requested credentials are satisfied, not a store release.

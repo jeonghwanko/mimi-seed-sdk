@@ -52,6 +52,8 @@ jobs:
           "$RUNNER_TEMP/actionlint"
 
       - run: npm run plugin:check
+      - name: Test SDK usage collector
+        run: node --test website/sdk-usage/worker.test.mjs
       - run: node --test scripts/release-channel.test.mjs scripts/gen-docs.test.mjs scripts/changelog-check.test.mjs scripts/shrinkwrap.test.mjs scripts/release-marketplace.test.mjs
       - run: bash scripts/publish-if-new.test.sh
 
