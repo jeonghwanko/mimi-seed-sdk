@@ -505,9 +505,9 @@ describe('텔레그램 승인 — 봇 하나를 여러 서버가 함께 쓴다',
     expect(readFile().offset).toBe(offset + 100);
   });
 
-  it('하루 넘게 묵은 공유 위치는 믿지 않는다 — 일주일 조용하면 텔레그램이 update_id 를 무작위로 다시 고른다', async () => {
+  it('사흘 넘게 묵은 공유 위치는 믿지 않는다 — 일주일 조용하면 텔레그램이 update_id 를 무작위로 다시 고른다', async () => {
     const { tg, env, a, dir } = await twoServers();
-    fs.writeFileSync(path.join(dir, 'offset.json'), JSON.stringify({ offset: 999_999, at: Date.now() - 25 * 60 * 60 * 1000 }));
+    fs.writeFileSync(path.join(dir, 'offset.json'), JSON.stringify({ offset: 999_999, at: Date.now() - 73 * 60 * 60 * 1000 }));
     await requestTelegramApproval(a, callFor('a-call'), { env });
     const last = tg.of('getUpdates').at(-1)!.body as { offset: number };
     expect(last.offset).toBeLessThan(999_999);

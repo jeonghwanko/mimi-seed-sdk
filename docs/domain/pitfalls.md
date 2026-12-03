@@ -429,7 +429,7 @@ So a call that arrives with a confirm-style flag set is held until the **user** 
   polls, and a button for another process's request goes into that process's HMAC-signed inbox file. The **owner**
   decides — it re-checks chat and user with its own config — so a poller with a looser config can't approve for a
   stricter one. The owner marker is written before `sendMessage` (an instant press still routes), the shared offset
-  only after handling (a crash re-delivers) and trusted for 24 h only (after a week without updates Telegram picks
+  only after handling (a crash re-delivers) and trusted for 72 h only (after a week without updates Telegram picks
   the next `update_id` at random, so an old offset could sit above every new one forever), and a finished request leaves a `done` marker so a re-delivered button
   is a no-op instead of an "expired" edit over a real decision. Each relayed press is its own inbox file and the owner handles them in update order, so the first allowed press
   decides — a later press (someone else in a group, Approve after Decline) can't overwrite it. A 409 falls back to the

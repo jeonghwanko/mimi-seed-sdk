@@ -175,8 +175,11 @@ export function takeInbox(r: Relay, id: string): RelayCallback[] {
  * 저장한 위치를 믿는 기간. 텔레그램은 확인하지 않은 업데이트를 24시간만 두고, 일주일 넘게 업데이트가 없으면 다음
  * update_id 를 **무작위로** 고른다 — 오래된 위치가 새 ID 보다 크면 그 아래 응답을 영영 받지 못한다. 위치는 폴러가
  * 처리한 뒤 죽은 경우의 중복을 줄이려는 것뿐이니, 오래된 값은 버리고 처음부터(0) 받는다 (다시 온 응답은 무해하다).
+ *
+ * 72시간: 24시간에 딱 맞추면, 확인 전에 끝난 마지막 응답을 텔레그램이 조금 더 쥐고 있다가 다시 줄 때 끝남 표시(35분)는
+ * 이미 지워져 그 메시지의 "승인됨" 줄이 "만료" 로 덮인다. 무작위로 다시 고르는 일주일보다는 넉넉히 짧다.
  */
-export const OFFSET_TRUST_MS = 24 * 60 * 60 * 1000;
+export const OFFSET_TRUST_MS = 72 * 60 * 60 * 1000;
 
 export function readOffset(r: Relay, now: number): number {
   const v = readJson(path.join(r.dir, 'offset.json')) as { offset?: unknown; at?: unknown } | undefined;

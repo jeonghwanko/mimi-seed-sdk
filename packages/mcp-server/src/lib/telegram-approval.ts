@@ -462,6 +462,7 @@ function pollOnce(cfg: TelegramConfig, st: TgState, timeoutSeconds: number, now:
       next = Math.max(next, u.update_id + 1);
       if (u.callback_query) await handleCallback(cfg, st, u.callback_query, now(), u.update_id);
     }
+    beat(); // 마지막 처리까지 끝났다 — 위치를 쓰기 전에 다른 서버가 끼어들어 같은 응답을 다시 받지 않게
     // 처리(우편함 쓰기 포함)를 마친 **뒤에** 위치를 올린다 — 그 사이 죽으면 다음 폴러가 다시 받는다.
     if (next > offset) {
       st.offset = next;
