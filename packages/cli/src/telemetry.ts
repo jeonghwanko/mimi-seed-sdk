@@ -9,20 +9,30 @@ import { writeCredentialJson } from "#core/atomic-write.js";
 import type { ReleaseDoctorReport } from "#core/checks/release-doctor.js";
 import { version } from "../package.json";
 
+const PUBLIC_COLLECTOR = 'https://mimi-seed.oddbout.com';
+
+function collectorBase(): string | null {
+  const configured = process.env.MIMI_SEED_WEB_BASE;
+  if (!configured || configured === PUBLIC_COLLECTOR || configured === `${PUBLIC_COLLECTOR}/`) {
+    return PUBLIC_COLLECTOR;
+  }
+  return consoleBase(configured);
+}
+
 const M = catalog(
   {
     notice: "선택적 사용량 측정은 꺼져 있습니다. 안내: mimi-seed telemetry --help\n",
-    enabled: "사용량 측정 켜짐. 임의 설치 ID·프로젝트 해시·버전·OS·결과 코드·실행시간을 전송합니다. 끄기: mimi-seed telemetry off\n",
+    enabled: (destination: string) => `사용량 측정 켜짐. ${destination}에 가명 설치 ID·프로젝트 해시·실행 결과를 전송합니다. 끄기: mimi-seed telemetry off\n`,
     disabled: "사용량 측정 꺼짐. MIMI_SEED_TELEMETRY=0으로도 끌 수 있습니다.\n",
     invalid: "사용법: mimi-seed telemetry on|off|status\n",
-    noConsole: "사용량 측정은 팀 콘솔로만 보냅니다 — 켜려면 먼저 MIMI_SEED_WEB_BASE 에 팀 콘솔 주소를 지정하세요. 아무것도 바꾸지 않았습니다.\n",
+    invalidCollector: "MIMI_SEED_WEB_BASE에 유효한 HTTPS 수집 주소를 지정하거나 환경변수를 해제하세요. 설정은 변경되지 않았습니다.\n",
   },
   {
     notice: "Optional usage measurement is off. Learn more: mimi-seed telemetry --help\n",
-    enabled: "Usage measurement enabled: random installation ID, project hash, version, OS, result codes and duration. Disable: mimi-seed telemetry off\n",
+    enabled: (destination: string) => `Usage measurement enabled. Pseudonymous installation IDs, project hashes and run results go to ${destination}. Disable: mimi-seed telemetry off\n`,
     disabled: "Usage measurement disabled. MIMI_SEED_TELEMETRY=0 also disables it.\n",
     invalid: "Usage: mimi-seed telemetry on|off|status\n",
-    noConsole: "Usage measurement is sent only to a team console — set MIMI_SEED_WEB_BASE to your team console first. Nothing was changed.\n",
+    invalidCollector: "Set MIMI_SEED_WEB_BASE to a valid HTTPS collector address or unset it. Settings were unchanged.\n",
   },
 );
 
@@ -41,12 +51,15 @@ function writeConsent(value: Consent): void {
   writeCredentialJson(location(), value);
 }
 export function telemetryEnabled(): boolean {
-  const webBase = consoleBase(process.env.MIMI_SEED_WEB_BASE);
+  const webBase = collectorBase();
   if (!webBase) return false;
-  if (process.env.MIMI_SEED_TELEMETRY !== undefined) return process.env.MIMI_SEED_TELEMETRY === "1";
+  const override = process.env.MIMI_SEED_TELEMETRY;
+  if (override !== undefined && override !== '1') return false;
+  // An old environment override must not start sending to the new public collector.
+  if (override === '1' && webBase !== PUBLIC_COLLECTOR) return true;
   return readConsent(webBase).enabled === true;
 }
-// 콘솔이 없으면 켤 방법도 없다 — 켜라는 안내를 매 실행마다 보이지 않는다.
+// Keep the prompt limited to explicitly configured team consoles.
 export function telemetryNotice(): string {
   if (!consoleBase(process.env.MIMI_SEED_WEB_BASE)) return "";
   return telemetryEnabled() ? "" : M().notice;
@@ -56,17 +69,16 @@ export function cmdTelemetry(argv: string[]): void {
   if (argv.length > 1 || !["on", "off", "status"].includes(action)) {
     process.stderr.write(M().invalid); process.exitCode = 2; return;
   }
-  const webBase = consoleBase(process.env.MIMI_SEED_WEB_BASE);
+  const webBase = collectorBase();
   if (action === "on" && !webBase) {
-    // 예전엔 아무것도 쓰지 않고 "꺼짐" 만 찍은 채 0 으로 끝났다 — 켠 줄 알게 만들었다.
-    process.stderr.write(M().noConsole); process.exitCode = 1; return;
+    process.stderr.write(M().invalidCollector); process.exitCode = 1; return;
   }
   if (action === "on" && webBase) {
     const consent = readConsent(webBase);
     writeConsent({ webBase, enabled: true, installationId: consent.installationId ?? randomUUID(), salt: consent.salt ?? randomUUID() });
   }
   if (action === "off") writeConsent({ enabled: false });
-  process.stdout.write(telemetryEnabled() ? M().enabled : M().disabled);
+  process.stdout.write(webBase && telemetryEnabled() ? M().enabled(webBase) : M().disabled);
 }
 
 export type UsageOutcome = "completed" | "failed" | "incomplete";
@@ -82,7 +94,7 @@ function frameworkAt(root: string): string {
 }
 export function usageRun(command: "check" | "setup", projectPath: string):
   (outcome: UsageOutcome, report?: ReleaseDoctorReport) => Promise<void> {
-  const baseUrl = consoleBase(process.env.MIMI_SEED_WEB_BASE);
+  const baseUrl = collectorBase();
   if (!baseUrl || !telemetryEnabled()) return async () => {};
   try {
     const consent = readConsent(baseUrl);
@@ -105,7 +117,7 @@ export function usageRun(command: "check" | "setup", projectPath: string):
     };
     const started = Date.now();
     return async (outcome, report) => {
-      if (!telemetryEnabled() || consoleBase(process.env.MIMI_SEED_WEB_BASE) !== baseUrl) return;
+      if (!telemetryEnabled() || collectorBase() !== baseUrl) return;
       // Explicit allowlist projection: never spread a report, credential, error, or path into a payload.
       const payload = {
         ...base, outcome, durationMs: Math.min(86_400_000, Math.max(0, Date.now() - started)),

@@ -19,3 +19,24 @@ Cloudflare Pages serves [mimi-seed.oddbout.com](https://mimi-seed.oddbout.com/) 
 The privacy policy and terms have Korean pages at `/privacy/` and `/terms/` and English translations at `/en/privacy/` and `/en/terms/`. Change both languages together, and keep each page's footer language picker pointing at its counterpart.
 
 `public/sitemap.xml` lists every page with its `hreflang` pair, and `public/robots.txt` points crawlers to it. When you add, move, or remove a page, update the sitemap in the same change. After publishing, resubmit `https://mimi-seed.oddbout.com/sitemap.xml` in Google Search Console.
+
+## SDK usage collector
+
+The Worker under `sdk-usage/` owns only `/api/sdk-usage`. It accepts opt-in events, limits requests per IP, and runs every day at 03:17 UTC (12:17 KST). D1 stores the latest aggregate and deletes event rows older than 90 days. The Worker uses the IP for rate limiting without persisting it in D1. No HTTP route exposes reports or stored events.
+
+Use the Workers Free plan. The schedule performs aggregation in SQL to stay within the Worker CPU allowance. Cloudflare enforces daily request and database quotas on that plan. Keep the D1 resource ID in your local deploy config or supply it at deploy time. From `website/sdk-usage/`:
+
+```sh
+npx wrangler d1 migrations apply USAGE_DB --local
+npx wrangler dev --test-scheduled
+```
+
+For production, create a D1 database named `mimi-seed-sdk-usage`, add its ID as `database_id` in a local copy of the Worker config in the same directory, and pass that copy with `--config` to the following commands. Publish the updated privacy pages with the Pages deploy command above.
+
+```sh
+npx wrangler d1 migrations apply USAGE_DB --remote
+npx wrangler deploy
+npx wrangler d1 execute USAGE_DB --remote --command "SELECT report FROM latest_report WHERE id = 1"
+```
+
+To fulfill an installation deletion request, validate the supplied UUID and use a parameterized D1 query to delete `usage_event` rows matching `installation_id`. The report contains aggregate counts without installation identifiers.

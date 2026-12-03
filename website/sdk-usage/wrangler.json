@@ -1,0 +1,12 @@
+{
+  "name": "mimi-seed-sdk-usage",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "mimi-seed.oddbout.com/api/sdk-usage", "zone_name": "oddbout.com" }],
+  "triggers": { "crons": ["17 3 * * *"] },
+  "d1_databases": [{ "binding": "USAGE_DB", "database_name": "mimi-seed-sdk-usage" }],
+  "ratelimits": [{ "name": "INGEST_LIMIT", "namespace_id": "41017", "simple": { "limit": 30, "period": 60 } }],
+  "observability": { "enabled": false }
+}
