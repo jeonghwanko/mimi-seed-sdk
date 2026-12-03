@@ -18,6 +18,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.29.1] - 2026-12-03
+
+### Changed
+
+- `mimi-seed telemetry on` can send optional SDK usage events to `mimi-seed.oddbout.com` without a team console. Collection stays off until you opt in for that destination. The Cloudflare collector runs a daily aggregation and removes events older than 90 days. Existing explicitly configured team collectors still work. See the [SDK usage notice](https://mimi-seed.oddbout.com/privacy/sdk-usage/).
+
+### Tool changes
+
+- none
+
 ## [0.29.0] - 2026-12-03
 
 ### Added
