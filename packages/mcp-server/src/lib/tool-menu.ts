@@ -1,4 +1,4 @@
-import type { ToolManifest } from './package-root.js';
+import { domainServer, type ToolManifest } from './package-root.js';
 import type { ToolsetSelection } from './toolsets.js';
 
 export const TOOL_MENU_URI = 'mimi-seed://tools/menu';
@@ -61,11 +61,30 @@ export function buildToolMenu(
   });
 }
 
-export function formatToolMenu(menu: readonly ToolMenuArea[], lang: MenuLanguage): string {
+/**
+ * 이 매니페스트 뷰에 소셜 서버 도메인이 하나도 없으면(= 메인 서버) 메뉴 끝에서 소셜 서버를 가리킨다.
+ * 메인 서버만 등록한 사용자는 게시 도구를 찾다 메뉴에서 막힌다 — 어디 있는지 메뉴가 말해야 한다.
+ */
+export function lacksSocialServer(manifest: ToolManifest): boolean {
+  return !Object.values(manifest.domains).some((domain) => domainServer(domain) === 'social');
+}
+
+const socialServerNote: Record<MenuLanguage, string> = {
+  ko: 'Facebook · Instagram · Threads · TikTok 게시는 별도 MCP 서버(mimi-seed-social)에 있습니다. 등록: claude mcp add mimi-seed-social -s user -- npx -y @yoonion/mimi-seed-mcp@latest mimi-seed-social-mcp',
+  en: 'Facebook · Instagram · Threads · TikTok posting lives on a separate MCP server (mimi-seed-social). Register it with: claude mcp add mimi-seed-social -s user -- npx -y @yoonion/mimi-seed-mcp@latest mimi-seed-social-mcp',
+};
+
+export function formatToolMenu(
+  menu: readonly ToolMenuArea[],
+  lang: MenuLanguage,
+  options: { pointToSocialServer?: boolean } = {},
+): string {
   const question = lang === 'ko'
     ? '이번에 사용할 서비스를 골라주세요. 여러 개를 선택할 수 있습니다.'
     : 'Which services would you like to use? You can choose more than one.';
-  return [question, '', ...menu.map(({ id, label }, index) => `${index + 1}. ${label} (${id})`)].join('\n');
+  const lines = [question, '', ...menu.map(({ id, label }, index) => `${index + 1}. ${label} (${id})`)];
+  if (options.pointToSocialServer) lines.push('', socialServerNote[lang]);
+  return lines.join('\n');
 }
 
 export function selectToolMenu(menu: readonly ToolMenuArea[], input: string) {

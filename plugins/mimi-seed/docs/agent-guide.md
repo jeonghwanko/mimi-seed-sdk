@@ -245,9 +245,20 @@ The server can expose only the domains a project needs — set these in the MCP 
 
 | Variable | Meaning |
 |----------|---------|
-| `MIMI_SEED_TOOLSETS` | Comma-separated domain keys from `mimi-seed://tools/catalog` (`playstore`, `appstore`, `firebase`, …) and/or groups: `store` (playstore · appstore · onestore · android · ai · market), `google` (firebase · admob · iam · billing · bigquery · ga4 · gsc · googleads · drive), `media` (video · youtube · drive), `build` (ci · jenkins · android), `all`. Unset = everything (default). Each server filters only its own domains — on the social server use `facebook`, `instagram`, `threads`, `tiktok`, `crosspost`. |
+| `MIMI_SEED_TOOLSETS` | Comma-separated domain keys from `mimi-seed://tools/catalog` (`playstore`, `appstore`, `firebase`, …) and/or the groups listed below the table. Unset = everything (default). Each server filters only its own domains — on the social server use `facebook`, `instagram`, `threads`, `tiktok`, `crosspost`. |
 | `MIMI_SEED_TOOLSETS_EXCLUDE` | Same syntax; removed from the include set. |
 | `MIMI_SEED_TOOLS` | Optional exact tool names for a launcher to supply at startup. Names must be available under the toolset settings. The server registers only the supplied names, including any auth or checks tools explicitly selected. |
+
+Toolset groups (a domain can sit in more than one):
+
+<!-- generated:toolset-groups:start — edit scripts/docs-spec.mjs, then npm run plugin:sync -->
+- `store` — playstore · appstore · onestore · android · ai · market
+- `google` — firebase · admob · iam · billing · bigquery · ga4 · gsc · googleads · drive
+- `search` — gsc · naver
+- `media` — video · youtube
+- `build` — ci · jenkins · android
+- `all` — every domain this server serves
+<!-- generated:toolset-groups:end -->
 
 A few tools also belong to a second toolset: `youtube_upload_video` / `youtube_get_video_status` /
 `youtube_update_video_privacy` (`video` domain) are also in `youtube`, and `jenkins_upload_playstore_sa` (`android`)

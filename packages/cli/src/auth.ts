@@ -59,7 +59,6 @@ ${kleur.bold("login 옵션:")}
 ${kleur.dim(`내부적으로 ${MCP_PKG} 의 mimi-seed-*-auth CLI를 호출합니다.`)}`,
     connectAll: "\n  한 번에 연결: mimi-seed setup",
     socialChecklist: "  처음이면 먼저 준비할 것: https://github.com/jeonghwanko/mimi-seed-sdk/blob/main/docs/user-guide/social-setup-checklist.ko.md",
-    socialServer: "  게시 도구는 별도 MCP 서버다 — 에이전트에 한 번 등록: claude mcp add mimi-seed-social -s user -- npx -y @yoonion/mimi-seed-mcp@latest mimi-seed-social-mcp",
   },
   {
     help: `${kleur.bold("mimi-seed auth")} — local credential setup
@@ -104,7 +103,6 @@ ${kleur.bold("login options:")}
 ${kleur.dim(`Under the hood this calls the mimi-seed-*-auth CLIs from ${MCP_PKG}.`)}`,
     connectAll: "\n  Connect everything at once: mimi-seed setup",
     socialChecklist: "  First time? What to prepare first: https://github.com/jeonghwanko/mimi-seed-sdk/blob/main/docs/user-guide/social-setup-checklist.md",
-    socialServer: "  The posting tools are a separate MCP server — register it once with your agent: claude mcp add mimi-seed-social -s user -- npx -y @yoonion/mimi-seed-mcp@latest mimi-seed-social-mcp",
   },
 );
 
@@ -166,13 +164,13 @@ export async function cmdAuth(args: string[]): Promise<void> {
   if (sub === "drive") return void exitWith(await runMcpBin("mimi-seed-drive-auth", rest));
   if (sub === "jenkins") return void exitWith(await runMcpBin("mimi-seed-jenkins-auth", rest));
   if (sub === "googleads") return void exitWith(await runMcpBin("mimi-seed-googleads-auth", rest));
-  if (sub === "meta") return void exitWith(await runMcpBin("mimi-seed-social-auth", ["all", ...rest]));
-  // rest 를 넘겨야 --profile 이 전달된다. 예전엔 Facebook 만 프로필을 지원하지 않아 여기서
-  // 인자를 버렸다 — 세 플랫폼이 같은 프로필 스토어를 쓰는 지금은 셋 다 동일하게 넘긴다.
-  if (sub === "facebook") return void exitWith(await runMcpBin("mimi-seed-social-auth", ["facebook", ...rest]));
-  if (sub === "instagram") return void exitWith(await runMcpBin("mimi-seed-social-auth", ["instagram", ...rest]));
-  if (sub === "threads") return void exitWith(await runMcpBin("mimi-seed-social-auth", ["threads", ...rest]));
-  if (sub === "tiktok") return void exitWith(await runMcpBin("mimi-seed-tiktok-business-auth", rest));
+  // 소셜 서버 도구의 자격증명 — 연결에 성공하면 그 도구가 사는 별도 MCP 서버 등록법을 덧붙인다.
+  // rest 를 넘겨야 --profile 이 전달된다 (세 Meta 플랫폼이 같은 프로필 스토어를 쓴다).
+  if (sub === "meta") return void exitWith(await runSocialBin("mimi-seed-social-auth", ["all", ...rest]));
+  if (sub === "facebook") return void exitWith(await runSocialBin("mimi-seed-social-auth", ["facebook", ...rest]));
+  if (sub === "instagram") return void exitWith(await runSocialBin("mimi-seed-social-auth", ["instagram", ...rest]));
+  if (sub === "threads") return void exitWith(await runSocialBin("mimi-seed-social-auth", ["threads", ...rest]));
+  if (sub === "tiktok") return void exitWith(await runSocialBin("mimi-seed-tiktok-business-auth", rest));
 
   // 소셜 게시 채널 전부 — 별도 마법사를 두지 않고 setup 마법사를 그 범위로 좁혀 돌린다(연결된 건 건너뛰고,
   // 만료·만료 임박 토큰은 다시 연결한다). 각 항목의 쓰기·검증은 여전히 그 자격증명을 소유한 mcp-server bin 이 한다.
@@ -180,7 +178,7 @@ export async function cmdAuth(args: string[]): Promise<void> {
   if (sub === "social") {
     // 오래 걸리는 건 각 플랫폼 콘솔에서 하는 준비다 — 마법사를 시작하기 전에 그 목록을 가리킨다.
     log(kleur.dim(M().socialChecklist));
-    log(kleur.dim(M().socialServer));
+    // 소셜 서버 등록 안내는 setup 이 끝에 찍는다 (--only 에 소셜 서버 자격증명이 있으면).
     const { cmdSetup } = await import("./setup.js");
     await cmdSetup(["--only", SOCIAL_CREDENTIALS.join(","), ...rest]);
     return;
@@ -220,6 +218,12 @@ export async function cmdAuth(args: string[]): Promise<void> {
   }
 
   exitWith(await runMcpBin("mimi-seed-auth", mcpArgs));
+}
+
+async function runSocialBin(bin: Parameters<typeof runMcpBin>[0], args: string[]): Promise<number> {
+  const code = await runMcpBin(bin, args);
+  if (code === 0) log(kleur.dim(t().setup.socialServer));
+  return code;
 }
 
 function exitWith(code: number): void {

@@ -82,6 +82,7 @@ const ko = {
     stillMissing: "  아직 필수 항목이 남아 있어:",
     requiredDone: "  ✅ 필수 연결 완료.",
     nextSteps: "     점검: mimi-seed doctor   ·   배포: mimi-seed deploy",
+    socialServer: "  게시 도구는 별도 MCP 서버다 — 에이전트에 한 번 등록: claude mcp add mimi-seed-social -s user -- npx -y @yoonion/mimi-seed-mcp@latest mimi-seed-social-mcp",
     tryPrompt: '     첫 프롬프트 — Claude Code / Codex 새 세션에서:  "내 앱 출시 준비됐어?"',
   },
 
@@ -215,6 +216,7 @@ MIMI_SEED_LANG takes precedence when set.`,
     stillMissing: "  Still missing, and required:",
     requiredDone: "  ✅ All required credentials connected.",
     nextSteps: "     Check: mimi-seed doctor   ·   Ship: mimi-seed deploy",
+    socialServer: "  The posting tools are a separate MCP server — register it once with your agent: claude mcp add mimi-seed-social -s user -- npx -y @yoonion/mimi-seed-mcp@latest mimi-seed-social-mcp",
     tryPrompt: '     First prompt — in a new Claude Code / Codex session:  "Is my app ready to ship?"',
   },
 

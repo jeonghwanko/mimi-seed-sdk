@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline';
 import { resolveLang, catalog } from '#core/lang.js';
 import { printJson } from './lib/cli-args.js';
 import { manifestForServer, readToolManifest } from './lib/package-root.js';
-import { buildToolMenu, formatToolMenu, selectToolMenu } from './lib/tool-menu.js';
+import { buildToolMenu, formatToolMenu, lacksSocialServer, selectToolMenu } from './lib/tool-menu.js';
 import { resolveToolsets } from './lib/toolsets.js';
 
 const M = catalog(
@@ -40,7 +40,7 @@ async function main(args: string[]) {
     return;
   }
 
-  console.log(formatToolMenu(menu, lang));
+  console.log(formatToolMenu(menu, lang, { pointToSocialServer: lacksSocialServer(manifest) }));
   if (!process.stdin.isTTY || !process.stdout.isTTY || process.env.CI) return;
   const readline = createInterface({ input: process.stdin, output: process.stdout });
   readline.setPrompt(M().prompt);

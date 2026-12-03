@@ -126,8 +126,11 @@ describe('prompts & resources (boot smoke test)', () => {
       expect(content.text).toContain('2. BigQuery (bigquery)');
       expect(content.text).not.toContain('ga4_run_report');
       expect(content.text).not.toContain('inputSchema');
+      // 메인 서버 메뉴는 게시 도구가 어디 있는지 말한다 — 소셜 서버를 등록하지 않은 사람이 메뉴에서 막히지 않게.
+      expect(content.text).toContain('mimi-seed-social-mcp');
       const prompt = await client.getPrompt({ name: 'select-tools' });
       expect(prompt.messages[0].content).toMatchObject({ text: expect.stringContaining('free-form description') });
+      expect(prompt.messages[0].content).toMatchObject({ text: expect.stringContaining('mimi-seed-social-mcp') });
     }, { env: {} });
   });
 
@@ -176,6 +179,7 @@ describe('prompts & resources (boot smoke test)', () => {
         expect(menu).toContain('Social connections and diagnostics (social)');
         expect(menu).not.toContain('(playstore)');
         expect(menu).not.toMatch(/[가-힣]/);
+        expect(menu).not.toContain('mimi-seed-social-mcp');
 
         const catalogText = (await client.readResource({ uri: 'mimi-seed://tools/catalog' })).contents[0] as { text?: string };
         const catalog = JSON.parse(String(catalogText.text ?? '')) as { total: number; domains: Array<{ id: string }> };
