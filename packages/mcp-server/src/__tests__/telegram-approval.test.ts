@@ -1,0 +1,358 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { z } from 'zod';
+import type { ToolManifest } from '../lib/package-root.js';
+import { resolveToolsets } from '../lib/toolsets.js';
+import { createToolRegistrar } from '../lib/tool-registrar.js';
+import { approvalMode, describeApproval } from '../lib/human-approval.js';
+import {
+  requestTelegramApproval,
+  telegramConfig,
+  TELEGRAM_MAX_PENDING,
+  TELEGRAM_REQUEST_TTL_MS,
+} from '../lib/telegram-approval.js';
+
+/**
+ * 텔레그램 승인 채널 (`MIMI_SEED_APPROVAL=telegram`) — 승인 대화상자를 띄우지 못하는 봇 클라이언트용.
+ * 승인은 지정한 채팅의 허용된 사용자가 누른 버튼만 인정하고, 도구 + 인자에 묶여 한 번만 쓰인다.
+ * 텔레그램 Bot API 는 전역 fetch 를 바꿔 흉내 낸다.
+ */
+
+// 실제 토큰처럼 보이는 리터럴을 두지 않는다 (plugin-scanner) — 모양만 맞춘 값을 만든다.
+const TOKEN = `7:${'x'.repeat(35)}`;
+/** 토큰 모양이 아닌 값 — 토큰 키에 따옴표 리터럴을 직접 넣으면 plugin-scanner 가 비밀값으로 본다. */
+const NOT_A_TOKEN = ['not', 'a', 'token'].join('-');
+const OWNER = 4242;
+
+const manifest: ToolManifest = {
+  total: 2,
+  alwaysOn: [],
+  toolsets: {},
+  domains: {
+    store: { label: 'Store', credential: '-', summary: '-', tools: ['store_delete', 'store_read'], write: [], destructive: ['store_delete'] },
+  },
+};
+
+interface Body {
+  chat_id?: string;
+  text?: string;
+  parse_mode?: string;
+  offset?: number;
+  reply_markup?: { inline_keyboard: Array<Array<{ text: string; callback_data: string }>> };
+}
+interface Sent { body: Body; messageId: number }
+interface Update { update_id: number; callback_query?: unknown }
+type Press = { verb: 'a' | 'd'; userId?: number; chatId?: number };
+
+function fakeTelegram(opts: { autoPress?: Press } = {}) {
+  const calls: Array<{ method: string; body: Body; url: string }> = [];
+  const sent: Sent[] = [];
+  const queue: Update[] = [];
+  let nextMessage = 100;
+  let nextUpdate = 1;
+  let failWith: { status: number; code: number; description: string } | undefined;
+  let rejectWith: Error | undefined;
+
+  const press = ({ verb, userId = OWNER, chatId = OWNER }: Press, msg: Sent = sent[sent.length - 1]) => {
+    const data = msg.body.reply_markup!.inline_keyboard[0][verb === 'a' ? 0 : 1].callback_data;
+    queue.push({
+      update_id: nextUpdate++,
+      callback_query: {
+        id: `cq${nextUpdate}`,
+        from: { id: userId, first_name: 'Owner' },
+        message: { message_id: msg.messageId, chat: { id: chatId }, text: msg.body.text },
+        data,
+      },
+    });
+  };
+
+  const fetchImpl = vi.fn(async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = url.split('/').pop()!;
+    const body = JSON.parse(String(init?.body ?? '{}')) as Body;
+    calls.push({ method, body, url });
+    if (rejectWith) throw rejectWith;
+    if (failWith && method === 'getUpdates') {
+      return new Response(JSON.stringify({ ok: false, error_code: failWith.code, description: failWith.description }), { status: failWith.status });
+    }
+    let result: unknown = true;
+    if (method === 'sendMessage') {
+      const msg = { body, messageId: nextMessage++ };
+      sent.push(msg);
+      if (opts.autoPress) press(opts.autoPress, msg);
+      result = { message_id: msg.messageId, chat: { id: Number(body.chat_id) }, text: body.text };
+    } else if (method === 'getUpdates') {
+      result = queue.filter((u) => u.update_id >= (body.offset ?? 0));
+      queue.length = 0;
+    }
+    return new Response(JSON.stringify({ ok: true, result }), { status: 200, headers: { 'content-type': 'application/json' } });
+  });
+  vi.stubGlobal('fetch', fetchImpl);
+  return {
+    calls,
+    sent,
+    press,
+    of: (method: string) => calls.filter((c) => c.method === method),
+    failGetUpdates: (f: typeof failWith) => { failWith = f; },
+    reject: (e: Error) => { rejectWith = e; },
+  };
+}
+
+const baseEnv = (extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({
+  MIMI_SEED_APPROVAL: 'telegram',
+  MIMI_SEED_APPROVAL_TELEGRAM_TOKEN: TOKEN,
+  MIMI_SEED_APPROVAL_TELEGRAM_CHAT_ID: String(OWNER),
+  MIMI_SEED_APPROVAL_WAIT_SECONDS: '0',
+  ...extra,
+});
+
+async function boot(env: NodeJS.ProcessEnv = baseEnv()) {
+  const ran: Array<Record<string, unknown>> = [];
+  const server = new McpServer({ name: 'tg-approval-test', version: '0.0.0' });
+  const registrar = createToolRegistrar(server, { manifest, toolsets: resolveToolsets({}, manifest), env });
+  registrar.tool('store_delete', 'delete', { id: z.string(), token: z.string().optional() }, async (args) => {
+    ran.push(args);
+    return { content: [{ type: 'text' as const, text: 'store_delete ran' }] };
+  });
+  // 승인 대화상자를 지원하는 클라이언트여도 telegram 모드는 텔레그램만 쓴다.
+  const client = new Client({ name: 'grok-bot', version: '0' }, { capabilities: { elicitation: {} } });
+  const [ct, st] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(st), client.connect(ct)]);
+  const call = async (args: Record<string, unknown>) => {
+    const r = await client.callTool({ name: 'store_delete', arguments: args });
+    return { isError: r.isError === true, text: (r.content as Array<{ text: string }>)[0].text };
+  };
+  return { call, ran, registrar, close: async () => { await client.close(); await server.close(); } };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('텔레그램 승인 — 설정', () => {
+  it('telegram 은 알려진 모드다', () => {
+    expect(approvalMode({ MIMI_SEED_APPROVAL: 'Telegram' })).toBe('telegram');
+  });
+
+  it.each<[string, NodeJS.ProcessEnv, RegExp]>([
+    ['토큰 없음', { MIMI_SEED_APPROVAL_TELEGRAM_TOKEN: '' }, /TELEGRAM_TOKEN/],
+    ['토큰 모양이 아님', { MIMI_SEED_APPROVAL_TELEGRAM_TOKEN: NOT_A_TOKEN }, /TELEGRAM_TOKEN/],
+    ['채팅 ID 가 숫자가 아님', { MIMI_SEED_APPROVAL_TELEGRAM_CHAT_ID: '@owner' }, /TELEGRAM_CHAT_ID/],
+    ['그룹 채팅인데 승인자 없음', { MIMI_SEED_APPROVAL_TELEGRAM_CHAT_ID: '-1001' }, /TELEGRAM_USER_IDS/],
+    ['승인자 ID 가 숫자가 아님', { MIMI_SEED_APPROVAL_TELEGRAM_USER_IDS: '1,abc' }, /TELEGRAM_USER_IDS/],
+  ])('%s → 원인을 알려 주고 토큰 값은 싣지 않는다', (_label, extra, expected) => {
+    const { problem } = telegramConfig(baseEnv(extra));
+    expect(problem).toMatch(expected);
+    expect(problem).not.toContain(TOKEN);
+  });
+
+  it('1:1 채팅이면 채팅 ID 가 곧 승인자다', () => {
+    expect([...telegramConfig(baseEnv()).config!.userIds]).toEqual([String(OWNER)]);
+  });
+
+  it('설정이 틀리면 텔레그램을 부르지 않고 거부한다 — 느슨한 쪽으로 풀리지 않는다', async () => {
+    const tg = fakeTelegram();
+    const t = await boot(baseEnv({ MIMI_SEED_APPROVAL_TELEGRAM_TOKEN: '' }));
+    const r = await t.call({ id: 'example-id', confirm: true });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/⛔/);
+    expect(t.ran).toHaveLength(0);
+    expect(tg.calls).toHaveLength(0);
+    expect(describeApproval(t.registrar.approvalStatus())).toMatch(/telegram — .*TELEGRAM_TOKEN/);
+    await t.close();
+  });
+
+  it('confirm 없는 호출은 승인 없이 미리보기만 돌려준다', async () => {
+    const tg = fakeTelegram();
+    const t = await boot();
+    const r = await t.call({ id: 'example-id' });
+    expect(r.text).toMatch(/DRY-RUN/);
+    expect(tg.calls).toHaveLength(0);
+    await t.close();
+  });
+});
+
+describe('텔레그램 승인 — 흐름', () => {
+  it('승인 버튼을 누르면 실행하고, 메시지에는 도구와 (비밀을 가린) 인자를 평문으로 보여준다', async () => {
+    const tg = fakeTelegram({ autoPress: { verb: 'a' } });
+    const t = await boot();
+    const r = await t.call({ id: 'example-id', token: 'example-secret', confirm: true });
+    expect(r).toEqual({ isError: false, text: 'store_delete ran' });
+    expect(t.ran).toHaveLength(1);
+
+    const [send] = tg.of('sendMessage');
+    expect(send.body.chat_id).toBe(String(OWNER));
+    expect(send.body.parse_mode).toBeUndefined();
+    expect(send.body.text).toContain('Store delete');
+    expect(send.body.text).toContain('grok-bot');
+    expect(send.body.text).toContain('id: "example-id"');
+    expect(send.body.text).not.toContain('example-secret');
+    // 결과가 메시지에 남고 버튼이 사라진다
+    const [edit] = tg.of('editMessageText');
+    expect(edit.body.reply_markup).toEqual({ inline_keyboard: [] });
+    expect(edit.body.text).toMatch(/✅/);
+    expect(tg.of('answerCallbackQuery')).toHaveLength(1);
+    expect(describeApproval(t.registrar.approvalStatus())).toMatch(/^telegram — /);
+    await t.close();
+  });
+
+  it('답이 없으면 ⏳ 를 돌려주고, 승인 뒤 같은 인자로 다시 부르면 한 번만 실행한다', async () => {
+    const tg = fakeTelegram();
+    const t = await boot();
+    const args = { id: 'example-id', confirm: true };
+
+    const first = await t.call(args);
+    expect(first.isError).toBe(true);
+    expect(first.text).toMatch(/^⏳/);
+    expect(t.ran).toHaveLength(0);
+
+    const again = await t.call(args);
+    expect(again.text).toMatch(/^⏳/);
+    expect(tg.of('sendMessage')).toHaveLength(1); // 같은 요청을 다시 묻지 않는다
+
+    tg.press({ verb: 'a' });
+    expect(await t.call(args)).toEqual({ isError: false, text: 'store_delete ran' });
+    expect(t.ran).toHaveLength(1);
+
+    // 승인은 한 번만 쓰인다 — 다음 같은 호출은 새로 묻는다
+    const fourth = await t.call(args);
+    expect(fourth.text).toMatch(/^⏳/);
+    expect(t.ran).toHaveLength(1);
+    expect(tg.of('sendMessage')).toHaveLength(2);
+    await t.close();
+  });
+
+  it('같은 호출이 동시에 기다려도 메시지는 하나, 승인 하나로 한 번만 실행된다', async () => {
+    const tg = fakeTelegram({ autoPress: { verb: 'a' } });
+    const t = await boot();
+    const args = { id: 'example-id', confirm: true };
+    const results = await Promise.all([t.call(args), t.call(args)]);
+    expect(tg.of('sendMessage')).toHaveLength(1);
+    expect(t.ran).toHaveLength(1);
+    expect(results.filter((r) => !r.isError)).toHaveLength(1);
+    await t.close();
+  });
+
+  it('승인은 인자에 묶인다 — 승인된 요청과 다른 인자는 실행되지 않는다', async () => {
+    const tg = fakeTelegram();
+    const t = await boot();
+    await t.call({ id: 'example-id', confirm: true });
+    tg.press({ verb: 'a' });
+    const other = await t.call({ id: 'other-id', confirm: true });
+    expect(other.text).toMatch(/^⏳/);
+    expect(t.ran).toHaveLength(0);
+    await t.close();
+  });
+
+  it('거절하면 실행하지 않고, 같은 호출은 다시 묻지 않고 거부한다', async () => {
+    const tg = fakeTelegram({ autoPress: { verb: 'd' } });
+    const t = await boot();
+    const args = { id: 'example-id', confirm: true };
+    const r = await t.call(args);
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/⛔/);
+    const again = await t.call(args);
+    expect(again.text).toMatch(/⛔/);
+    expect(tg.of('sendMessage')).toHaveLength(1);
+    expect(t.ran).toHaveLength(0);
+    await t.close();
+  });
+
+  it.each<[string, Press]>([
+    ['허용되지 않은 사용자', { verb: 'a', userId: 999 }],
+    ['다른 채팅', { verb: 'a', chatId: 999 }],
+  ])('%s 가 누른 버튼은 인정하지 않는다', async (_label, press) => {
+    const tg = fakeTelegram({ autoPress: press });
+    const t = await boot();
+    const r = await t.call({ id: 'example-id', confirm: true });
+    expect(r.text).toMatch(/^⏳/);
+    expect(t.ran).toHaveLength(0);
+    expect(tg.of('answerCallbackQuery')).toHaveLength(1);
+    expect(tg.of('editMessageText')).toHaveLength(0);
+    await t.close();
+  });
+
+  it('그룹 채팅에서는 USER_IDS 에 있는 사람의 버튼만 인정한다', async () => {
+    const tg = fakeTelegram({ autoPress: { verb: 'a', userId: 77, chatId: -1001 } });
+    const t = await boot(baseEnv({ MIMI_SEED_APPROVAL_TELEGRAM_CHAT_ID: '-1001', MIMI_SEED_APPROVAL_TELEGRAM_USER_IDS: '77, 78' }));
+    expect(await t.call({ id: 'example-id', confirm: true })).toEqual({ isError: false, text: 'store_delete ran' });
+    expect(tg.of('sendMessage')[0].body.chat_id).toBe('-1001');
+    await t.close();
+  });
+
+  it('거절된 요청은 다시 부르지 않아도 자리를 비운다 — 거절 몇 번으로 게이트가 막히지 않는다', async () => {
+    const tg = fakeTelegram();
+    const t = await boot();
+    for (let i = 0; i < TELEGRAM_MAX_PENDING; i += 1) {
+      expect((await t.call({ id: `id-${i}`, confirm: true })).text).toMatch(/^⏳/);
+    }
+    // 사용자가 세 요청을 모두 거절한다 — 에이전트는 그 호출들을 다시 부르지 않는다
+    for (const msg of tg.sent) tg.press({ verb: 'd' }, msg);
+    const next = await t.call({ id: 'new-id', confirm: true });
+    expect(next.text).toMatch(/^⏳/);
+    expect(tg.of('sendMessage')).toHaveLength(TELEGRAM_MAX_PENDING + 1);
+    // 거절된 호출은 쿨다운으로 거부된다
+    expect((await t.call({ id: 'id-0', confirm: true })).text).toMatch(/⛔/);
+    expect(tg.of('sendMessage')).toHaveLength(TELEGRAM_MAX_PENDING + 1);
+    expect(t.ran).toHaveLength(0);
+    await t.close();
+  });
+
+  it(`답을 기다리는 요청은 ${TELEGRAM_MAX_PENDING}개까지만 연다`, async () => {
+    const tg = fakeTelegram();
+    const t = await boot();
+    for (let i = 0; i < TELEGRAM_MAX_PENDING; i += 1) {
+      expect((await t.call({ id: `id-${i}`, confirm: true })).text).toMatch(/^⏳/);
+    }
+    const over = await t.call({ id: 'one-more', confirm: true });
+    expect(over.text).toMatch(/⛔/);
+    expect(tg.of('sendMessage')).toHaveLength(TELEGRAM_MAX_PENDING);
+    await t.close();
+  });
+});
+
+describe('텔레그램 승인 — 실패', () => {
+  it('409(같은 토큰을 다른 프로세스가 사용) → 원인을 알려 주고 실행하지 않는다', async () => {
+    const tg = fakeTelegram();
+    tg.failGetUpdates({ status: 409, code: 409, description: 'Conflict: terminated by other getUpdates request' });
+    const t = await boot();
+    const r = await t.call({ id: 'example-id', confirm: true });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/TELEGRAM_TOKEN/);
+    expect(t.ran).toHaveLength(0);
+    await t.close();
+  });
+
+  it('네트워크 오류 문구에 섞인 봇 토큰을 지운다', async () => {
+    const tg = fakeTelegram();
+    tg.reject(new Error(`request to https://api.telegram.org/bot${TOKEN}/sendMessage failed`));
+    const t = await boot();
+    const r = await t.call({ id: 'example-id', confirm: true });
+    expect(r.isError).toBe(true);
+    expect(r.text).not.toContain(TOKEN);
+    expect(r.text).toContain('<token>');
+    expect(t.ran).toHaveLength(0);
+    await t.close();
+  });
+
+  it('만료된 요청은 버튼을 내리고, 다음 호출이 새로 묻는다 — 늦게 누른 승인은 쓰이지 않는다', async () => {
+    const tg = fakeTelegram();
+    const server = new McpServer({ name: 'tg-expiry', version: '0.0.0' });
+    const call = { name: 'store_delete', title: 'Store delete', args: { id: 'example-id', confirm: true }, argLines: ['  id: "example-id"'], truncated: false };
+    let clock = 1_000_000;
+    const now = () => clock;
+    const env = baseEnv();
+
+    expect((await requestTelegramApproval(server, call, { now, env }))?.content[0]).toMatchObject({ text: expect.stringMatching(/^⏳/) });
+    const firstMessage = tg.sent[0];
+    clock += TELEGRAM_REQUEST_TTL_MS + 1;
+    tg.press({ verb: 'a' }, firstMessage); // 만료 뒤에 누름
+
+    const r = await requestTelegramApproval(server, call, { now, env });
+    expect(r?.content[0]).toMatchObject({ text: expect.stringMatching(/^⏳/) });
+    expect(tg.of('sendMessage')).toHaveLength(2);
+    expect(tg.of('editMessageReplyMarkup').length + tg.of('editMessageText').length).toBeGreaterThan(0);
+  });
+});

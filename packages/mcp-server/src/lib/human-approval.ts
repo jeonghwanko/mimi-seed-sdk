@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { catalog } from '#core/lang.js';
+import { requestTelegramApproval } from './telegram-approval.js';
 
 /**
  * 사람 승인 게이트 — 위험한 호출을 **실행 직전에 사용자에게 직접** 묻는다 (MCP form elicitation).
@@ -15,10 +16,12 @@ import { catalog } from '#core/lang.js';
  * - `auto` (기본) — 클라이언트가 form elicitation 을 지원하면 묻고, 지원하지 않으면 예전처럼 실행한다.
  * - `required` — 물을 수 없는 클라이언트에서는 실행을 거부한다. **알 수 없는 값도 이것** — 보안 설정의 오타가
  *   조용히 느슨한 쪽으로 풀리면 안 된다.
+ * - `telegram` — 대화상자 대신 승인 전용 텔레그램 봇으로 사람에게 묻는다 (lib/telegram-approval.ts). 사람이 옆에 없는
+ *   봇·헤드리스 에이전트용. 클라이언트의 elicitation 지원과 무관하게 이 채널만 쓴다. 설정이 틀리면 거부한다.
  * - `off` — 묻지 않는다. 사람이 없는 자동화(예약 실행·헤드리스)용 — 그 대가로 이 게이트도 없다.
  */
 
-export type ApprovalMode = 'auto' | 'required' | 'off';
+export type ApprovalMode = 'auto' | 'required' | 'off' | 'telegram';
 
 export const APPROVAL_ENV = 'MIMI_SEED_APPROVAL';
 
@@ -70,7 +73,11 @@ const A = catalog(
       `⛔ \`${name}\` 은(는) 사용자 직접 승인이 필요한데, 이 MCP 클라이언트는 승인 대화상자(elicitation)를 지원하지 않는다 (${env}=required). ` +
       `아무것도 바꾸지 않았다. 지원하는 클라이언트에서 실행하거나, 사용자가 ${env} 설정을 바꿔야 한다.`,
     badMode: (env: string, value: string) =>
-      `[mimi-seed] ${env}="${value}" 은(는) 알 수 없는 값이라 가장 엄격한 required 로 동작한다 (auto · required · off).`,
+      `[mimi-seed] ${env}="${value}" 은(는) 알 수 없는 값이라 가장 엄격한 required 로 동작한다 (auto · required · telegram · off).`,
+    telegram: (problem: string | undefined) =>
+      problem
+        ? `telegram — 승인 채널 설정이 올바르지 않아 확정 작업을 거부한다 (${problem})`
+        : 'telegram — 확정 작업마다 텔레그램으로 사용자 승인을 받는다 (답을 기다리는 동안 ⏳ 가 오면 같은 호출을 그대로 다시 한다)',
     status: (mode: ApprovalMode, can: boolean) =>
       mode === 'off'
         ? 'off — 확정 작업도 묻지 않는다 (무인 실행 설정)'
@@ -110,7 +117,11 @@ const A = catalog(
       `⛔ \`${name}\` needs the user's direct approval, but this MCP client does not support approval dialogs (elicitation) (${env}=required). ` +
       `Nothing was changed. Run it from a client that supports them, or the user must change ${env}.`,
     badMode: (env: string, value: string) =>
-      `[mimi-seed] Unknown ${env}="${value}"; using the strictest mode, required (auto · required · off).`,
+      `[mimi-seed] Unknown ${env}="${value}"; using the strictest mode, required (auto · required · telegram · off).`,
+    telegram: (problem: string | undefined) =>
+      problem
+        ? `telegram — the approval channel is misconfigured, so confirmed actions are refused (${problem})`
+        : 'telegram — every confirmed action asks the user on Telegram (while waiting, ⏳ comes back; repeat the same call unchanged)',
     status: (mode: ApprovalMode, can: boolean) =>
       mode === 'off'
         ? 'off — confirmed actions are not asked about (unattended setting)'
@@ -127,7 +138,7 @@ let warnedValue: string | undefined;
 export function approvalMode(env: NodeJS.ProcessEnv = process.env): ApprovalMode {
   const raw = env[APPROVAL_ENV]?.trim().toLowerCase();
   if (!raw) return 'auto';
-  if (raw === 'auto' || raw === 'required' || raw === 'off') return raw;
+  if (raw === 'auto' || raw === 'required' || raw === 'off' || raw === 'telegram') return raw;
   if (warnedValue !== raw) {
     warnedValue = raw;
     // stdout 은 MCP 프로토콜 전용 — 진단은 stderr.
@@ -137,7 +148,8 @@ export function approvalMode(env: NodeJS.ProcessEnv = process.env): ApprovalMode
 }
 
 /** `mimi_seed_status` 한 줄 — 팀이 게이트가 실제로 살아 있는지 확인할 수 있게. */
-export function describeApproval(status: { mode: ApprovalMode; clientCanElicit: boolean }): string {
+export function describeApproval(status: { mode: ApprovalMode; clientCanElicit: boolean; telegramProblem?: string }): string {
+  if (status.mode === 'telegram') return A().telegram(status.telegramProblem);
   return A().status(status.mode, status.clientCanElicit);
 }
 
@@ -207,7 +219,8 @@ function logAnswer(name: string, result: { action: string; content?: Record<stri
   );
 }
 
-const callKey = (name: string, args: Record<string, unknown>) =>
+/** 승인이 묶이는 호출의 정체 — 도구 이름 + 인자 전체. 인자가 하나라도 바뀌면 다른 호출이다. */
+export const callKey = (name: string, args: Record<string, unknown>) =>
   createHash('sha256').update(name).update('\0').update(JSON.stringify(args)).digest('hex');
 
 export interface ApprovalCall {
@@ -225,10 +238,11 @@ export interface ApprovalCall {
 export async function requestHumanApproval(
   server: McpServer,
   call: ApprovalCall,
-  options: { signal?: AbortSignal; mode?: ApprovalMode; now?: () => number } = {},
+  options: { signal?: AbortSignal; mode?: ApprovalMode; now?: () => number; env?: NodeJS.ProcessEnv } = {},
 ): Promise<CallToolResult | null> {
-  const mode = options.mode ?? approvalMode();
+  const mode = options.mode ?? approvalMode(options.env);
   if (mode === 'off') return null;
+  if (mode === 'telegram') return requestTelegramApproval(server, call, { signal: options.signal, now: options.now, env: options.env });
   if (!clientCanElicit(server)) {
     return mode === 'required' ? refuse(A().unsupported(call.name, APPROVAL_ENV)) : null;
   }

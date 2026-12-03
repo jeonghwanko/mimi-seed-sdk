@@ -43,7 +43,42 @@ release, an IAM key, or a public post. Keep a person in the loop:
   which is the team setting to use with a client you have not checked; an unrecognized value also counts as
   `required`. `off` is only for unattended runs, which then have no human check. The `🛡️ Approval:` line of
   `mimi_seed_status` shows which mode is live in your client.
+- **Let a bot ask you on Telegram.** A bot or headless agent can't show the dialog, so `auto` would run on its
+  confirmation alone. Set `MIMI_SEED_APPROVAL=telegram` instead (see [Telegram approval](#telegram-approval)).
 - **Expose only the domains you use** with `MIMI_SEED_TOOLSETS` — a tool that isn't registered can't be misused.
+
+## Telegram approval
+
+For agents with no one at the screen (chat bots, scheduled runs). Mimi Seed sends each confirmed action to you on
+Telegram with **Approve** / **Decline** buttons and accepts only buttons pressed by the user ids you allow. The agent
+gets `⏳` while it waits and repeats the same call after you approve; the approval is tied to the tool and its exact
+arguments and is used once. A request expires after 30 minutes.
+
+1. Create a bot with @BotFather **only for approvals** — not the bot your agent talks through. Each Mimi Seed
+   process needs its own approval bot, because Telegram lets only one process read a bot's updates (and the bot must
+   have no webhook).
+2. Send your new bot any message, so it may message you.
+3. Find your numeric user id (for example with a user-info bot) and set the MCP server's `env`:
+
+| Variable | Value |
+|---|---|
+| `MIMI_SEED_APPROVAL` | `telegram` |
+| `MIMI_SEED_APPROVAL_TELEGRAM_TOKEN` | the approval bot's token |
+| `MIMI_SEED_APPROVAL_TELEGRAM_CHAT_ID` | where to send requests — your user id for a private chat, or a group's (negative) id |
+| `MIMI_SEED_APPROVAL_TELEGRAM_USER_IDS` | optional, comma-separated: who may approve. Defaults to the private chat's user; **required** for a group |
+| `MIMI_SEED_APPROVAL_WAIT_SECONDS` | optional: how long one call waits for your answer before returning `⏳` (default 40, max 600). Keep it under your client's tool-call timeout |
+
+`mimi_seed_status` shows `🛡️ Approval: telegram — …`, or the setting that is wrong. A misconfigured channel refuses
+every confirmed action rather than running it.
+
+Two limits to know. Pending requests and approvals live in the MCP server process's memory: if your bot runtime
+restarts the server between `⏳` and the repeated call, the approval is lost and you are asked again — such a runtime
+only works when you answer within `MIMI_SEED_APPROVAL_WAIT_SECONDS`. And Mimi Seed reads your button press only while
+a call is waiting, so the message updates (✅ / ❌) when the agent next calls, not the moment you tap.
+
+This protects against an agent that only acts through MCP tools (a
+prompt injection in a review or comment); an agent with a shell on the same machine can read credential files
+directly, so keep such agents on a separate machine or account.
 
 ## Codex configuration warning
 
