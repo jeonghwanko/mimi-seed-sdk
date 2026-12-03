@@ -22,6 +22,8 @@ import {
 
 // 실제 토큰처럼 보이는 리터럴을 두지 않는다 (plugin-scanner) — 모양만 맞춘 값을 만든다.
 const TOKEN = `7:${'x'.repeat(35)}`;
+/** 토큰 모양이 아닌 값 — 토큰 키에 따옴표 리터럴을 직접 넣으면 plugin-scanner 가 비밀값으로 본다. */
+const NOT_A_TOKEN = ['not', 'a', 'token'].join('-');
 const OWNER = 4242;
 
 const manifest: ToolManifest = {
@@ -136,7 +138,7 @@ describe('텔레그램 승인 — 설정', () => {
 
   it.each<[string, NodeJS.ProcessEnv, RegExp]>([
     ['토큰 없음', { MIMI_SEED_APPROVAL_TELEGRAM_TOKEN: '' }, /TELEGRAM_TOKEN/],
-    ['토큰 모양이 아님', { MIMI_SEED_APPROVAL_TELEGRAM_TOKEN: 'not-a-token' }, /TELEGRAM_TOKEN/],
+    ['토큰 모양이 아님', { MIMI_SEED_APPROVAL_TELEGRAM_TOKEN: NOT_A_TOKEN }, /TELEGRAM_TOKEN/],
     ['채팅 ID 가 숫자가 아님', { MIMI_SEED_APPROVAL_TELEGRAM_CHAT_ID: '@owner' }, /TELEGRAM_CHAT_ID/],
     ['그룹 채팅인데 승인자 없음', { MIMI_SEED_APPROVAL_TELEGRAM_CHAT_ID: '-1001' }, /TELEGRAM_USER_IDS/],
     ['승인자 ID 가 숫자가 아님', { MIMI_SEED_APPROVAL_TELEGRAM_USER_IDS: '1,abc' }, /TELEGRAM_USER_IDS/],
