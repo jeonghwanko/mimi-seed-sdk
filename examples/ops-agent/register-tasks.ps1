@@ -26,8 +26,10 @@ foreach ($file in Get-ChildItem -LiteralPath (Join-Path $root 'routines') -Filte
   $trigger = New-ScheduledTaskTrigger -Daily -At $at
   # Runs as you, only while you are signed in: your environment variables and ~/.mimi-seed credentials are yours.
   $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive
+  # Battery: by default Windows skips a task on battery and kills it when power is unplugged, which could stop a run
+  # between posting a reply and recording it.
   $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 1) `
-    -MultipleInstances IgnoreNew
+    -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 
   $name = "ops-agent-$routine"
   if ($PSCmdlet.ShouldProcess($name, "register daily at $($schedule.Groups[1].Value)")) {

@@ -20,7 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- An ops agent example in [`examples/ops-agent/`](examples/ops-agent/README.md): Windows Task Scheduler runs `claude -p` with one routine's Mimi Seed tools only (a daily morning brief, and review replies that you approve one by one on Telegram), then sends the report to Telegram. Each run passes the routine's tools as `MIMI_SEED_TOOLS`, sets `MIMI_SEED_APPROVAL=telegram`, denies every other call with `--permission-mode dontAsk` and removes shell and web tools. Replies are stored before they are sent, so the next run repeats the text you approved instead of drafting new text. Copy the folder outside any public repository before you fill in your apps.
+- An ops agent example in [`examples/ops-agent/`](examples/ops-agent/README.md): Windows Task Scheduler runs `claude -p` with one routine's Mimi Seed tools only (a daily morning brief, and review replies that you approve one by one on Telegram), then sends the report to Telegram. Each run passes the routine's tools as `MIMI_SEED_TOOLS`, sets `MIMI_SEED_APPROVAL=telegram`, denies every other call with `--permission-mode dontAsk` and removes shell and web tools. Replies are stored before they are sent, so the next run repeats the text you approved instead of drafting new text. Each routine writes only the `state/` folders its `writes:` line names (the morning brief writes none), the MCP server version is pinned in `config.json`, and one run at a time touches `state/`. Before resending a stored reply, the routine checks that the review has no developer reply yet. Copy the folder outside any public repository before you fill in your apps.
 
 ### Tool changes
 
