@@ -45,14 +45,16 @@ mimi-seed MCP 서버(`@yoonion/mimi-seed-mcp`)의 Google Play 도구로 스토�
 1. `playstore_list_tracks` — 현재 트랙별 버전/상태(production/beta/alpha/internal) 확인.
 2. `playstore_check_submission_risks`에 확인한 트랙과 버전 코드를 전달한다. 블로커나 점검 미완료가 있으면 보고하고 출시를 멈춘다.
 3. 사용자가 요청한 변경만 적용한다. 릴리스 노트는 대상 트랙, 버전 코드, 로캘, 문안을 보여주고 승인받은 뒤 `playstore_update_release_notes`로 반영한다. 다른 트랙도 요청받았다면 각 트랙의 적용 대상을 확인한다.
-   - 리스팅은 `playstore_update_listing`을 사용한다.
+   - 리스팅은 `playstore_update_listing`, 개발자 연락처·기본 언어는 `playstore_update_details`를 사용한다. 둘 다
+     공개 중인 스토어 화면에 변경을 커밋하므로(Play 검토 뒤 또는 바로 반영) 아래 4번과 같은 preview → 승인 → `confirm: true` 절차를 거친다.
    - 이미지는 아래 표의 규격을 확인한 뒤 `playstore_upload_image`를 사용한다.
 4. 출시/승격은 **preview → 사용자 승인 → confirm** 순서:
    - 같은 트랙 출시: `playstore_submit_release`
    - 트랙 간 승격: `playstore_promote_release` (fromTrack→toTrack, versionCode)
    - 먼저 `confirm` 없이 호출하면 서버가 아무것도 바꾸지 않고 dry-run preview 를 돌려준다. 그 내용을 사용자에게
      보여 명시 승인을 받은 뒤 같은 인자 + `confirm: true` 로 재호출한다 (`status="draft"` 포함 모든 status).
-   - `playstore_replace_images` / `playstore_delete_all_images` / `playstore_reply_review` 도 같은 확인 절차를 거친다.
+   - `playstore_replace_images` / `playstore_delete_all_images` / `playstore_reply_review` /
+     `playstore_update_listing` / `playstore_update_details` 도 같은 확인 절차를 거친다.
 
 ## 인앱 상품 · 구독
 

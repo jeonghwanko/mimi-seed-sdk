@@ -40,9 +40,10 @@
 - **코드가 막는 것과 지시가 막는 것.** 승인, 도구 목록, 파일 제한, 한 번에 한 실행은 서버, Claude Code,
   `run.ps1`이 강제합니다. 루틴의 규칙(답 없는 요청 뒤에 멈추기, 기존 답변 확인)은 모델에 대한 지시입니다. 지시를
   놓쳐도 최악의 경우는 휴대폰에 승인 요청이 하나 더 오는 것이고, 승인 없는 게시는 일어나지 않습니다.
-- **일부러 뺀 도구.** `playstore_update_listing`과 `playstore_update_details`는 공개 중인 Play 스토어 화면을,
-  `appstore_update_localization`은 수정 가능한 App Store 버전의 문구를 확인 단계 없이 바꿉니다. 어떤 루틴도 이
-  도구를 쓰지 않습니다. 도구에 확인 단계가 생기기 전까지 그대로 두세요.
+- **일부러 뺀 도구.** `playstore_update_listing`과 `playstore_update_details`는 공개 중인 Play 스토어 화면의 변경을 커밋하고,
+  `appstore_update_localization`은 App Store 문구를 바꿉니다(프로모션 텍스트는 출시된 버전에서도 바로 바뀝니다).
+  이제 이 도구들도 `confirm`을 받고 답변처럼 승인을 묻지만, 그 변경 전의 `mimiSeedVersion`에서는 승인 없이
+  실행됩니다. 어떤 루틴도 이 도구를 쓰지 않습니다. 스토어 문구는 무인 실행에서 바뀌면 안 되기 때문입니다.
 
 ## 설정
 

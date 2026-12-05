@@ -46,7 +46,7 @@ export function registerVersionLocalizationTools(server: ToolRegistrar) {
 
   server.tool(
     'appstore_update_localization',
-    "App Store 버전 로컬라이제이션(메타데이터) 수정 — localizationId 직접 지정. 이 버전의 새로운 기능(whatsNew), 설명(description), 키워드, 프로모션 텍스트를 편집. 수정 가능한 상태(PREPARE_FOR_SUBMISSION 등)인 버전에서만 반영됨",
+    "App Store 버전 로컬라이제이션(메타데이터) 수정 — localizationId 직접 지정. 이 버전의 새로운 기능(whatsNew), 설명(description), 키워드, 프로모션 텍스트를 편집. 설명·키워드·whatsNew는 수정 가능한 상태(PREPARE_FOR_SUBMISSION 등)인 버전에서만 반영되지만, 프로모션 텍스트는 출시된 버전의 localizationId로도 바로 바뀜",
     {
       localizationId: z.string().describe('로컬라이제이션 ID (appstore_get_metadata 결과의 id)'),
       whatsNew: z.string().optional().describe('이 버전의 새로운 기능 (4000자 이내)'),

@@ -44,9 +44,10 @@ Each run is one **routine**: a prompt plus the exact tools it may call. Windows 
   enforced by the server, Claude Code and `run.ps1`. The routine's rules (stop after an unanswered request, check
   for an existing reply) are instructions to the model. If one is missed, the worst case is an extra approval
   request on your phone, never an unapproved post.
-- **Tools left out on purpose.** `playstore_update_listing` and `playstore_update_details` change your live Play
-  listing, and `appstore_update_localization` changes an editable App Store version's text, all with no confirm
-  step. No routine lists them; keep it that way unless the tool gains one.
+- **Tools left out on purpose.** `playstore_update_listing` and `playstore_update_details` commit changes to your
+  live Play listing, and `appstore_update_localization` changes App Store text (promotional text even on the live version).
+  They now take `confirm` and ask for approval like replies do, but a `mimiSeedVersion` from before that change
+  runs them with no approval. No routine lists them: store text should not change from an unattended run.
 
 ## Set up
 

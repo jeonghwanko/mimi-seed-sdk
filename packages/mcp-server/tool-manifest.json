@@ -190,7 +190,6 @@
       "write": [
         "appstore_create_version",
         "appstore_attach_build",
-        "appstore_update_localization",
         "appstore_upload_screenshot",
         "appstore_update_whats_new",
         "appstore_update_review_notes",
@@ -230,7 +229,8 @@
         "appstore_notify_beta_testers",
         "appstore_delete_preview",
         "appstore_delete_screenshot",
-        "appstore_delete_screenshot_set"
+        "appstore_delete_screenshot_set",
+        "appstore_update_localization"
       ],
       "ownGate": [
         "appstore_submit_for_review",
@@ -708,8 +708,6 @@
         "playstore_get_financial_report"
       ],
       "write": [
-        "playstore_update_details",
-        "playstore_update_listing",
         "playstore_upload_image",
         "playstore_update_release_notes",
         "playstore_create_onetime_product",
@@ -732,7 +730,9 @@
         "playstore_upload_data_safety",
         "playstore_deploy_recovery_action",
         "playstore_cancel_recovery_action",
-        "setup_playstore_connection"
+        "setup_playstore_connection",
+        "playstore_update_details",
+        "playstore_update_listing"
       ],
       "ownGate": [
         "playstore_upload_data_safety",

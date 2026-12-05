@@ -422,7 +422,7 @@ contact sheet; codec validation alone is not a quality pass.
 ## 5. Safety — irreversible actions need explicit confirmation
 
 Every tool marked **D** in the [tool catalog](domain/tool-catalog.md) — submit/promote/release, deletes,
-public posts and review replies, IAM keys and bindings, Jenkins build triggers and job/credential overwrites, Play service-account
+public posts and review replies, store listing text, IAM keys and bindings, Jenkins build triggers and job/credential overwrites, Play service-account
 setup, beta invites — is
 **confirm-gated by the server**, and its MCP annotations say `destructiveHint: true`. Call order:
 
@@ -475,6 +475,7 @@ build is already in the queue, so track its `queue_id` and do not retrigger.
 | `playstore_submit_release` / `playstore_promote_release` with `status=completed` | Starts Google review / full rollout. Near-irreversible. |
 | `appstore_submit_for_review`, `appstore_release_version` | Submits to Apple review / publishes immediately. |
 | `appstore_delete_screenshot_set`, `playstore_delete_all_images`, `playstore_replace_images` | Deletes assets. |
+| `playstore_update_listing`, `playstore_update_details`, `appstore_update_localization` | Changes store listing text (Play commits to the live listing; App Store promotional text changes on the live version). |
 | `playstore_delete_product`, `jenkins_delete_credential`, `firebase_delete_*_app` | Destructive. |
 | `jenkins_trigger_build` | Runs a Jenkins job, which may deploy or publish. |
 | `facebook_post_*`, `instagram_post_*`, `threads_post*`, `social_publish`, `*_reply_review`, `youtube_reply_comment` | Public, outward-facing. |
