@@ -314,7 +314,8 @@ which has no expiry date. If the login can manage several Pages, you'll be asked
 confirms the token is valid before anything is written, and the answer (no expiry, or a date) is what gets saved.
 
 Already have a token? `mimi-seed auth facebook --manual-token` takes a Page token or a User token; a User token is
-exchanged for the Page token before saving.
+exchanged for the Page token before saving. Meta only vouches for tokens of your own saved app, so a token made by
+another app (Graph API Explorer, say) is saved with its expiry marked "not checked".
 
 **Token problems:** `social_status` asks Meta whether the saved Page token is still valid (a token with no expiry
 date is still revoked by a password change or a removed permission). If it is not, run `mimi-seed auth facebook`.

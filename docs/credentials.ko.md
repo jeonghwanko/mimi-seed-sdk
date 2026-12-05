@@ -305,7 +305,8 @@ Google **Workspace 재인증 정책**(`invalid_rapt`)이 OAuth 토큰을 계속 
 확인하고, 그 답(만료일 없음, 또는 날짜)을 그대로 저장한다.
 
 토큰을 이미 가지고 있다면 `mimi-seed auth facebook --manual-token` 에 Page 토큰이나 User 토큰을 넣는다. User 토큰은
-Page 토큰으로 바꿔 저장한다.
+Page 토큰으로 바꿔 저장한다. Meta 는 저장된 내 앱의 토큰만 확인해 주므로, 다른 앱(Graph API Explorer 등)이 만든 토큰은
+만료가 "확인 못 함" 으로 저장된다.
 
 **토큰 문제:** `social_status` 가 저장된 Page 토큰이 아직 유효한지 Meta 에 묻는다 (만료일이 없어도 비밀번호 변경이나
 권한 회수로 무효가 된다). 무효면 `mimi-seed auth facebook` 을 실행한다.
