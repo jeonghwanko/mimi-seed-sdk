@@ -1,4 +1,5 @@
 {
+  "mimiSeedVersion": "<x.y.z>",
   "language": "ko",
   "replyTone": "friendly",
   "maxRepliesPerRun": 3,
