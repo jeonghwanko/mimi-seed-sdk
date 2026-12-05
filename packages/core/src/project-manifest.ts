@@ -50,6 +50,7 @@ export interface ProjectManifest {
   project?: string;
   displayName?: string;
   description?: string;
+  googleProfiles?: import('./project-accounts.js').ProjectAccounts;
   services?: Partial<Record<ManifestServiceId, ManifestService>>;
   /** 플랫폼별로 ~/.mimi-seed/social-profiles/<id>.json 을 선택한다. */
   socialProfiles?: Partial<Record<SocialPlatform, string>>;

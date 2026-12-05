@@ -1,3 +1,4 @@
+import { resolveAccount, assertIdentity } from '#core/project-accounts.js';
 import type { ToolRegistrar } from '../lib/tool-registrar.js';
 import { ensureFreshAccessToken, getStoredTokens, youtubeUploadProfiles } from '../auth/google-auth.js';
 import { summarizeGrantedDomains } from '../auth/scopes.js';
@@ -137,15 +138,24 @@ export function registerSocialStatusTools(server: ToolRegistrar) {
       else lines.push(m.tiktokOk(tiktok.openId));
 
       // YouTube — social_publish 의 youtube 대상은 Google 로그인을 쓴다. 로그인 자체는 메인 서버가 한다.
-      const oauth = await ensureFreshAccessToken();
-      const oauthOk = oauth.status === 'fresh' || oauth.status === 'refreshed';
-      const profiles = youtubeUploadProfiles();
-      if (oauthOk && summarizeGrantedDomains(getStoredTokens()?.scope).granted.includes('youtube')) {
-        lines.push(m.youtubeUpload);
-      } else if (profiles.length > 0) {
-        lines.push(m.youtubeProfiles(profiles.map((p) => (p.channelTitle ? `${p.profile}: ${p.channelTitle}` : p.profile)).join(', ')));
-      } else {
-        lines.push(m.youtubeMissing);
+      try {
+        const selected = resolveAccount('youtube');
+        const oauth = selected ? await ensureFreshAccessToken(undefined, selected.profile) : await ensureFreshAccessToken();
+        const oauthOk = oauth.status === 'fresh' || oauth.status === 'refreshed';
+        const profiles = selected ? [] : youtubeUploadProfiles();
+        if (selected && oauthOk) assertIdentity('youtube', selected, oauth.tokens);
+        if (selected) {
+          lines.push(oauthOk && summarizeGrantedDomains(oauth.tokens.scope).granted.includes('youtube')
+            ? m.youtubeProfiles(selected.profile + ' / ' + selected.channelId) : m.youtubeMissing);
+        } else if (oauthOk && summarizeGrantedDomains(getStoredTokens()?.scope).granted.includes('youtube')) {
+          lines.push(m.youtubeUpload);
+        } else if (profiles.length > 0) {
+          lines.push(m.youtubeProfiles(profiles.map((p) => (p.channelTitle ? `${p.profile}: ${p.channelTitle}` : p.profile)).join(', ')));
+        } else {
+          lines.push(m.youtubeMissing);
+        }
+      } catch (error) {
+        lines.push('❌ YouTube           — ' + (error instanceof Error ? error.message : String(error)));
       }
 
       // 로더는 "없음"과 "깨짐"을 둘 다 null 로 돌려주므로 위 줄들은 ❌ 미설정으로만 보인다 — 깨진 파일은 따로 밝힌다.

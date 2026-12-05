@@ -41,6 +41,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { assertIdentity, resolveAccount } from '#core/project-accounts.js';
 import { catalog } from '#core/lang.js';
 import { requireFacebookConfig } from '../facebook/config.js';
 import { requireInstagramConfig } from '../instagram/config.js';
@@ -462,7 +463,9 @@ function planYouTube(input: SocialPublishInput): PlannedPost {
   if (/[<>]/.test(title) || /[<>]/.test(description) || (yt?.tags ?? []).some((tag) => /[<>]/.test(tag))) problems.push(M().youtubeAngle);
   if (yt) {
     // The stored grant only (no network): a missing login or a grant without the upload permission would fail later.
-    const tokens = getStoredTokens(yt.profile);
+    const account = resolveAccount('youtube', { profile: yt.profile, channelId: yt.expectedChannelId });
+    const tokens = getStoredTokens(account?.profile ?? yt.profile);
+    if (account && tokens) assertIdentity('youtube', account, tokens);
     if (!tokens?.refresh_token) problems.push(M().youtubeNotSignedIn(yt.profile));
     else if (tokens.scope && !summarizeGrantedDomains(tokens.scope).granted.includes('youtube')) problems.push(M().youtubeNoUpload(yt.profile));
   }

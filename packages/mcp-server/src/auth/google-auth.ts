@@ -1,3 +1,4 @@
+import { PROFILE_ID } from '#core/project-accounts.js';
 import { google } from '../lib/googleapis-lite.js';
 import http from 'node:http';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -33,7 +34,7 @@ const TOKEN_PATH = path.join(TOKEN_DIR, 'tokens.json');
 const LEGACY_TOKEN_PATH = path.join(LEGACY_TOKEN_DIR, 'tokens.json');
 const CREDENTIALS_PATH = path.join(TOKEN_DIR, 'credentials.json');
 
-export const GOOGLE_PROFILE_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+export const GOOGLE_PROFILE_ID = PROFILE_ID;
 export function googleProfilePath(profile: string): string {
   if (!GOOGLE_PROFILE_ID.test(profile)) throw new Error('Invalid Google profile ID: use lowercase letters, digits, _ or - (1–64 characters).');
   return path.join(TOKEN_DIR, 'google-profiles', `${profile}.json`);

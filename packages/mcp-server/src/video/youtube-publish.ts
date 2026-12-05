@@ -1,3 +1,4 @@
+import { YOUTUBE_SCOPES } from '#core/project-accounts.js';
 import { verifyYouTubeChannel } from '../auth/youtube-channel.js';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -42,7 +43,7 @@ const M = catalog(
   },
 );
 
-export const YOUTUBE_SCOPE = 'https://www.googleapis.com/auth/youtube.force-ssl';
+export const YOUTUBE_SCOPE = YOUTUBE_SCOPES[0];
 
 export type YouTubePrivacyStatus = 'private' | 'unlisted' | 'public';
 

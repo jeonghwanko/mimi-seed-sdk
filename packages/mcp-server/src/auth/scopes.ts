@@ -1,3 +1,4 @@
+import { PUBLISHER_SCOPE, YOUTUBE_SCOPES } from '#core/project-accounts.js';
 import { catalog } from '#core/lang.js';
 
 /**
@@ -59,7 +60,7 @@ export interface AuthDomainDef {
   summary: string;
 }
 
-const YOUTUBE_READ_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
+const YOUTUBE_READ_SCOPE = YOUTUBE_SCOPES[1];
 
 export const AUTH_DOMAINS = {
   firebase: {
@@ -83,7 +84,7 @@ export const AUTH_DOMAINS = {
   playstore: {
     label: 'Play Store',
     scopes: [
-      'https://www.googleapis.com/auth/androidpublisher',
+      PUBLISHER_SCOPE,
       // Android vitals 통계(playstore_get_statistics)는 Play Developer Reporting API 를
       // 쓰는데 androidpublisher 와 별개 스코프가 필요하다. 빠져 있으면 통계만 런타임
       // 403(ACCESS_TOKEN_SCOPE_INSUFFICIENT)으로 죽고, 다른 Play 도구는 멀쩡해 원인 추적이 어렵다.
@@ -119,7 +120,7 @@ export const AUTH_DOMAINS = {
   },
   youtube: {
     label: 'YouTube',
-    scopes: ['https://www.googleapis.com/auth/youtube.force-ssl'],
+    scopes: [YOUTUBE_SCOPES[0]],
     get summary() { return SUMMARY().youtube; },
   },
   youtube_readonly: {
@@ -131,7 +132,7 @@ export const AUTH_DOMAINS = {
     label: 'YouTube Analytics (read-only)',
     scopes: [
       YOUTUBE_READ_SCOPE,
-      'https://www.googleapis.com/auth/yt-analytics.readonly',
+      YOUTUBE_SCOPES[2],
     ],
     get summary() { return SUMMARY().youtube_analytics; },
   },

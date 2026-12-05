@@ -1,3 +1,4 @@
+import { inspectAccounts, projectAccounts } from "#core/project-accounts.js";
 import { consoleBase } from "#core/console-url.js";
 import kleur from "kleur";
 import { getEffectiveConfig } from "./config.js";
@@ -229,7 +230,13 @@ export async function runDoctor(opts: { cwd: string; print: boolean }): Promise<
     r.section("project", m.requirements(projName));
     // 연결 판정·복구 명령 모두 레지스트리에서 파생한다 (fallback 규칙 포함 — 예: Play SA 없어도 OAuth 면 OK).
     // 매니페스트의 서비스 id 는 CredId 의 부분집합이다.
+    const mapped = inspectAccounts(projectAccounts(loaded.manifest));
+    for (const row of mapped) {
+      if (row.error) r.fail(row.label, row.error);
+      else r.ok(row.label, "local OAuth");
+    }
     for (const [id, svc] of manifestServiceEntries(loaded.manifest)) {
+      if (mapped.some(row => row.service === id)) continue;
       const required = svc.required !== false;
       const detail = manifestDetail(id, svc);
       // 매니페스트는 손으로 쓰는 파일이라 레지스트리에 없는 서비스 id 가 들어올 수 있다.

@@ -144,7 +144,7 @@ describe('CLI 자격증명 writer 가드', () => {
     'telemetry.ts', // telemetry.json — 설치 ID + salt
   ];
   /** 자격증명은 아니지만 같은 디렉터리에 원자적으로 쓰는 모듈. */
-  const OTHER_ATOMIC_WRITERS = ['settings.ts'];
+  const OTHER_ATOMIC_WRITERS = ['accounts.ts', 'settings.ts'];
 
   function topLevelSources(): string[] {
     return fs.readdirSync(srcRoot).filter((f) => f.endsWith('.ts'));

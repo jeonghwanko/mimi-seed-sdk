@@ -1,3 +1,4 @@
+import { resolveAccount } from '#core/project-accounts.js';
 import type { ToolRegistrar } from '../lib/tool-registrar.js';
 import { z } from 'zod';
 import { GOOGLE_PROFILE_ID, getStoredTokens } from '../auth/google-auth.js';
@@ -20,6 +21,7 @@ const writeChannelId = z.string().regex(YOUTUBE_CHANNEL_ID).describe('필수: �
 const videoId = z.string().min(1).max(64).describe('수정할 YouTube video ID');
 
 async function requireYouTubeReadAuth(selectedProfile?: string) {
+  selectedProfile = resolveAccount('youtube', { profile: selectedProfile })?.profile ?? selectedProfile;
   const granted = getStoredTokens(selectedProfile)?.scope?.split(' ') ?? [];
   return requireAuth(granted.includes(YOUTUBE_SCOPE) ? YOUTUBE_SCOPE : readScope, selectedProfile);
 }
