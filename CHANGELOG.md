@@ -18,9 +18,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- `mimi-seed auth facebook` signs in with your own Meta app and saves the Page's token, which has no expiry date. If you manage several Pages, it asks which one. `--manual-token` remains for pasting a token yourself.
+- Instagram tokens from Instagram login (`IGAA…`) can be refreshed in place instead of reconnecting every 60 days: `instagram_refresh_token`, or choose "refresh" in `mimi-seed auth instagram`.
+- New `meta-social-setup` skill: checks your Meta app, use cases and permissions through the Meta DevTools MCP, then lists the dashboard steps left to do.
+
+### Changed
+
+- Meta Graph API calls move from v21.0 (ends 2027-01-21) to v27.0.
+- Facebook expiry now comes from Meta's `debug_token` instead of a guessed +60 days, and `social_status` flags a revoked Facebook token even when it has no expiry date. Old `facebook.json` files are not migrated: run `mimi-seed auth facebook` again.
+
+### Fixed
+
+- Manual Facebook connect saved the User token instead of the Page token, so posting stopped when the User token expired.
+- `mimi-seed auth facebook --profile <name>` ignored the profile.
+
 ### Tool changes
 
-- none
+- **added** `instagram_refresh_token`
 
 ## [0.35.1] - 2026-12-06
 
