@@ -52,8 +52,8 @@ export default {
     'App Store version metadata (description, keywords, What\'s New)',
   '버전 ID':
     'Version ID',
-  'App Store 버전 로컬라이제이션(메타데이터) 수정 — localizationId 직접 지정. 이 버전의 새로운 기능(whatsNew), 설명(description), 키워드, 프로모션 텍스트를 편집. 수정 가능한 상태(PREPARE_FOR_SUBMISSION 등)인 버전에서만 반영됨':
-    'Update an App Store version localization (metadata) — by explicit localizationId. Edits this version\'s What\'s New (whatsNew), description, keywords, and promotional text. Applies only to a version in an editable state (PREPARE_FOR_SUBMISSION, etc.)',
+  'App Store 버전 로컬라이제이션(메타데이터) 수정 — localizationId 직접 지정. 이 버전의 새로운 기능(whatsNew), 설명(description), 키워드, 프로모션 텍스트를 편집. 설명·키워드·whatsNew는 수정 가능한 상태(PREPARE_FOR_SUBMISSION 등)인 버전에서만 반영되지만, 프로모션 텍스트는 출시된 버전의 localizationId로도 바로 바뀜':
+    'Update an App Store version localization (metadata) — by explicit localizationId. Edits this version\'s What\'s New (whatsNew), description, keywords, and promotional text. Description, keywords and whatsNew apply only to a version in an editable state (PREPARE_FOR_SUBMISSION, etc.), but promotional text changes at once when given the localizationId of a released version',
   '로컬라이제이션 ID (appstore_get_metadata 결과의 id)':
     'Localization ID (the id from appstore_get_metadata)',
   '이 버전의 새로운 기능 (4000자 이내)':

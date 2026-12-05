@@ -67,15 +67,14 @@
   `playstore_list_subscriptions` · `playstore_verify_service_account` · `playstore_list_service_accounts` ·
   `playstore_plan_release` · `playstore_list_products` · `playstore_list_recovery_actions` ·
   `playstore_list_financial_reports` · `playstore_get_financial_report` (GCS 재무 CSV — Play API 엔 매출 엔드포인트가 없다)
-- **W**
-  `playstore_update_details` (developer contact + default language — `edits.details.patch`, distinct from the store listing) ·
-  `playstore_update_listing` · `playstore_upload_image` ·
-  `playstore_update_release_notes` (versionCode 생략 = 트랙 최신 릴리스, `syncTracks` 지원) ·
+- **W** `playstore_upload_image` · `playstore_update_release_notes` (versionCode 생략 = 트랙 최신 릴리스, `syncTracks` 지원) ·
   `playstore_create_onetime_product` · `playstore_create_subscription` · `playstore_register_service_account` ·
   `playstore_update_product_listing` · `playstore_update_subscription_listing` ·
   `playstore_update_product_state` (DRAFT ↔ 활성) · `playstore_update_product` ·
   `playstore_create_recovery_action` (DRAFT 생성 — 아직 사용자에게 안 나감)
-- **D** `playstore_delete_all_images` · `playstore_replace_images` (기존 이미지 deleteall 후 업로드) ·
+- **D**
+  `playstore_update_details` (developer contact + default language — `edits.details.patch`, distinct from the store listing) ·
+  `playstore_update_listing` · `playstore_delete_all_images` · `playstore_replace_images` (기존 이미지 deleteall 후 업로드) ·
   `playstore_reply_review` (public) · `playstore_delete_service_account` (로컬 SA 파일 삭제) ·
   `playstore_submit_release` · `playstore_promote_release` (draft 포함 모든 status 가 confirm 필요) ·
   `playstore_delete_product` · `setup_playstore_connection` (SA 키 발급 + 로컬 등록 SA 덮어쓰기) ·
@@ -114,18 +113,18 @@
 - **W** TestFlight: `appstore_update_beta_review_detail` · `appstore_update_beta_test_info` ·
   `appstore_update_whats_to_test`
 - **W** `appstore_create_version` · `appstore_attach_build` (buildId 생략 = 최신 VALID 빌드) ·
-  `appstore_update_localization` · `appstore_upload_screenshot` · `appstore_update_whats_new` ·
-  `appstore_update_review_notes` · `appstore_update_app_info_localization` ·
-  `appstore_create_app_info_localization` · `appstore_create_inapp_purchase` · `appstore_create_subscription` ·
-  `appstore_update_product_review_note` · `appstore_update_product_localization` ·
-  `appstore_upload_product_review_screenshot` · `appstore_update_product` ·
+  `appstore_upload_screenshot` · `appstore_update_whats_new` · `appstore_update_review_notes` ·
+  `appstore_update_app_info_localization` · `appstore_create_app_info_localization` ·
+  `appstore_create_inapp_purchase` · `appstore_create_subscription` · `appstore_update_product_review_note` ·
+  `appstore_update_product_localization` · `appstore_upload_product_review_screenshot` · `appstore_update_product` ·
   `appstore_add_version_to_review_submission` · `appstore_update_version_string` ·
   `appstore_update_release_type` (MANUAL / AFTER_APPROVAL / SCHEDULED 전환) ·
   `appstore_update_age_rating` (심사 제출 전 필수) · `appstore_declare_encryption` (수출 규정 신고) ·
   `appstore_reorder_media_placements`
-- **D** `appstore_delete_screenshot` · `appstore_delete_screenshot_set` · `appstore_reply_review` (public) ·
-  `appstore_add_product_to_review` (IAP 단독 심사 즉시 제출) · `appstore_delete_product` · `appstore_submit_for_review` ·
-  `appstore_remove_review_submission_item` · `appstore_cancel_review` · `appstore_release_version` (즉시 공개) ·
+- **D** `appstore_update_localization` · `appstore_delete_screenshot` · `appstore_delete_screenshot_set` ·
+  `appstore_reply_review` (public) · `appstore_add_product_to_review` (IAP 단독 심사 즉시 제출) ·
+  `appstore_delete_product` · `appstore_submit_for_review` · `appstore_remove_review_submission_item` ·
+  `appstore_cancel_review` · `appstore_release_version` (즉시 공개) ·
   `appstore_phased_release` (`complete`/`disable` 만 confirm — 남은 사용자 전체 공개; `enable`/`pause`/`resume` 은 되돌릴 수 있어 바로 실행) ·
   `appstore_set_territory_availability` (지역 판매 on/off — `available=false` 는 판매 중단) ·
   `appstore_submit_beta_review` (Apple 베타 심사 시작) · `appstore_set_beta_group_build` (외부 그룹이면 실배포/회수) ·

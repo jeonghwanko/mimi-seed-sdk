@@ -44,7 +44,9 @@ App Store Connect 는 Issuer ID · Key ID · `.p8` 파일 3개가 필요하고, 
 3. 앱 ID가 필요하면 앱 목록에서 bundle id가 일치하는 앱을 찾는다.
 4. 편집 가능한 버전을 확인한다. 스크린샷 작업에서는 localization id도 확인한다.
 5. 사용자에게 대상 버전과 변경 내용을 보여주고 승인받는다. 스크린샷 작업에서는 localization id와 파일 목록도 보여준다.
-6. What's New 수정 요청이 있으면 승인된 문안을 적용한다.
+6. What's New 수정 요청이 있으면 승인된 문안을 적용한다. 설명·키워드·프로모션 텍스트·URL을 바꾸는
+   `appstore_update_localization`은 `confirm` 없이 호출해 미리보기를 보여주고, 승인받은 뒤 같은 인자와
+   `confirm: true`로 재호출한다. 프로모션 텍스트는 출시된 버전에서도 바로 바뀐다.
 7. 스크린샷 교체 요청이 있으면 먼저 교체 파일 전체의 로캘, 기기 유형, 규격을 확인한다.
    `appstore_delete_screenshot_set`을 `confirm` 없이 호출하고 해당 셋의 삭제 미리보기를 보여준다.
    그 미리보기에 대해 명시 승인을 받은 뒤 같은 인자와 `confirm: true`로 삭제하고 매니페스트 순서대로 업로드한다.
