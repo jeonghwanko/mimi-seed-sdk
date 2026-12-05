@@ -2,6 +2,7 @@ import type { FacebookConfig } from './config.js';
 import { metaApiError, type PublishHooks } from '../lib/meta-auth.js';
 import { fetchWithTimeout } from '../lib/http.js';
 import { encodePathSegment } from '../lib/url-path.js';
+import { FACEBOOK_GRAPH } from '../lib/meta-graph.js';
 import { catalog } from '#core/lang.js';
 
 const M = catalog(
@@ -9,7 +10,7 @@ const M = catalog(
   { imageCount: 'There must be 2–10 images.' },
 );
 
-const BASE = 'https://graph.facebook.com/v21.0';
+const BASE = FACEBOOK_GRAPH;
 
 export interface FacebookPage {
   id: string;

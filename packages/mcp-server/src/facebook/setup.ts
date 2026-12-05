@@ -6,6 +6,7 @@
 import { saveFacebookConfig } from './config.js';
 import * as api from './api.js';
 import { fetchWithTimeout } from '../lib/http.js';
+import { FACEBOOK_GRAPH } from '../lib/meta-graph.js';
 import type { SocialConfigOptions } from '../social/profile-store.js';
 import { catalog } from '#core/lang.js';
 
@@ -57,7 +58,7 @@ export async function connectFacebook(
       if (pages.length === 0) {
         // 이미 Page Access Token 인 경우 — /me 가 곧 페이지다.
         const res = await fetchWithTimeout(
-          `https://graph.facebook.com/v21.0/me?fields=id,name&access_token=${pageAccessToken}`,
+          `${FACEBOOK_GRAPH}/me?fields=id,name&access_token=${encodeURIComponent(pageAccessToken)}`,
         );
         const data = (await res.json()) as {
           id?: string;
