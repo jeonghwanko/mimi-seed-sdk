@@ -18,6 +18,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.35.2] - 2026-12-06
+
 ### Added
 
 - `mimi-seed auth facebook` signs in with your own Meta app and saves the Page's token, which has no expiry date. If you manage several Pages, it asks which one. `--manual-token` remains for pasting a token yourself.
