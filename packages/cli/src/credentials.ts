@@ -758,16 +758,14 @@ export const CREDENTIALS: readonly CredSpec[] = [
     setup: { kind: "mcp-bin", bin: "mimi-seed-social-auth", args: ["facebook"] },
     obtain: {
       ko: [
-        "Meta 개발자 앱 + 대상 페이지의 관리자 권한이 먼저 필요하다.",
-        "Graph API Explorer → 권한 pages_show_list, pages_manage_posts, pages_read_engagement",
-        "→ User Token 생성 → /me/accounts 호출 → 그 페이지의 access_token (EAA…)",
-        "long-lived 토큰을 권장한다 (약 60일).",
+        "내 Meta 개발자 앱(사용 사례 \"페이지의 모든 항목 관리\") + 대상 페이지의 역할이 먼저 필요하다.",
+        "Facebook 로그인 설정에 리디렉션 URI 를 등록하고, 앱 ID·시크릿을 마법사에 넣는다.",
+        "브라우저 로그인 → 페이지 선택 → 만료일 없는 Page 토큰이 저장된다.",
       ],
       en: [
-        "You need a Meta developer app and admin rights on the target Page first.",
-        "Graph API Explorer → permissions pages_show_list, pages_manage_posts, pages_read_engagement",
-        "→ generate a User token → call /me/accounts → copy that Page's access_token (EAA…)",
-        "Prefer a long-lived token (~60 days).",
+        "You need your own Meta developer app (use case \"Manage everything on your Page\") and a role on the Page.",
+        "Register the redirect URI in Facebook Login settings, then give the wizard the app ID and secret.",
+        "Sign in in the browser → pick the Page → a Page token with no expiry date is saved.",
       ],
     },
     docsAnchor: "facebook",

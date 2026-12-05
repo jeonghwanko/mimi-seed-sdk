@@ -2,6 +2,7 @@ import type { InstagramConfig } from './config.js';
 import { metaApiError, type PublishHooks } from '../lib/meta-auth.js';
 import { fetchWithTimeout } from '../lib/http.js';
 import { encodePathSegment } from '../lib/url-path.js';
+import { FACEBOOK_GRAPH, INSTAGRAM_GRAPH } from '../lib/meta-graph.js';
 import { catalog } from '#core/lang.js';
 
 const M = catalog(
@@ -28,8 +29,8 @@ const M = catalog(
 //   EAA...  = Instagram Graph API via Facebook Login                — graph.facebook.com
 // 토큰 prefix로 자동 분기. 엔드포인트 path는 둘 다 동일.
 export function apiBaseFor(token: string): string {
-  if (token.startsWith('IGAA')) return 'https://graph.instagram.com/v21.0';
-  return 'https://graph.facebook.com/v21.0';
+  if (token.startsWith('IGAA')) return INSTAGRAM_GRAPH;
+  return FACEBOOK_GRAPH;
 }
 
 interface GraphErrorBody {
@@ -104,7 +105,7 @@ export async function fetchUserId(accessToken: string): Promise<string> {
       '/me',
       { fields: 'user_id,username', access_token: accessToken },
     );
-    // graph.instagram.com 은 v21.0에서 user_id 또는 id 둘 중 하나 반환
+    // graph.instagram.com 은 user_id 또는 id 둘 중 하나 반환
     return res.user_id ?? res.id;
   }
   // Facebook Login: GET /me/accounts → instagram_business_account.id
@@ -247,4 +248,37 @@ export async function postCarousel(
     id: published.id,
     permalink: await fetchPermalink(cfg, published.id),
   };
+}
+
+export interface RefreshedToken {
+  accessToken: string;
+  expiresInSeconds: number;
+}
+
+/**
+ * Exchange a long-lived Instagram-Login token (IGAA…) for a fresh 60-day one. Meta only accepts a token that is at
+ * least 24 hours old and not expired; Facebook-Login tokens (EAA…) have no refresh endpoint.
+ */
+export async function refreshAccessToken(accessToken: string): Promise<RefreshedToken> {
+  const url = new URL('https://graph.instagram.com/refresh_access_token');
+  url.searchParams.set('grant_type', 'ig_refresh_token');
+  url.searchParams.set('access_token', accessToken);
+  const res = await fetchWithTimeout(url, { redirect: 'error' });
+  const text = await res.text();
+  let parsed: { access_token?: unknown; expires_in?: unknown } & GraphErrorBody;
+  try {
+    parsed = JSON.parse(text) as typeof parsed;
+  } catch {
+    throw metaApiError('instagram', res.status, text);
+  }
+  if (!res.ok || parsed.error) {
+    const err = parsed.error;
+    throw metaApiError('instagram', res.status, err ? `${err.message} (code ${err.code})` : text, err?.code);
+  }
+  const expiresIn = parsed.expires_in;
+  if (typeof parsed.access_token !== 'string' || !parsed.access_token ||
+      typeof expiresIn !== 'number' || !Number.isFinite(expiresIn) || expiresIn <= 0) {
+    throw metaApiError('instagram', res.status, 'refresh response had no access_token or expires_in');
+  }
+  return { accessToken: parsed.access_token, expiresInSeconds: expiresIn };
 }

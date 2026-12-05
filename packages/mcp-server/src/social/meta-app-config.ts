@@ -1,8 +1,9 @@
-// The user's own Meta app credentials for broker-free Instagram / Threads browser login.
+// The user's own Meta app credentials for broker-free Facebook / Instagram / Threads browser login.
 //
-// File: ~/.mimi-seed/meta-apps.json (0600) — { instagram?: MetaAppConfig, threads?: MetaAppConfig }.
-// Instagram Login and Threads each have their own app ID and secret inside one Meta app, so they are
-// stored per platform. The app is not per social profile: one app can sign in several accounts.
+// File: ~/.mimi-seed/meta-apps.json (0600) — { facebook?, instagram?, threads?: MetaAppConfig }.
+// Facebook Login uses the Meta app's own ID and secret; Instagram Login and Threads each have their own app ID and
+// secret inside the same Meta app, so they are stored per platform. The Facebook entry also lets debug_token check
+// a saved Page token. The app is not per social profile: one app can sign in several accounts.
 // This module is the only writer (one writer per credential file).
 
 import fs from 'node:fs';
@@ -11,7 +12,7 @@ import path from 'node:path';
 import { writeCredentialJson } from '#core/atomic-write.js';
 import { readCredentialFileSync } from '#core/credential-read.js';
 
-export type MetaLoginPlatform = 'instagram' | 'threads';
+export type MetaLoginPlatform = 'facebook' | 'instagram' | 'threads';
 
 export interface MetaAppConfig {
   appId: string;

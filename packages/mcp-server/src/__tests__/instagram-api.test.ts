@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as api from '../instagram/api.js';
 import { apiBaseFor } from '../instagram/api.js';
+import { FACEBOOK_GRAPH, INSTAGRAM_GRAPH } from '../lib/meta-graph.js';
 import type { InstagramConfig } from '../instagram/config.js';
 import { withoutBackoff } from './helpers.js';
 
@@ -35,15 +36,15 @@ function textResp(text: string, status = 400): Response {
 
 describe('apiBaseFor — token prefix routing', () => {
   it('IGAA → graph.instagram.com', () => {
-    expect(apiBaseFor('IGAAxxxxx')).toBe('https://graph.instagram.com/v21.0');
+    expect(apiBaseFor('IGAAxxxxx')).toBe(INSTAGRAM_GRAPH);
   });
 
   it('EAA → graph.facebook.com', () => {
-    expect(apiBaseFor('EAAxxxxx')).toBe('https://graph.facebook.com/v21.0');
+    expect(apiBaseFor('EAAxxxxx')).toBe(FACEBOOK_GRAPH);
   });
 
   it('unknown prefix defaults to graph.facebook.com (back-compat)', () => {
-    expect(apiBaseFor('xyzxyz')).toBe('https://graph.facebook.com/v21.0');
+    expect(apiBaseFor('xyzxyz')).toBe(FACEBOOK_GRAPH);
   });
 });
 
@@ -53,7 +54,7 @@ describe('getAccount', () => {
     await api.getAccount(cfg);
 
     const url = new URL(fetchMock.mock.calls[0][0]);
-    expect(url.origin + url.pathname).toBe(`https://graph.facebook.com/v21.0/${cfg.userId}`);
+    expect(url.origin + url.pathname).toBe(`${FACEBOOK_GRAPH}/${cfg.userId}`);
     expect(url.searchParams.get('access_token')).toBe(cfg.accessToken);
     expect(url.searchParams.get('fields')).toContain('username');
     expect(url.searchParams.get('fields')).toContain('followers_count');

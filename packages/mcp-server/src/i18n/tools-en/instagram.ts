@@ -24,4 +24,6 @@ export default {
     'Array of image URLs (2-10 images)',
   '캡션':
     'Caption',
+  '저장된 Instagram 로그인 토큰(IGAA…)을 만료 전에 공식 refresh_access_token endpoint로 갱신합니다. 성공하면 새 토큰과 실제 expires_in을 저장하고 계정을 다시 검증합니다. Meta는 발급 후 24시간이 지난, 아직 만료되지 않은 토큰만 갱신합니다. Facebook 로그인 경로 토큰(EAA…)이나 이미 만료된 토큰은 mimi-seed auth instagram으로 재연결하세요.':
+    'Refreshes the saved Instagram-Login token (IGAA…) before it expires, through the official refresh_access_token endpoint. On success it saves the new token with its real expires_in and verifies the account again. Meta refreshes only tokens at least 24 hours old that have not expired. For a Facebook-Login token (EAA…) or an expired token, reconnect with mimi-seed auth instagram.',
 } satisfies Record<string, string>;

@@ -14,7 +14,6 @@ const M = catalog(
     pages: (n: number) => `접근 가능한 페이지 ${n}개:`,
     category: (c: string) => `   카테고리: ${c}`,
     followers: (n: string) => `   팔로워: ${n}`,
-    likes: (n: string) => `   좋아요: ${n}`,
     posted: `✅ 게시 완료`,
     postedMany: (n: number) => `✅ ${n}장 게시 완료`,
     noConfig: '저장된 Facebook 설정 없음. facebook_save_config로 등록하세요.',
@@ -25,7 +24,6 @@ const M = catalog(
     pages: (n: number) => `${n} accessible page(s):`,
     category: (c: string) => `   Category: ${c}`,
     followers: (n: string) => `   Followers: ${n}`,
-    likes: (n: string) => `   Likes: ${n}`,
     posted: `✅ Posted`,
     postedMany: (n: number) => `✅ Posted ${n} images`,
     noConfig: 'No saved Facebook settings. Register them with facebook_save_config.',
@@ -41,15 +39,16 @@ export function registerFacebookTools(server: ToolRegistrar) {
   server.tool(
     'facebook_save_config',
     [
-      'Facebook 페이지 액세스 토큰을 ~/.mimi-seed/facebook.json (mode 0600)에 저장합니다.',
-      'pageAccessToken: Graph API Explorer 또는 /me/accounts로 발급한 Page Access Token (EAA...).',
-      'pageId 미입력 시 토큰으로 자동 조회 (/me → id 필드).',
+      'Facebook 페이지 토큰을 ~/.mimi-seed/facebook.json (mode 0600)에 저장합니다.',
+      '보통은 mimi-seed auth facebook (내 Meta 앱 로그인)을 쓰고, 이 도구는 토큰을 이미 가진 경우에만 씁니다.',
+      'pageAccessToken: Page 토큰 또는 User 토큰 (EAA...). User 토큰이면 /me/accounts 의 Page 토큰으로 바꿔 저장합니다.',
+      'pageId 미입력 시 페이지가 하나면 자동 선택합니다.',
+      '내 Meta 앱이 저장돼 있으면 debug_token 으로 실제 유효성과 만료일을 확인해 기록합니다.',
       'profile 지정 시 ~/.mimi-seed/social-profiles/<profile>.json에 저장합니다.',
-      '저장 직후 페이지 정보를 조회해 토큰 유효성도 자동 검증.',
     ].join(' '),
     {
-      pageAccessToken: z.string().describe('Facebook Page Access Token (EAA..., long-lived 권장)'),
-      pageId: z.string().optional().describe('Facebook Page ID (생략 시 토큰에서 자동 조회)'),
+      pageAccessToken: z.string().describe('Facebook Page 토큰 또는 User 토큰 (EAA...)'),
+      pageId: z.string().optional().describe('Facebook Page ID (생략 시 페이지가 하나면 자동 선택)'),
       profile: profileSchema,
     },
     async ({ pageAccessToken, pageId, profile }) => {
@@ -61,7 +60,7 @@ export function registerFacebookTools(server: ToolRegistrar) {
 
   server.tool(
     'facebook_list_pages',
-    'User Access Token으로 접근 가능한 Facebook 페이지 목록을 조회합니다. 페이지별 Page Access Token도 함께 반환.',
+    'User Access Token으로 접근 가능한 Facebook 페이지 목록(이름·ID·카테고리)을 조회합니다.',
     {
       userAccessToken: z.string().describe('Facebook User Access Token (EAA...)'),
     },
@@ -88,7 +87,6 @@ export function registerFacebookTools(server: ToolRegistrar) {
         `${page.name} (ID: ${page.id})`,
         page.category ? M().category(page.category) : '',
         page.followers_count !== undefined ? M().followers(page.followers_count.toLocaleString()) : '',
-        page.fan_count !== undefined ? M().likes(page.fan_count.toLocaleString()) : '',
         `   ${metaExpiryMessage(cfg.expiresAt, 'mimi-seed auth facebook')}`,
       ].filter(Boolean));
     },

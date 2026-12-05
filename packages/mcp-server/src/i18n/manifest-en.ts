@@ -45,7 +45,7 @@ export const MANIFEST_TEXT_EN: Readonly<Record<string, string>> = {
   '경쟁 앱 검색·공개 정보·리뷰·변화 감지 (iOS)': 'Competitor app search, public listing, reviews, change detection (iOS)',
   '서비스 계정 생성·키 발급·IAM 정책 바인딩': 'Create service accounts, issue keys, bind IAM policies',
   'Instagram 토큰 (mimi-seed auth instagram)': 'Instagram token (mimi-seed auth instagram)',
-  '사진·캐러셀·릴스 포스팅': 'Post photos, carousels, Reels',
+  '사진·캐러셀·릴스 포스팅·토큰 갱신': 'Post photos, carousels, Reels; refresh the token',
   'Jenkins URL + API 토큰 (mimi-seed auth jenkins)': 'Jenkins URL + API token (mimi-seed auth jenkins)',
   '크리덴셜·keystore 업로드·잡 생성/수정·빌드 실행(request_id 로 로컬 중복 방지, confirm 필요)·큐/빌드 상태 조회':
     'Upload credentials/keystore, create/update jobs, run builds (local dedup by request_id, confirm required), check queue/build status',

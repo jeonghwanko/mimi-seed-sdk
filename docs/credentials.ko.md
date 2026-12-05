@@ -319,22 +319,30 @@ Google **Workspace 재인증 정책**(`invalid_rapt`)이 OAuth 토큰을 계속 
 
 **열리는 것:** `facebook_*` — 페이지에 출시 공지 게시.
 
-**먼저 필요한 것:** Meta 개발자 앱, 그리고 게시할 페이지의 **관리자** 권한.
+**먼저 필요한 것:** 사용 사례 **"페이지의 모든 항목 관리"** 가 붙은 내 Meta 개발자 앱, 그리고 게시할 페이지의
+역할(관리자·편집자). [`meta-social-setup`](../skills/meta-social-setup/SKILL.md) 스킬이 Meta DevTools MCP 로 앱의 사용
+사례와 권한 상태를 대신 확인해 준다.
 
 **발급받기:**
 
-1. Graph API Explorer → 권한 `pages_show_list`, `pages_manage_posts`, `pages_read_engagement` 요청
-2. **User** 토큰 생성 → `/me/accounts` 호출
-3. 원하는 페이지의 **Page Access Token**(`EAA…`) 복사. long-lived(약 60일) 권장.
+1. 앱 대시보드 → **Facebook 로그인 설정** → **유효한 OAuth 리디렉션 URI** 에 마법사가 제안하는 주소(기본
+   `https://localhost:8765/callback`)를 그대로 등록한다.
+2. 앱의 **앱 ID** 와 **앱 시크릿** 을 확인한다 (앱 설정 → 기본 설정).
+3. `mimi-seed auth facebook` 을 실행하고 앱 ID·시크릿·리디렉션 URI 를 넣는다. 브라우저에서 Facebook 로그인이 열리고,
+   동의 후 브라우저가 이동한 주소를 붙여 넣는다 (`http://localhost:<포트>` 리디렉션이면 마법사가 직접 받는다).
 
-**마법사에 넣을 것:** 토큰만. Page ID 는 자동으로 조회된다. 토큰이 여러 페이지에 닿으면 어느 것인지 물어본다.
+**저장되는 것:** 마법사가 로그인을 long-lived User 토큰으로, 다시 고른 페이지의 **Page 토큰** 으로 바꾼다. 이 토큰은
+만료일이 없다. 여러 페이지를 관리할 수 있으면 어느 것인지 물어본다. 저장 전에 Meta 의 `debug_token` 으로 유효한지
+확인하고, 그 답(만료일 없음, 또는 날짜)을 그대로 저장한다.
 
-토큰은 저장 **전에** 실제 API 로 검증한다 — 유효하지 않은 토큰은 디스크에 절대 기록되지 않는다.
+토큰을 이미 가지고 있다면 `mimi-seed auth facebook --manual-token` 에 Page 토큰이나 User 토큰을 넣는다. User 토큰은
+Page 토큰으로 바꿔 저장한다. Meta 는 저장된 내 앱의 토큰만 확인해 주므로, 다른 앱(Graph API Explorer 등)이 만든 토큰은
+만료가 "확인 못 함" 으로 저장된다.
 
-**토큰 만료:** `mimi-seed auth facebook`을 실행한다. `mimi-seed setup`도 만료됐거나 7일 이내 만료되는
-토큰을 자동으로 재연결 목록에 올린다.
+**토큰 문제:** `social_status` 가 저장된 Page 토큰이 아직 유효한지 Meta 에 묻는다 (만료일이 없어도 비밀번호 변경이나
+권한 회수로 무효가 된다). 무효면 `mimi-seed auth facebook` 을 실행한다.
 
-**확인:** `facebook_current_config`.
+**확인:** `social_status` 또는 `facebook_current_config`.
 
 ---
 
@@ -376,7 +384,9 @@ long-lived 토큰으로 바꾸고, 계정을 검증한 뒤 실제 만료 시각�
 
 Facebook 페이지를 굳이 끼울 이유가 없다면 `IGAA…` 경로가 부품이 적어 낫다.
 
-토큰 수명은 약 60일이다.
+토큰 수명은 약 60일이다. `IGAA…` 토큰은 그 전에 그대로 갱신할 수 있다: `instagram_refresh_token`, 또는
+`mimi-seed auth instagram`을 실행해 갱신을 고른다. Meta는 발급 후 24시간이 지났고 아직 만료되지 않은 토큰만 갱신한다.
+`EAA…` 토큰은 갱신 API가 없어서 다시 연결해야 한다.
 
 **마법사에 넣을 것:** 토큰만. 계정 ID 는 자동 조회된다. 저장 전에 검증한다.
 

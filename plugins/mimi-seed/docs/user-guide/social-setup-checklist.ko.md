@@ -29,11 +29,11 @@
 ### Facebook — [자세히](../credentials.ko.md#facebook)
 
 - [ ] Meta 개발자 앱이 있다 ([developers.facebook.com](https://developers.facebook.com/apps)).
-- [ ] 게시할 페이지의 **관리자**다.
-- [ ] Graph API Explorer 에서 `pages_show_list`, `pages_manage_posts`, `pages_read_engagement` 권한으로 **사용자**
-      토큰을 만들고, 액세스 토큰 디버거에서 **연장**했다 (*Extend Access Token*).
-- [ ] 연장한 토큰으로 `/me/accounts` 를 호출해 내 페이지의 `access_token`(`EAA…`)을 복사했다. 연장하지 않은 사용자
-      토큰으로 만든 페이지 토큰은 약 1시간 뒤 동작하지 않는다.
+- [ ] 게시할 페이지에 역할(관리자·편집자)이 있다.
+- [ ] 앱에 사용 사례 **페이지의 모든 항목 관리** 가 붙어 있다.
+- [ ] **Facebook 로그인 설정 → 유효한 OAuth 리디렉션 URI** 에 마법사가 제안하는 주소가 그대로 들어 있다.
+- [ ] `mimi-seed auth facebook` 에 넣을 앱의 **앱 ID** 와 **앱 시크릿** (앱 설정 → 기본 설정)을 준비했다.
+      마법사는 만료일 없는 Page 토큰을 저장한다.
 
 ### Instagram — [자세히](../credentials.ko.md#instagram)
 
@@ -97,7 +97,8 @@ npx mimi-seed auth status --all
 
 | 플랫폼 | 만료되는 것 | 할 일 |
 |---|---|---|
-| Facebook, Instagram, Threads | 토큰이 약 60일 후 | `npx mimi-seed setup` 이 7일 전부터 알려주고 다시 연결한다 |
+| Facebook | Page 토큰: 만료일 없음. 단 비밀번호 변경·권한 회수로 무효가 된다 | `social_status` 가 Meta 에 묻는다 (debug_token). 무효면 `npx mimi-seed auth facebook` |
+| Instagram, Threads | 토큰이 약 60일 후 | 그 전에 그대로 갱신 (`IGAA…` 는 `instagram_refresh_token`, `threads_refresh_token`). `npx mimi-seed setup` 이 7일 전부터 알려준다 |
 | YouTube | Google 앱이 **테스트** 상태면 로그인이 7일 후 | 동의 화면을 **프로덕션**으로 바꾸면 제한이 없어진다 |
 | TikTok | refresh token 이 1년 후 | 새 `auth_code` 로 `npx mimi-seed auth tiktok` |
 
@@ -108,7 +109,7 @@ npx mimi-seed auth status --all
 | Google 이 "액세스 차단됨" / `access_denied` | **OAuth 동의 화면 → 테스트 사용자**에 내 계정 추가 |
 | Google 호출이 `SERVICE_DISABLED` 로 실패 | Google Cloud 프로젝트에서 그 API 를 사용 설정하고 다시 시도 |
 | Instagram·Threads: "인증 코드를 토큰으로 바꾸지 못했습니다" | 앱 ID·앱 시크릿·리디렉션 URI 가 대시보드와 끝의 `/` 까지 정확히 같아야 한다. `--reset-app` 으로 다시 입력 |
-| Facebook 게시가 연결 1시간쯤 뒤 안 됨 | 연장하지 않은 사용자 토큰으로 만든 페이지 토큰이다. 사용자 토큰을 연장해 페이지 토큰을 다시 받고 `npx mimi-seed auth facebook` |
+| Facebook 게시가 연결 1시간쯤 뒤 안 됨 | 짧은 사용자 토큰으로 만든 페이지 토큰이다 (`--manual-token` 으로 붙여 넣은 경우). 옵션 없이 `npx mimi-seed auth facebook` 을 실행하면 로그인 흐름이 만료일 없는 Page 토큰을 저장한다 |
 | Threads 설정이 저장되지 않음 | 제거·삭제 콜백 URL 도 채운다 |
 | 내 계정으로 Instagram 로그인이 실패 | 테스터 초대를 수락하고, 비즈니스 또는 크리에이터 계정인지 확인 |
 
