@@ -6,6 +6,7 @@
 import kleur from "kleur";
 import { deleteConfig, getEffectiveConfig } from "./config.js";
 import { mcpCall } from "./mcp-client.js";
+import { accountRows, accountStatus, connectAccount } from "./accounts.js";
 import { cmdInit } from "./init.js";
 import { cmdDoctor } from "./doctor.js";
 import { cmdCheck } from "./check.js";
@@ -196,8 +197,14 @@ async function main(): Promise<void> {
       case "credentials":
         await cmdCredentials(restArgs);
         break;
+      case "accounts":
+        for (const row of accountRows()) log(row);
+        break;
+      case "connect":
+        log(connectAccount(restArgs));
+        break;
       case "status":
-        await cmdStatus();
+        if (restArgs.includes("--remote") || !accountStatus(restArgs.includes("--local"))) await cmdStatus();
         break;
       case "doctor":
         await cmdDoctor(restArgs);

@@ -1,4 +1,6 @@
 import { getAuthenticatedClient, ensureFreshAccessToken } from './auth/google-auth.js';
+import { type Account, type Service, resolveAccount, assertIdentity, serviceAccountRequired, PUBLISHER_SCOPE, YOUTUBE_SCOPES } from '#core/project-accounts.js';
+import { pinProjectChannel } from './auth/youtube-channel.js';
 import { domainsForScope, isPreTrackingScope } from './auth/scopes.js';
 import { getServiceAccountClient, getServiceAccountJson } from './auth/playstore-auth.js';
 import { appStoreCredentialsPath, getAppStoreCredentials } from './appstore/auth.js';
@@ -67,10 +69,16 @@ function assertStoredScope(scopes: readonly string[], scopeStr: string | undefin
  */
 export async function requireAuth(requiredScope?: string | readonly string[], profile?: string) {
   const scopes = typeof requiredScope === 'string' ? [requiredScope] : requiredScope ?? [];
+  const account = scopes.some(s => YOUTUBE_SCOPES.includes(s)) ? resolveAccount('youtube', { profile }) : undefined;
+  return oauthFor(scopes, account?.profile ?? profile, account && { service: 'youtube', account });
+}
+
+async function oauthFor(scopes: readonly string[], profile: string | undefined, binding?: { service: Service; account: Account }) {
   const result = await ensureFreshAccessToken(undefined, profile);
   if (result.status === 'unauthenticated' || result.status === 'expired_refresh_failed') {
     throw new Error(formatAuthError(result.error, profile, scopes));
   }
+  if (binding) assertIdentity(binding.service, binding.account, result.tokens);
   const client = getAuthenticatedClient(profile, result.tokens);
   if (!client) {
     throw new Error(
@@ -84,6 +92,7 @@ export async function requireAuth(requiredScope?: string | readonly string[], pr
   }
   // 같은 토큰으로 인증 클라이언트를 만든 뒤 해당 토큰의 스코프를 검사한다.
   assertStoredScope(scopes, result.tokens.scope, profile);
+  if (binding?.service === 'youtube' && binding.account.channelId) pinProjectChannel(client, binding.account.channelId);
   return client;
 }
 
@@ -145,13 +154,15 @@ export const playAuthHint = (): string => H().play.join('\n');
 export const appStoreAuthHint = (): string => H().appstore.join('\n');
 
 /**
- * Google Play 인증 — 서비스 계정 JSON 우선, 없으면 OAuth 클라이언트로 폴백.
+ * Google Play 인증 — 프로젝트 지정 시 해당 OAuth만 사용. 미지정 시 기존 SA → OAuth 순서.
  *
  * 로그인(mimi-seed-auth) 시 androidpublisher scope 를 이미 부여받으므로,
  * 별도 서비스 계정 JSON 을 받지 않아도 대부분의 Play 작업이 가능하다.
  * (서비스 계정은 서버/헤드리스 — onesub 영수증 검증 등 — 용도로 계속 우선 적용.)
  */
 export async function requirePlayStoreAuth(packageName?: string, requiredScope?: string) {
+  const account = resolveAccount('playstore', { packageName });
+  if (account) return oauthFor([requiredScope ?? PUBLISHER_SCOPE], account.profile, { service: 'playstore', account });
   const sa = getServiceAccountClient(packageName);
   if (sa) return sa;
   // OAuth 폴백도 requireAuth 와 같이 사전 갱신한다 — 안 그러면 refresh_token 이 폐기됐을 때
@@ -168,6 +179,7 @@ export async function requirePlayStoreAuth(packageName?: string, requiredScope?:
 }
 
 export function requireServiceAccountJson(packageName?: string): string {
+  if (resolveAccount('playstore', { packageName })) throw new Error(serviceAccountRequired());
   const json = getServiceAccountJson(packageName);
   if (!json) throw new Error(playAuthHint());
   return json;

@@ -1,4 +1,5 @@
-import { verifyYouTubeChannel } from '../auth/youtube-channel.js';
+import { YOUTUBE_SCOPES } from '#core/project-accounts.js';
+import { projectChannel, verifyYouTubeChannel } from '../auth/youtube-channel.js';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { google, type youtube_v3 } from '../lib/googleapis-lite.js';
@@ -11,6 +12,7 @@ import { catalog } from '#core/lang.js';
 
 const M = catalog(
   {
+    wrongOwner: '프로젝트에 연결한 채널의 영상만 사용할 수 있습니다.',
     confirmVisible: (status: string) => `${status} 게시에는 confirmVisible=true가 필요합니다.`,
     filePathInvalid: 'filePath는 존재하는 절대경로여야 합니다.',
     emptyFile: '업로드할 영상 파일이 비어 있거나 파일이 아닙니다.',
@@ -26,6 +28,7 @@ const M = catalog(
     noVideoId: 'YouTube 업로드 응답에 videoId가 없습니다.',
   },
   {
+    wrongOwner: 'The video must belong to the project channel.',
     confirmVisible: (status: string) => `Publishing as ${status} requires confirmVisible=true.`,
     filePathInvalid: 'filePath must be an existing absolute path.',
     emptyFile: 'The video file to upload is empty or not a file.',
@@ -42,7 +45,7 @@ const M = catalog(
   },
 );
 
-export const YOUTUBE_SCOPE = 'https://www.googleapis.com/auth/youtube.force-ssl';
+export const YOUTUBE_SCOPE = YOUTUBE_SCOPES[0];
 
 export type YouTubePrivacyStatus = 'private' | 'unlisted' | 'public';
 
@@ -160,6 +163,8 @@ export async function getYouTubeVideoStatus(auth: OAuth2Client, videoId: string)
   }
   const video = response.data.items?.[0];
   if (!video) throw new Error(M().notFound(videoId));
+  const pinned = projectChannel(auth);
+  if (pinned && video.snippet?.channelId !== pinned) throw new Error(M().wrongOwner);
   return safeStatus(video);
 }
 
@@ -258,10 +263,18 @@ export async function uploadYouTubeVideo(
 export async function updateYouTubeVideoPrivacy(auth: OAuth2Client, input: UpdateYouTubePrivacyInput) {
   assertVisibilityConfirmed(input.privacyStatus, input.confirmVisible);
   const youtube = google.youtube({ version: 'v3', auth });
+  const pinned = projectChannel(auth);
+  if (pinned) await verifyYouTubeChannel(auth, pinned);
+  let current: youtube_v3.Schema$Video | undefined;
   try {
-    const currentResponse = await youtube.videos.list({ part: ['status'], id: [input.videoId] });
-    const current = currentResponse.data.items?.[0];
-    if (!current) throw new Error(M().notFound(input.videoId));
+    const response = await youtube.videos.list({ part: pinned ? ['status', 'snippet'] : ['status'], id: [input.videoId] });
+    current = response.data.items?.[0];
+  } catch (error) {
+    throw friendlyGoogleError(error);
+  }
+  if (!current) throw new Error(M().notFound(input.videoId));
+  if (pinned && current.snippet?.channelId !== pinned) throw new Error(M().wrongOwner);
+  try {
     await youtube.videos.update({
       part: ['status'],
       requestBody: {

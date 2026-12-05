@@ -1,5 +1,6 @@
 import path from 'node:path';
 import os from 'node:os';
+import { inspectAccounts, projectAccounts } from '#core/project-accounts.js';
 import { GOOGLE_PROFILE_ID, listGoogleProfiles, getAuthenticatedClient, getGoogleAuthAttempt, loginOAuthClient, youtubeUploadProfiles } from '../auth/google-auth.js';
 import { verifyYouTubeChannel, YOUTUBE_CHANNEL_ID } from '../auth/youtube-channel.js';
 import type { ToolRegistrar } from '../lib/tool-registrar.js';
@@ -377,9 +378,15 @@ export function registerAuthTools(server: ToolRegistrar) {
         lines.push(m.oauthMissing);
       }
 
+      const manifestLookup = lookupProjectManifest();
+      const loaded = manifestLookup.state === 'ok' ? manifestLookup.loaded : null;
+      const mapped = loaded ? inspectAccounts(projectAccounts(loaded.manifest)) : [];
+      const youtube = mapped.find(row => row.service === 'youtube');
       const grantedDomains = summarizeGrantedDomains(getStoredTokens()?.scope).granted;
       const youtubeGranted = grantedDomains.includes('youtube') || grantedDomains.includes('youtube_readonly');
-      if (youtubeGranted && (oauthResult.status === 'fresh' || oauthResult.status === 'refreshed')) {
+      if (youtube) {
+        lines.push(youtube.error ? '❌ ' + youtube.label + ' — ' + youtube.error : '✅ ' + youtube.label + ' (local OAuth)');
+      } else if (youtubeGranted && (oauthResult.status === 'fresh' || oauthResult.status === 'refreshed')) {
         lines.push(grantedDomains.includes('youtube')
           ? m.youtubeUpload
           : m.youtubeRead);
@@ -513,12 +520,10 @@ export function registerAuthTools(server: ToolRegistrar) {
       // ── 프로젝트 매니페스트(.mimi-seed.json) 기반 요구사항 ────────────────────
       // 이 저장소가 "무엇을 필요로 하는가"를 선언해두면, 범용 스캔 대신
       // "이 프로젝트에서 너한테 빠진 것 + 정확한 셋업 명령"을 팀원별로 보여준다.
-      const manifestLookup = lookupProjectManifest();
       if (manifestLookup.state === 'invalid') {
         // 깨진 매니페스트를 "없음"으로 보면 팀 요구사항 점검이 조용히 사라진다 — 점검하지 못했다고 밝힌다.
         lines.push('', MF().invalid(manifestLookup.filePath, manifestLookup.reason));
       }
-      const loaded = manifestLookup.state === 'ok' ? manifestLookup.loaded : null;
       if (loaded) {
         const oauthOk = oauthResult.status === 'fresh' || oauthResult.status === 'refreshed';
         const playstoreCovers = (pkg?: string) =>
@@ -542,8 +547,13 @@ export function registerAuthTools(server: ToolRegistrar) {
         const projName = loaded.manifest.displayName ?? loaded.manifest.project ?? m.thisProject;
         const reqLines: string[] = ['', m.reqHeader(projName)];
         let anyMissing = false;
+        for (const row of mapped) {
+          if (row.service === 'playstore') reqLines.push(row.error ? '❌ ' + row.label + ' — ' + row.error : '✅ ' + row.label + ' (local OAuth)');
+          if (row.error) anyMissing = true;
+        }
 
         for (const [id, svc] of manifestServiceEntries(loaded.manifest)) {
+          if (mapped.some(row => row.service === id)) continue;
           const required = svc.required !== false;
           const connected =
             id === 'playstore' ? playstoreCovers(svc.packageName)
