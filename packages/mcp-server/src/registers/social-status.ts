@@ -1,7 +1,7 @@
 import type { ToolRegistrar } from '../lib/tool-registrar.js';
 import { ensureFreshAccessToken, getStoredTokens, youtubeUploadProfiles } from '../auth/google-auth.js';
 import { summarizeGrantedDomains } from '../auth/scopes.js';
-import { loadFacebookConfig, type FacebookConfig } from '../facebook/config.js';
+import { loadFacebookConfig } from '../facebook/config.js';
 import { inspectFacebookToken } from '../facebook/token-inspect.js';
 import { loadInstagramConfig } from '../instagram/config.js';
 import { loadThreadsConfig } from '../threads/config.js';
@@ -117,10 +117,9 @@ export function registerSocialStatusTools(server: ToolRegistrar) {
         }
       };
       // Facebook: ask Meta when the user's app is saved — a Page token with no expiry date can still be revoked.
-      let fb: FacebookConfig | null = null;
       let fbVerdict: Awaited<ReturnType<typeof inspectFacebookToken>> = null;
       try {
-        fb = loadFacebookConfig();
+        const fb = loadFacebookConfig();
         // Short and single-shot: a slow Graph must not hold up the whole status report.
         if (fb) fbVerdict = await inspectFacebookToken(fb.pageAccessToken, undefined, { timeoutMs: 10_000, maxAttempts: 1 });
       } catch {

@@ -36,7 +36,9 @@ function routeFetch(...routes: Route[]) {
 const onPath = (path: string, handler: (url: URL) => Response): Route =>
   (url) => (url.pathname.endsWith(path) ? handler(url) : undefined);
 
-const debugToken = (data: Record<string, unknown>) => onPath('/debug_token', () => json({ data }));
+// Meta reports the token's app; default to ours so a verdict counts unless a case says otherwise.
+const debugToken = (data: Record<string, unknown>) =>
+  onPath('/debug_token', () => json({ data: { app_id: app.appId, ...data } }));
 const page = (id = 'p1', name = 'My Page') => onPath(`/${id}`, () => json({ id, name, followers_count: 3 }));
 
 afterEach(() => vi.clearAllMocks());
@@ -167,6 +169,17 @@ describe('connectFacebook', () => {
     routeFetch(
       onPath('/me/accounts', () => json({ data: [{ id: 'p1', name: 'A', access_token: PAGE_TOKEN }] })),
       debugToken({ is_valid: false, app_id: '999', expires_at: 0 }),
+      page('p1', 'A'),
+    );
+    const result = await connectFacebook(USER_TOKEN, undefined, { inspectWith: app });
+    expect(result.ok).toBe(true);
+    expect(vi.mocked(saveFacebookConfig).mock.calls[0][0]).not.toHaveProperty('expiresAt');
+  });
+
+  it('treats a verdict without app_id as "not checked" (cannot tell whose token it is)', async () => {
+    routeFetch(
+      onPath('/me/accounts', () => json({ data: [{ id: 'p1', name: 'A', access_token: PAGE_TOKEN }] })),
+      onPath('/debug_token', () => json({ data: { is_valid: false, expires_at: 0 } })),
       page('p1', 'A'),
     );
     const result = await connectFacebook(USER_TOKEN, undefined, { inspectWith: app });

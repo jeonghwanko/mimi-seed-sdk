@@ -82,6 +82,7 @@ export async function inspectFacebookToken(
   } catch {
     return null; // optional check: a failed debug_token call means "not checked", and the caller says so
   }
-  if (info.appId !== undefined && info.appId !== app.appId) return null;
+  // Only a verdict about a token of this very app counts; without app_id we cannot tell whose token it is.
+  if (info.appId !== app.appId) return null;
   return info;
 }
