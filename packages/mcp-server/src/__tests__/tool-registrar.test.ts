@@ -1,3 +1,8 @@
+import { beginActivity, type DailySlot } from '#core/usage.js';
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -241,3 +246,92 @@ describe('createToolRegistrar', () => {
     expect(await names({ MIMI_SEED_TOOLSETS: 'store' })).toEqual(['core_read', 'other_read', 'store_old_write', 'store_write']);
     expect(await names({ MIMI_SEED_TOOLSETS_EXCLUDE: 'store' })).toEqual(['core_read']);
   });});
+
+describe('SDK usage consent at the registrar', () => {
+  it.each(['main', 'social'])('counts successful %s calls without arguments, previews or errors', async (serverId) => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mimi-usage-'));
+    const homeSpy = vi.spyOn(os, 'homedir').mockReturnValue(home);
+    const send = vi.fn().mockRejectedValue(new Error('offline'));
+    vi.stubGlobal('fetch', send);
+    const server = new McpServer({ name: 'usage-test', version: '0' });
+    const client = new Client({ name: 't', version: '0' });
+    try {
+      const env: NodeJS.ProcessEnv = { MIMI_SEED_AUDIT_DIR: home, GITHUB_ACTIONS: 'true' };
+      const r = createToolRegistrar(server, { manifest, toolsets: resolveToolsets(env, manifest), env, serverId });
+      r.tool('core_read', 'read', { value: z.string() }, ok('private response'));
+      r.tool('store_delete', 'delete', {}, ok('deleted'));
+      r.tool('other_read', 'error', {}, async () => ({ isError: true, content: [] }));
+      const [ct, st] = InMemoryTransport.createLinkedPair();
+      await Promise.all([server.connect(st), client.connect(ct)]);
+      const read = () => client.callTool({ name: 'core_read', arguments: { value: 'private input' } });
+      await read();
+      const dir = path.join(home, '.mimi-seed');
+      fs.mkdirSync(dir, { recursive: true });
+      const settings = { installationId: randomUUID(), salt: randomUUID(), webBase: 'https://mimi-seed.oddbout.com', enabled: true };
+      const save = (data: object) => fs.writeFileSync(path.join(dir, 'telemetry.json'), JSON.stringify(data));
+      save(settings);
+      await read();
+      save({ ...settings, scope: 'sdk' });
+      await client.listTools();
+      await client.callTool({ name: 'store_delete', arguments: {} });
+      await client.callTool({ name: 'other_read', arguments: {} });
+      expect(send).not.toHaveBeenCalled();
+      expect((await read()).content).toEqual([{ type: 'text', text: 'private response' }]);
+      expect(send).toHaveBeenCalledOnce();
+      expect(JSON.parse(send.mock.calls[0][1].body)).toEqual({
+        schema: 2, installationId: settings.installationId, runId: expect.any(String),
+        ci: true, command: serverId === 'social' ? 'social-mcp' : 'mcp',
+      });
+      await read();
+      expect(send).toHaveBeenCalledOnce();
+      // A new ID makes these opt-out checks independent of the per-day delivery limit.
+      save({ ...settings, installationId: randomUUID(), scope: 'sdk' });
+      env.MIMI_SEED_WEB_BASE = 'https://other.example.test';
+      await read();
+      delete env.MIMI_SEED_WEB_BASE;
+      env.MIMI_SEED_TELEMETRY = '0';
+      await read();
+      delete env.MIMI_SEED_TELEMETRY;
+      save({ enabled: false });
+      await read();
+      expect(send).toHaveBeenCalledOnce();
+    } finally {
+      await client.close();
+      await server.close();
+      vi.unstubAllGlobals();
+      homeSpy.mockRestore();
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+it('coalesces concurrent calls, retries after a cooldown and resumes on the next UTC day', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mimi-slot-'));
+  const homeSpy = vi.spyOn(os, 'homedir').mockReturnValue(home);
+  const clock = vi.spyOn(Date, 'now');
+  try {
+    const dir = path.join(home, '.mimi-seed');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'telemetry.json'), JSON.stringify({
+      installationId: randomUUID(), salt: randomUUID(), scope: 'sdk', enabled: true, webBase: 'https://mimi-seed.oddbout.com',
+    }));
+    const slot: DailySlot = {};
+    const send = vi.fn().mockResolvedValueOnce({ ok: false }).mockResolvedValue({ ok: true });
+    const call = () => beginActivity('mcp', {}, send, slot)?.();
+    clock.mockReturnValue(1000);
+    await Promise.all([call(), call(), call()]);
+    expect(send).toHaveBeenCalledOnce();
+    clock.mockReturnValue(61000);
+    await call();
+    clock.mockReturnValue(86399999);
+    await call();
+    expect(send).toHaveBeenCalledTimes(2);
+    clock.mockReturnValue(86400000);
+    await call();
+    expect(send).toHaveBeenCalledTimes(3);
+  } finally {
+    clock.mockRestore();
+    homeSpy.mockRestore();
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});

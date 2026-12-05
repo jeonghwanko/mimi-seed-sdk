@@ -2,6 +2,8 @@ import type { McpServer, ToolCallback } from '@modelcontextprotocol/sdk/server/m
 import type { ZodRawShapeCompat } from '@modelcontextprotocol/sdk/server/zod-compat.js';
 import type { CallToolResult, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
+import { beginActivity, type DailySlot } from '#core/usage.js';
+import { fetchWithTimeout } from './http.js';
 import { catalog } from '#core/lang.js';
 import type { ToolManifest } from './package-root.js';
 import type { ToolsetSelection } from './toolsets.js';
@@ -351,10 +353,15 @@ export function createToolRegistrar(
 
   const serverId = options.serverId ?? 'main';
 
+  const dailyActivity: DailySlot = {};
+
   /** 읽기 도구는 남기지 않는다 — 바뀐 것이 없고, 호출이 많아 기록이 묻힌다. */
   const audited = (meta: ToolMeta, handler: AnyHandler): AnyHandler => {
-    if (meta.kind === 'read' && !meta.approval) return handler;
+    const audit = meta.kind !== 'read' || meta.approval;
+    const measure = meta.domain !== 'auth' && !meta.name.endsWith('_auth_status');
     return async (args, extra) => {
+      const finish = measure ? beginActivity(serverId === 'social' ? 'social-mcp' : 'mcp', env,
+        (url, init, timeoutMs) => fetchWithTimeout(url, init, { timeoutMs, maxAttempts: 1 }), dailyActivity) : undefined;
       const started = Date.now();
       const write = (outcome: AuditOutcome, message?: string) =>
         appendAudit(
@@ -375,7 +382,7 @@ export function createToolRegistrar(
       try {
         result = await handler(args, extra);
       } catch (e) {
-        write('threw', oneLineMessage(e instanceof Error ? e.message : String(e)));
+        if (audit) write('threw', oneLineMessage(e instanceof Error ? e.message : String(e)));
         throw e;
       }
       // refused > error > preview > ok. preview 는 "아무것도 바뀌지 않았다" 의 보장이라 확실할 때만 — 레지스트라 가드가
@@ -386,7 +393,8 @@ export function createToolRegistrar(
         : result.isError ? 'error'
         : marked === 'preview' || isDeclaredPreview(meta.name, args ?? {}) ? 'preview'
         : 'ok';
-      write(outcome, outcome === 'ok' || outcome === 'preview' ? undefined : resultMessage(result));
+      if (audit) write(outcome, outcome === 'ok' || outcome === 'preview' ? undefined : resultMessage(result));
+      if (outcome === 'ok') void finish?.();
       return result;
     };
   };

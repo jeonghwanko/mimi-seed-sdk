@@ -28,6 +28,7 @@ export default defineConfig({
     // 텔레그램 승인의 공유 상태(lib/telegram-relay.ts)도 같은 이유로 임시 폴더에 둔다.
     env: {
       MIMI_SEED_LANG: 'ko',
+      MIMI_SEED_TELEMETRY: '0',
       MIMI_SEED_AUDIT_DIR: path.join(os.tmpdir(), `mimi-seed-audit-test-${process.pid}`),
       MIMI_SEED_APPROVAL_STATE_DIR: path.join(os.tmpdir(), `mimi-seed-approval-test-${process.pid}`),
     },

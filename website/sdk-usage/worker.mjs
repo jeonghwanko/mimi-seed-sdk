@@ -8,7 +8,16 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 const FIELDS = ['schema', 'installationId', 'projectId', 'runId', 'version', 'os', 'ci',
   'framework', 'command', 'outcome', 'durationMs', 'platforms', 'codes'];
 
+const ACTIVITIES = ['init', 'doctor', 'notes', 'review', 'deploy', 'remote-check', 'mcp', 'social-mcp'];
+const ACTIVITY_FIELDS = ['schema', 'installationId', 'runId', 'ci', 'command'];
+
 function validEvent(event) {
+  if (event?.schema === 2) {
+    return Object.keys(event).length === ACTIVITY_FIELDS.length && ACTIVITY_FIELDS.every(key => Object.hasOwn(event, key))
+      && typeof event.installationId === 'string' && UUID.test(event.installationId)
+      && typeof event.runId === 'string' && UUID.test(event.runId)
+      && typeof event.ci === 'boolean' && ACTIVITIES.includes(event.command);
+  }
   return event && typeof event === 'object' && !Array.isArray(event)
     && Object.keys(event).length === FIELDS.length && FIELDS.every(key => Object.hasOwn(event, key))
     && event.schema === 1
@@ -61,19 +70,35 @@ async function receiveUsage(request, env) {
       (run_id, installation_id, project_id, ci, framework, command, outcome, mobile_check, received_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (run_id) DO NOTHING
-  `).bind(event.runId.toLowerCase(), event.installationId.toLowerCase(), event.projectId, Number(event.ci),
-    event.framework, event.command, event.outcome, Number(!event.codes.includes('NO_MOBILE_PROJECT')), Date.now()).run();
+  `).bind(event.runId.toLowerCase(), event.installationId.toLowerCase(), event.projectId ?? '', Number(event.ci),
+    event.framework ?? 'unreported', event.command, event.outcome ?? 'completed',
+    Number(event.command === 'check' && !event.codes.includes('NO_MOBILE_PROJECT')), Date.now()).run();
   return new Response(null, { status: 204 });
 }
 
+// Deduplicate both servers as MCP and count a shared installation once across CLI and MCP.
+// The daily snapshot ends at UTC midnight. Even a short session straddling midnight can return.
+const ACTIVE_DAYS = `
+  WITH activity AS (
+    SELECT DISTINCT installation_id, CAST(received_at / 86400000 AS INTEGER) AS day,
+      CASE WHEN command IN ('mcp', 'social-mcp') THEN 'mcp' ELSE 'cli' END AS channel
+    FROM usage_event
+    WHERE ci = 0 AND outcome = 'completed' AND received_at < ?1
+      AND (command != 'check' OR mobile_check = 1)
+  ), days AS (
+    SELECT * FROM activity
+    UNION SELECT installation_id, day, 'combined' FROM activity
+  ), channels(channel) AS (VALUES ('combined'), ('cli'), ('mcp'))`;
+
 async function maintainUsage(db, now) {
   const expired = await db.prepare('DELETE FROM usage_event WHERE received_at < ?').bind(now - 90 * DAY).run();
-  const [windows, frameworks, retention] = await db.batch([
+  const today = Math.floor(now / DAY);
+  const [windows, frameworks, retention, active, returns] = await db.batch([
     db.prepare(`
       WITH windows(days, start) AS (VALUES (7, ?1), (14, ?2), (28, ?3)),
       recent AS (
         SELECT *, command = 'check' AND outcome = 'completed' AND mobile_check = 1 AS activation
-        FROM usage_event WHERE ci = 0 AND received_at BETWEEN ?3 AND ?4
+        FROM usage_event WHERE ci = 0 AND command IN ('check', 'setup') AND received_at BETWEEN ?3 AND ?4
       )
       SELECT days, COUNT(run_id) AS reportedRuns, COUNT(*) FILTER (WHERE activation) AS completedChecks,
         COUNT(DISTINCT installation_id) FILTER (WHERE activation) AS installations,
@@ -98,16 +123,53 @@ async function maintainUsage(db, now) {
           AND later.received_at BETWEEN first_checks.first_check + ?4 AND first_checks.first_check + ?5
       )) AS returningProjects FROM first_checks
     `).bind(now - 28 * DAY, now, now - 7 * DAY, DAY, 7 * DAY),
+    db.prepare(`${ACTIVE_DAYS},
+      periods(span) AS (VALUES (1), (7), (30)),
+      frequency AS (
+        SELECT channel, span, installation_id, COUNT(*) AS activeDays
+        FROM days JOIN periods ON day >= ?2 - span
+        GROUP BY channel, span, installation_id
+      )
+      SELECT channel, span AS days, COUNT(installation_id) AS activeInstallations,
+        COUNT(*) FILTER (WHERE activeDays > 1) AS repeatInstallations
+      FROM channels CROSS JOIN periods LEFT JOIN frequency USING(channel, span)
+      GROUP BY channel, span ORDER BY channel, span
+    `).bind(today * DAY, today),
+    db.prepare(`${ACTIVE_DAYS},
+      periods(span) AS (VALUES (7), (30)),
+      first_seen AS (
+        SELECT channel, installation_id, MIN(day) AS firstDay FROM days GROUP BY channel, installation_id
+      ), cohort AS (
+        SELECT channel, span, installation_id, MAX(day > firstDay) AS returned
+        FROM first_seen JOIN days USING(channel, installation_id)
+        JOIN periods ON firstDay BETWEEN ?2 - span - 28 AND ?2 - span - 1
+        WHERE day <= firstDay + span
+        GROUP BY channel, span, installation_id
+      )
+      SELECT channel, span AS days, COUNT(installation_id) AS eligibleInstallations,
+        COALESCE(SUM(returned), 0) AS returningInstallations
+      FROM channels CROSS JOIN periods LEFT JOIN cohort USING(channel, span)
+      GROUP BY channel, span ORDER BY channel, span
+    `).bind(today * DAY, today),
   ]);
   const frameworkRuns = Object.fromEntries(FRAMEWORKS.map(framework => [framework, 0]));
   let ciRuns = 0;
   for (const row of frameworks.results) {
     if (row.ci) ciRuns += row.runs;
-    else frameworkRuns[row.framework] = row.runs;
+    else if (FRAMEWORKS.includes(row.framework)) frameworkRuns[row.framework] = row.runs;
   }
   const { eligibleProjects, returningProjects } = retention.results[0];
   const report = {
     asOf: new Date(now).toISOString(), windows: windows.results, ciRuns, frameworkRuns,
+    activity: {
+      endExclusive: new Date(today * DAY).toISOString(),
+      active: active.results,
+      returnWithin: returns.results.map(row => ({
+        ...row, rate: row.eligibleInstallations ? row.returningInstallations / row.eligibleInstallations : null,
+        cohortStart: new Date((today - row.days - 28) * DAY).toISOString().slice(0, 10),
+        cohortEnd: new Date((today - row.days - 1) * DAY).toISOString().slice(0, 10),
+      })),
+    },
     observedSevenDayReturn: { eligibleProjects, returningProjects, rate: eligibleProjects ? returningProjects / eligibleProjects : null },
     expiredEventsDeleted: expired.meta.changes,
   };
@@ -119,7 +181,9 @@ async function maintainUsage(db, now) {
 export default {
   async fetch(request, env) {
     if (new URL(request.url).pathname !== PATH) return new Response(null, { status: 404 });
-    if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
+    if (request.method !== 'POST') return new Response(null, {
+      status: 405, headers: { Allow: 'POST', 'X-Usage-Schemas': '1, 2', 'Cache-Control': 'no-store' },
+    });
     if (request.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase() !== 'application/json') {
       return new Response(null, { status: 415 });
     }

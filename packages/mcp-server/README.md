@@ -2,6 +2,10 @@
 
 Connected app-release operations for Claude Code, Codex and other MCP clients.
 
+Usage measurement is off by default. Run `npx mimi-seed telemetry --help` to review the shared CLI and
+local MCP setting. With consent, successful tool activity is counted without tool names, arguments or responses.
+See the [measurement guide](https://github.com/jeonghwanko/mimi-seed-sdk/blob/main/docs/growth/measurement.md).
+
 Start with a lightweight, account-free check in your app repository (Node 22+):
 
 ```bash

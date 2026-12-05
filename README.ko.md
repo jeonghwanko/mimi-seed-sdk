@@ -54,7 +54,7 @@ Mimi Seed는 **이번 버전에 실제로 들어간 변경**을 근거로 앱을
 [Target API](docs/guides/google-play-target-api-checker.ko.md) · [Billing](docs/guides/google-play-billing-checker.ko.md) · [Expo](docs/guides/expo-release-readiness.ko.md) · [Unity](docs/guides/unity-google-play-compliance.ko.md) · [스크린샷](docs/guides/app-store-screenshot-checker.ko.md) · [React Native](docs/guides/react-native-pre-release-checklist.ko.md)
 
 첫 결과를 확인한 뒤 [CI 반복 검사와 상태 배지](docs/user-guide/release-doctor-ci.ko.md)를 추가하세요.
-선택적 사용량 측정은 기본 꺼짐입니다. `mimi-seed telemetry --help`와
+CLI와 로컬 MCP의 선택적 사용량 측정은 기본으로 꺼져 있습니다. `mimi-seed telemetry --help`와
 [측정 안내](docs/growth/measurement.md)를 참고하세요.
 
 Expo, React Native, Android, iOS 또는 Unity 저장소에서 실행하세요.

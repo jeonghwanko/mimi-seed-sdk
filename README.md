@@ -54,7 +54,7 @@ Mimi Seed uses **what actually shipped in a version** to guide release, marketin
 [Target API](docs/guides/google-play-target-api-checker.md) · [Billing](docs/guides/google-play-billing-checker.md) · [Expo](docs/guides/expo-release-readiness.md) · [Unity](docs/guides/unity-google-play-compliance.md) · [Screenshots](docs/guides/app-store-screenshot-checker.md) · [React Native](docs/guides/react-native-pre-release-checklist.md)
 
 After the first report, [add CI checks and a status badge](docs/user-guide/release-doctor-ci.md).
-Optional usage measurement is off by default; see `mimi-seed telemetry --help` and the
+Optional CLI and local MCP usage measurement is off by default. See `mimi-seed telemetry --help` and the
 [measurement guide](docs/growth/measurement.md).
 
 Run this inside an Expo, React Native, Android, iOS, or Unity repository:
