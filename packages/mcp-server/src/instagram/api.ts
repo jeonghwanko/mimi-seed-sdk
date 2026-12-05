@@ -249,3 +249,36 @@ export async function postCarousel(
     permalink: await fetchPermalink(cfg, published.id),
   };
 }
+
+export interface RefreshedToken {
+  accessToken: string;
+  expiresInSeconds: number;
+}
+
+/**
+ * Exchange a long-lived Instagram-Login token (IGAA…) for a fresh 60-day one. Meta only accepts a token that is at
+ * least 24 hours old and not expired; Facebook-Login tokens (EAA…) have no refresh endpoint.
+ */
+export async function refreshAccessToken(accessToken: string): Promise<RefreshedToken> {
+  const url = new URL('https://graph.instagram.com/refresh_access_token');
+  url.searchParams.set('grant_type', 'ig_refresh_token');
+  url.searchParams.set('access_token', accessToken);
+  const res = await fetchWithTimeout(url, { redirect: 'error' });
+  const text = await res.text();
+  let parsed: { access_token?: unknown; expires_in?: unknown } & GraphErrorBody;
+  try {
+    parsed = JSON.parse(text) as typeof parsed;
+  } catch {
+    throw metaApiError('instagram', res.status, text);
+  }
+  if (!res.ok || parsed.error) {
+    const err = parsed.error;
+    throw metaApiError('instagram', res.status, err ? `${err.message} (code ${err.code})` : text, err?.code);
+  }
+  const expiresIn = parsed.expires_in;
+  if (typeof parsed.access_token !== 'string' || !parsed.access_token ||
+      typeof expiresIn !== 'number' || !Number.isFinite(expiresIn) || expiresIn <= 0) {
+    throw metaApiError('instagram', res.status, 'refresh response had no access_token or expires_in');
+  }
+  return { accessToken: parsed.access_token, expiresInSeconds: expiresIn };
+}

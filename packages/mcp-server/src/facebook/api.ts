@@ -17,7 +17,6 @@ export interface FacebookPage {
   name: string;
   category?: string;
   followers_count?: number;
-  fan_count?: number;
 }
 
 export interface PostResult {
@@ -65,7 +64,7 @@ async function fbGet(pageAccessToken: string, endpoint: string, params: Record<s
 
 export async function getPage(cfg: FacebookConfig): Promise<FacebookPage> {
   const data = await fbGet(cfg.pageAccessToken, `/${encodePathSegment(cfg.pageId)}`, {
-    fields: 'id,name,category,followers_count,fan_count',
+    fields: 'id,name,category,followers_count',
   });
   return data as unknown as FacebookPage;
 }
@@ -130,6 +129,25 @@ export async function postMultiPhoto(
   } catch { /* best-effort */ }
 
   return { id: postId, permalink };
+}
+
+export interface FacebookPageWithToken extends FacebookPage {
+  /** The Page access token. From a long-lived User token it has no expiry date. */
+  access_token?: string;
+}
+
+/**
+ * The Pages a User token can manage, each with its own Page token. A Page token cannot read this edge (Graph
+ * answers with an error), so callers use a failure here as the hint that they were given a Page token.
+ */
+export async function listPagesWithTokens(userAccessToken: string): Promise<FacebookPageWithToken[]> {
+  const data = await fbGet(userAccessToken, '/me/accounts', { fields: 'id,name,category,access_token', limit: '100' });
+  return Array.isArray(data.data) ? data.data as FacebookPageWithToken[] : [];
+}
+
+/** The node a token belongs to — for a Page token, the Page itself. */
+export async function getTokenOwner(accessToken: string): Promise<{ id: string; name?: string }> {
+  return await fbGet(accessToken, '/me', { fields: 'id,name' }) as unknown as { id: string; name?: string };
 }
 
 // Fetch all pages accessible with a User Access Token

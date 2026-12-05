@@ -30,11 +30,11 @@ The setup has three parts:
 ### Facebook — [details](../credentials.md#facebook)
 
 - [ ] You have a Meta developer app ([developers.facebook.com](https://developers.facebook.com/apps)).
-- [ ] You are an **admin** of the Page you will post to.
-- [ ] In Graph API Explorer, you generated a **User** token with `pages_show_list`, `pages_manage_posts`, and
-      `pages_read_engagement`, then **extended** it in the Access Token Debugger (*Extend Access Token*).
-- [ ] With the extended token, you called `/me/accounts` and copied your Page's `access_token` (`EAA…`). A Page token
-      made from an unextended user token stops working after about an hour.
+- [ ] You have a role (admin or editor) on the Page you will post to.
+- [ ] The app has the use case **Manage everything on your Page**.
+- [ ] **Facebook Login settings → Valid OAuth Redirect URIs** contains the redirect URI the wizard suggests, exactly.
+- [ ] You have the app's **App ID** and **App secret** (App settings → Basic) ready for `mimi-seed auth facebook`.
+      The wizard saves a Page token with no expiry date.
 
 ### Instagram — [details](../credentials.md#instagram)
 
@@ -100,7 +100,8 @@ Each platform you connected shows `✓`. Then ask your agent: "Show the connecte
 
 | Platform | What expires | What to do |
 |---|---|---|
-| Facebook, Instagram, Threads | Tokens after about 60 days | `npx mimi-seed setup` flags them 7 days ahead and reconnects them |
+| Facebook | Page token: no expiry date, but revoked by a password change or a removed permission | `social_status` asks Meta (debug_token); reconnect with `npx mimi-seed auth facebook` if it says invalid |
+| Instagram, Threads | Tokens after about 60 days | Refresh in place before then (`instagram_refresh_token` for `IGAA…`, `threads_refresh_token`); `npx mimi-seed setup` flags them 7 days ahead |
 | YouTube | Sign-in after 7 days while the Google app is in **Testing** | Set the consent screen to **In production** to remove the limit |
 | TikTok | The refresh token after one year | Run `npx mimi-seed auth tiktok` with a new `auth_code` |
 
@@ -111,7 +112,7 @@ Each platform you connected shows `✓`. Then ask your agent: "Show the connecte
 | Google says "access blocked" / `access_denied` | Add your account under **OAuth consent screen → Test users** |
 | A Google call fails with `SERVICE_DISABLED` | Enable that API in the Google Cloud project, then retry |
 | Instagram or Threads: "Could not exchange the authorization code" | The app ID, app secret, and redirect URI must match the dashboard exactly, including a trailing `/`. Re-enter them with `--reset-app` |
-| Facebook posting stops about an hour after connecting | The Page token came from an unextended user token. Extend the user token, copy the Page token again, and run `npx mimi-seed auth facebook` |
+| Facebook posting stops about an hour after connecting | The Page token came from a short-lived user token (pasted with `--manual-token`). Run `npx mimi-seed auth facebook` without it: the login flow saves a Page token with no expiry date |
 | Threads settings will not save | Fill in the Uninstall and Delete callback URLs too |
 | Instagram login fails for your account | Accept the tester invite, and use a Business or Creator account |
 

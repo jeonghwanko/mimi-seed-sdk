@@ -1,7 +1,7 @@
 import type { ToolRegistrar } from '../lib/tool-registrar.js';
 import { z } from 'zod';
 import { requireInstagramConfig } from '../instagram/config.js';
-import { connectInstagram } from '../instagram/setup.js';
+import { connectInstagram, refreshInstagramToken } from '../instagram/setup.js';
 import * as api from '../instagram/api.js';
 import { metaExpiryMessage } from '../lib/meta-auth.js';
 import { SOCIAL_PROFILE_ID_PATTERN } from '#core/project-manifest.js';
@@ -51,6 +51,22 @@ export function registerInstagramTools(server: ToolRegistrar) {
       // 구현은 instagram/setup.ts 에 있다 — mimi-seed-social-auth CLI 와 공유한다.
       const result = await connectInstagram(accessToken, userId, assumeIssuedNow, { profile });
       return textResult(result.text);
+    },
+  );
+
+  server.tool(
+    'instagram_refresh_token',
+    [
+      '저장된 Instagram 로그인 토큰(IGAA…)을 만료 전에 공식 refresh_access_token endpoint로 갱신합니다.',
+      '성공하면 새 토큰과 실제 expires_in을 저장하고 계정을 다시 검증합니다.',
+      'Meta는 발급 후 24시간이 지난, 아직 만료되지 않은 토큰만 갱신합니다.',
+      'Facebook 로그인 경로 토큰(EAA…)이나 이미 만료된 토큰은 mimi-seed auth instagram으로 재연결하세요.',
+    ].join(' '),
+    { profile: profileSchema },
+    async ({ profile }) => {
+      const cfg = requireInstagramConfig({ profile });
+      const result = await refreshInstagramToken(cfg, { profile });
+      return { ...textResult(result.text), isError: !result.ok };
     },
   );
 

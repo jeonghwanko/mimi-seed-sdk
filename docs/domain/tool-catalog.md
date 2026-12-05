@@ -1,7 +1,7 @@
 # Tool catalog
 
 <!-- generated:catalog-total:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
-**285 tools across 28 domains** — per-domain counts below.
+**286 tools across 28 domains** — per-domain counts below.
 <!-- generated:catalog-total:end -->
 
 > The MCP server's "entities". One row per domain → register file → tools, with **W** (write) and **D**
@@ -49,13 +49,13 @@
 | Cross-post | `registers/crosspost.ts` | 1 |
 | Social status | `registers/social.ts` | 1 |
 | Checks / Risk | `registers/checks.ts` | 5 |
-| Instagram | `registers/instagram.ts` | 4 |
+| Instagram | `registers/instagram.ts` | 5 |
 | Android signing | `registers/android.ts` | 3 |
 | Auth | `registers/auth.ts` | 5 |
 | AI | `registers/ai.ts` | 2 |
 | Video production | `registers/video.ts` | 19 |
 | YouTube | `registers/youtube.ts` | 10 |
-| **Total** | **28 modules** | **285** |
+| **Total** | **28 modules** | **286** |
 <!-- generated:catalog-counts:end -->
 
 <!-- generated:catalog-domain:playstore:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
@@ -162,7 +162,7 @@
 | App Store public data (competitors) (`market.ts`) — iOS public data only, no credential; `market_watch_app` only compares; `market_save_baseline` moves the baseline | `market_search_apps` · `market_lookup_app` · `market_list_reviews` · `market_watch_app` · **W** `market_save_baseline` |
 | Google Ads (`googleads.ts`) | `googleads_list_campaigns` · `googleads_get_campaign_report` · `googleads_get_uac_report` · `googleads_list_accessible_customers` · `googleads_config_status` · **W** `googleads_save_config` (local config) |
 | Facebook (`facebook.ts`) — **social server** | `facebook_list_pages` · `facebook_get_page` · `facebook_current_config` · **W** `facebook_save_config` · **D** `facebook_post_photo` (public) · **D** `facebook_post_multi_photo` (public) |
-| Instagram (`instagram.ts`) — **social server** | `instagram_get_account` · **W** `instagram_save_config` · **D** `instagram_post_image` (public) · **D** `instagram_post_carousel` (public) |
+| Instagram (`instagram.ts`) — **social server** | `instagram_get_account` · **W** `instagram_save_config` · **W** `instagram_refresh_token` · **D** `instagram_post_image` (public) · **D** `instagram_post_carousel` (public) |
 | Threads (`threads.ts`) — **social server**; Meta Threads Graph API, **text-first** (IG 와 별개 계정·토큰) | `threads_get_account` · `threads_current_config` · **W** `threads_save_config` · **W** `threads_refresh_token` · **D** `threads_post` (public; text or image) · **D** `threads_post_video` (public; public video URL) · **D** `threads_post_carousel` (public; 2–20) |
 | Cross-post (`crosspost.ts`) — **social server**; one post to Facebook / Instagram / Threads / YouTube / TikTok through the per-platform functions | **D** `social_publish` (dry-run plan by default; nothing posts if any target has a problem; every pre-send check runs before anything is sent; the same post (platform + account + content) is never posted twice unless named in repost; an unknown outcome blocks that account until resendUnknown) |
 | Social status (`social.ts`) — **social server**; its connection status | `social_status` |

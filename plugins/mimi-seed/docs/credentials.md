@@ -296,23 +296,30 @@ existed, you'll need `mimi-seed auth login --force`. The setup CLI detects this 
 
 **Unlocks:** `facebook_*` — posting launch announcements to a Page.
 
-**You need first:** a Meta developer app, and **admin** rights on the Page you want to post to.
+**You need first:** your own Meta developer app with the use case **"Manage everything on your Page"**, and a role
+(admin or editor) on the Page you want to post to. The [`meta-social-setup`](../skills/meta-social-setup/SKILL.md)
+skill can check the app's use cases and permission status for you through Meta's DevTools MCP.
 
 **Get it:**
 
-1. Graph API Explorer → request permissions `pages_show_list`, `pages_manage_posts`, `pages_read_engagement`
-2. Generate a **User** token → call `/me/accounts`
-3. Copy the **Page Access Token** (`EAA…`) from the page you want. Prefer a long-lived one (~60 days).
+1. In the app dashboard → **Facebook Login settings** → **Valid OAuth Redirect URIs**, add the redirect URI the
+   wizard suggests (`https://localhost:8765/callback` by default), exactly as written.
+2. Note the app's **App ID** and **App secret** (App settings → Basic).
+3. Run `mimi-seed auth facebook` and give it the app ID, secret and redirect URI. It opens Facebook Login in the
+   browser; after consent, paste the address the browser lands on (or, with an `http://localhost:<port>` redirect,
+   the wizard catches it itself).
 
-**Give it to the wizard:** just the token. The Page ID is resolved automatically; if the token can reach several
-Pages, you'll be asked which one.
+**What gets saved:** the wizard exchanges the login for a long-lived User token, then for the chosen **Page token**,
+which has no expiry date. If the login can manage several Pages, you'll be asked which one. Meta's `debug_token`
+confirms the token is valid before anything is written, and the answer (no expiry, or a date) is what gets saved.
 
-The token is verified against the live API **before** it is saved — an invalid token is never written to disk.
+Already have a token? `mimi-seed auth facebook --manual-token` takes a Page token or a User token; a User token is
+exchanged for the Page token before saving.
 
-**Expired token:** run `mimi-seed auth facebook`. `mimi-seed setup` also flags an expired token (or one with
-seven days or less remaining) and offers to reconnect it.
+**Token problems:** `social_status` asks Meta whether the saved Page token is still valid (a token with no expiry
+date is still revoked by a password change or a removed permission). If it is not, run `mimi-seed auth facebook`.
 
-**Verify:** ask for `facebook_current_config`.
+**Verify:** ask for `social_status` or `facebook_current_config`.
 
 ---
 
@@ -354,7 +361,9 @@ and holds the app secret. The SDK does not deploy it.
 
 If you don't already have a Facebook Page in the mix, take the `IGAA…` path — it's fewer moving parts.
 
-Tokens last about 60 days.
+Tokens last about 60 days. An `IGAA…` token can be renewed in place before then: `instagram_refresh_token`, or run
+`mimi-seed auth instagram` and accept the refresh offer. Meta refreshes only tokens at least 24 hours old that have
+not expired. An `EAA…` token has no refresh endpoint — reconnect instead.
 
 **Give it to the wizard:** just the token; the account ID is resolved for you. Verified before saving.
 

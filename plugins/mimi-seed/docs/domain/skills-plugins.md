@@ -19,6 +19,7 @@ Each skill has a `SKILL.md` with YAML frontmatter (`name`, `description`) auto-d
 | `onestore-console` | ONEconsole browser workflow for APK upload, listing edits, pre-registration and review submission |
 | `appstore-publish` | App Store Connect metadata, TestFlight builds, screenshots |
 | `deploy` | End-to-end: CI build → readiness check → release notes → store apply |
+| `meta-social-setup` | Facebook Page / Instagram / Threads connection: Meta DevTools MCP for app use cases and permission status → dashboard checklist → `mimi-seed auth …` → `social_status` |
 | `video-create-publish` | Story/short-form video → typography and subject-safe crop review → render validation → optional YouTube publish |
 | `game-intro-short` | Game Short from captured gameplay → verify the decision and result → localize and deliver |
 | `pdf-design-quality` | Reader-facing PDF design, Korean typography, and render-based layout verification |
