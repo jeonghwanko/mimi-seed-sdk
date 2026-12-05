@@ -49,6 +49,19 @@ describe('Facebook provider', () => {
     expect(url.href).not.toContain(SECRET);
   });
 
+  it('accepts a long-lived Facebook response without expires_in (debug_token decides expiry)', async () => {
+    vi.mocked(fetchWithTimeout).mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      if (url.searchParams.get('grant_type') === 'authorization_code') return json({ access_token: 'short' });
+      return json({ access_token: USER_TOKEN, token_type: 'bearer' });
+    });
+    await expect(exchangeCode('facebook', app, 'example-code')).resolves.toMatchObject({ accessToken: USER_TOKEN });
+    // Instagram still requires it.
+    vi.mocked(fetchWithTimeout).mockImplementation(async (_input, init) =>
+      init?.method === 'POST' ? json({ access_token: 'short' }) : json({ access_token: USER_TOKEN }));
+    await expect(exchangeCode('instagram', app, 'example-code')).rejects.toMatchObject({ code: 'exchange' });
+  });
+
   it('exchanges the code with GET, then uses fb_exchange_token with client_id', async () => {
     const seen: URL[] = [];
     vi.mocked(fetchWithTimeout).mockImplementation(async (input, init) => {
@@ -147,6 +160,38 @@ describe('connectFacebook', () => {
     );
     const result = await connectFacebook(USER_TOKEN, undefined, { inspectWith: app });
     expect(result.ok).toBe(false);
+    expect(saveFacebookConfig).not.toHaveBeenCalled();
+  });
+
+  it('treats a token from another app (Graph API Explorer) as "not checked", not invalid', async () => {
+    routeFetch(
+      onPath('/me/accounts', () => json({ data: [{ id: 'p1', name: 'A', access_token: PAGE_TOKEN }] })),
+      debugToken({ is_valid: false, app_id: '999', expires_at: 0 }),
+      page('p1', 'A'),
+    );
+    const result = await connectFacebook(USER_TOKEN, undefined, { inspectWith: app });
+    expect(result.ok).toBe(true);
+    expect(vi.mocked(saveFacebookConfig).mock.calls[0][0]).not.toHaveProperty('expiresAt');
+  });
+
+  it('saves without a verdict when debug_token itself fails', async () => {
+    routeFetch(
+      onPath('/me/accounts', () => json({ data: [{ id: 'p1', name: 'A', access_token: PAGE_TOKEN }] })),
+      onPath('/debug_token', () => json({ error: { message: 'Invalid OAuth access token', code: 190 } }, 400)),
+      page('p1', 'A'),
+    );
+    const result = await connectFacebook(USER_TOKEN, undefined, { inspectWith: app });
+    expect(result.ok).toBe(true);
+    expect(vi.mocked(saveFacebookConfig).mock.calls[0][0]).not.toHaveProperty('expiresAt');
+  });
+
+  it('reports a /me/accounts outage as it is instead of guessing "Page token"', async () => {
+    routeFetch(onPath('/me/accounts', () => json({ error: { message: 'Application request limit reached', code: 4 } }, 400)));
+    const result = await connectFacebook(USER_TOKEN, undefined, { inspectWith: app });
+    expect(result.ok).toBe(false);
+    expect(result.text).toContain('request limit');
+    const asked = vi.mocked(fetchWithTimeout).mock.calls.map((c) => new URL(String(c[0])).pathname);
+    expect(asked.some((p) => p.endsWith('/me'))).toBe(false);
     expect(saveFacebookConfig).not.toHaveBeenCalled();
   });
 

@@ -205,8 +205,11 @@ export async function exchangeCode(platform: MetaLoginPlatform, app: MetaAppConf
     url.searchParams.set(spec.longLivedTokenParam, shortLived);
     const body = await readJson(await fetchWithTimeout(url, { redirect: 'error' }, 30_000), [...secrets, shortLived]);
     const expiresIn = body.expires_in;
-    if (typeof body.access_token !== 'string' || !body.access_token ||
-        typeof expiresIn !== 'number' || !Number.isFinite(expiresIn) || expiresIn <= 0 || expiresIn > MAX_LIFETIME_SECONDS) {
+    if (typeof body.access_token !== 'string' || !body.access_token) throw new MetaDirectLoginError('exchange');
+    // Facebook's lifetime is never used: the Page token it leads to is judged by debug_token. Graph has been seen
+    // to omit expires_in on fb_exchange_token, so only Instagram / Threads require it.
+    if (platform === 'facebook' && expiresIn === undefined) return { accessToken: body.access_token, expiresInSeconds: 0 };
+    if (typeof expiresIn !== 'number' || !Number.isFinite(expiresIn) || expiresIn <= 0 || expiresIn > MAX_LIFETIME_SECONDS) {
       throw new MetaDirectLoginError('exchange');
     }
     return { accessToken: body.access_token, expiresInSeconds: expiresIn };

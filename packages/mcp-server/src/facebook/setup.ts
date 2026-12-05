@@ -80,8 +80,13 @@ async function resolvePage(
   let pages: api.FacebookPageWithToken[] | null;
   try {
     pages = await api.listPagesWithTokens(token);
-  } catch {
-    pages = null; // a Page token cannot read /me/accounts — treat it as one and let /me decide
+  } catch (err) {
+    // A Page token cannot read /me/accounts: Graph answers code 100 ("nonexisting field"). Any other failure
+    // (rate limit, outage, revoked token) is reported as it is, not mistaken for "this is a Page token".
+    if (!/\(code 100\)/.test((err as Error).message)) {
+      return { ok: false, result: { ok: false, text: M().pageIdFailed((err as Error).message) } };
+    }
+    pages = null;
   }
 
   if (pages === null || pages.length === 0) {

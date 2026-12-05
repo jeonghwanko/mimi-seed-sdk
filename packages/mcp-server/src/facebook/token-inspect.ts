@@ -5,13 +5,15 @@
 // early (password change, permission removed). debug_token is the only way to know, and it needs an app access
 // token (`<appId>|<appSecret>`), so it runs only when the user's own Facebook app is configured.
 
-import { fetchWithTimeout } from '../lib/http.js';
+import { fetchWithTimeout, type FetchOptions } from '../lib/http.js';
 import { FACEBOOK_GRAPH } from '../lib/meta-graph.js';
 import { metaApiError } from '../lib/meta-auth.js';
 import { loadMetaApp, type MetaAppConfig } from '../social/meta-app-config.js';
 
 export interface FacebookTokenInfo {
   isValid: boolean;
+  /** The app the token was issued to. */
+  appId?: string;
   /** ISO time, or null when Meta reports no expiry (`expires_at: 0`). */
   expiresAt: string | null;
   /** PAGE, USER, … as Meta reports it. */
@@ -20,7 +22,7 @@ export interface FacebookTokenInfo {
 }
 
 interface DebugTokenBody {
-  data?: { is_valid?: unknown; expires_at?: unknown; type?: unknown; scopes?: unknown };
+  data?: { is_valid?: unknown; app_id?: unknown; expires_at?: unknown; type?: unknown; scopes?: unknown };
   error?: { message: string; code: number };
 }
 
@@ -39,29 +41,47 @@ export function parseDebugToken(body: DebugTokenBody): FacebookTokenInfo {
   const expires = typeof data.expires_at === 'number' ? data.expires_at : 0;
   return {
     isValid: data.is_valid === true,
+    appId: typeof data.app_id === 'string' ? data.app_id : typeof data.app_id === 'number' ? String(data.app_id) : undefined,
     expiresAt: expires > 0 ? new Date(expires * 1000).toISOString() : null,
     type: typeof data.type === 'string' ? data.type : undefined,
     scopes: Array.isArray(data.scopes) ? data.scopes.filter((s): s is string => typeof s === 'string') : [],
   };
 }
 
-/** Returns null when no app is available to ask with. Provider errors are thrown with tokens redacted. */
-export async function inspectFacebookToken(
-  token: string,
-  app: MetaAppConfig | null = savedFacebookApp(),
-): Promise<FacebookTokenInfo | null> {
-  if (!app) return null;
+/** Raw debug_token call. Provider errors are thrown with the token and app secret redacted. */
+export async function debugFacebookToken(token: string, app: MetaAppConfig, http: FetchOptions = {}): Promise<FacebookTokenInfo> {
   const qs = new URLSearchParams({ input_token: token, access_token: `${app.appId}|${app.appSecret}` });
-  const res = await fetchWithTimeout(`${FACEBOOK_GRAPH}/debug_token?${qs}`, { redirect: 'error' });
+  const res = await fetchWithTimeout(`${FACEBOOK_GRAPH}/debug_token?${qs}`, { redirect: 'error' }, http);
   const text = await res.text();
   let body: DebugTokenBody;
   try {
     body = JSON.parse(text) as DebugTokenBody;
   } catch {
-    throw metaApiError('facebook', res.status, text.split(app.appSecret).join('***'));
+    throw metaApiError('facebook', res.status, text.split(app.appSecret).join('***').split(token).join('***'));
   }
   if (body.error) {
     throw metaApiError('facebook', res.status, `${body.error.message} (code ${body.error.code})`, body.error.code);
   }
   return parseDebugToken(body);
+}
+
+/**
+ * Meta's verdict on a token, or null when it cannot be had: no app saved, the call failed, or the token belongs to
+ * another app (a Graph API Explorer token, say) and Meta will not vouch for it to ours. "Not checked" never blocks a
+ * save — only a definite `is_valid: false` for a token of this very app does.
+ */
+export async function inspectFacebookToken(
+  token: string,
+  app: MetaAppConfig | null = savedFacebookApp(),
+  http: FetchOptions = {},
+): Promise<FacebookTokenInfo | null> {
+  if (!app) return null;
+  let info: FacebookTokenInfo;
+  try {
+    info = await debugFacebookToken(token, app, http);
+  } catch {
+    return null; // optional check: a failed debug_token call means "not checked", and the caller says so
+  }
+  if (info.appId !== undefined && info.appId !== app.appId) return null;
+  return info;
 }

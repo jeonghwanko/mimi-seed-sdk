@@ -121,7 +121,8 @@ export function registerSocialStatusTools(server: ToolRegistrar) {
       let fbVerdict: Awaited<ReturnType<typeof inspectFacebookToken>> = null;
       try {
         fb = loadFacebookConfig();
-        if (fb) fbVerdict = await inspectFacebookToken(fb.pageAccessToken);
+        // Short and single-shot: a slow Graph must not hold up the whole status report.
+        if (fb) fbVerdict = await inspectFacebookToken(fb.pageAccessToken, undefined, { timeoutMs: 10_000, maxAttempts: 1 });
       } catch {
         // A failed live check leaves the saved expiry as the answer; a broken profile is reported by socialLine below.
       }
