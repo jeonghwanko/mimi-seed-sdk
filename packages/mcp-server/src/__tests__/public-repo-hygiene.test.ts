@@ -17,7 +17,8 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 
 // website/ 도 공개된다 — 개인정보처리방침에 사설 도메인 연락처가 들어간 적이 있다 (#138).
-const SCAN_ROOTS = ['packages/cli/src', 'packages/mcp-server/src', 'packages/core/src', 'docs', 'skills', 'website'];
+// examples/ 는 사용자가 복사해 실제 앱 값을 채우는 견본이라, 그 자리에서 채운 값이 커밋되기 쉽다.
+const SCAN_ROOTS = ['packages/cli/src', 'packages/mcp-server/src', 'packages/core/src', 'docs', 'skills', 'website', 'examples'];
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.git']);
 const SCAN_EXTENSIONS = ['.ts', '.md', '.json', '.html'];
 

@@ -1,0 +1,14 @@
+{
+  "language": "ko",
+  "replyTone": "friendly",
+  "maxRepliesPerRun": 3,
+  "apps": [
+    {
+      "name": "Example App",
+      "playstore": "com.example.app",
+      "appstore": "<appStoreAppId>",
+      "admobAppId": "<admobAppId>",
+      "competitors": ["<competitorAppStoreId>"]
+    }
+  ]
+}

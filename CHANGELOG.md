@@ -18,6 +18,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- An ops agent example in [`examples/ops-agent/`](examples/ops-agent/README.md): Windows Task Scheduler runs `claude -p` with one routine's Mimi Seed tools only (a daily morning brief, and review replies that you approve one by one on Telegram), then sends the report to Telegram. Each run passes the routine's tools as `MIMI_SEED_TOOLS`, sets `MIMI_SEED_APPROVAL=telegram`, denies every other call with `--permission-mode dontAsk` and removes shell and web tools. Replies are stored before they are sent, so the next run repeats the text you approved instead of drafting new text. Copy the folder outside any public repository before you fill in your apps.
+
+### Tool changes
+
+- none
+
 ## [0.33.0] - 2026-12-04
 
 ### Added
