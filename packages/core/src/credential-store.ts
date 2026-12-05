@@ -78,8 +78,9 @@ export function effectiveStoreMode(home: string = os.homedir()): CredentialStore
 }
 
 /**
- * 암호화 대상인지 — §6 "In scope". `.mimi-seed/` 아래 상대 경로로 판정한다. keys/ · keystores/ · 영수증 ·
- * settings.json · telemetry 는 평문으로 남는다(사용자가 SDK 밖에서 쓰거나 비밀이 아니다).
+ * 암호화 대상인지 — §6 "In scope". `.mimi-seed/` 아래 상대 경로로 판정한다. keys/ 의 SA 키와
+ * keystores/<폴더>/signing.json 의 서명 비밀번호도 대상이다. keystore 바이너리(upload.jks)는 Gradle 이 읽고
+ * 문자열이 아니라 봉인되지 않는다. 영수증 · settings.json · telemetry 는 비밀이 아니라 평문으로 남는다.
  */
 const IN_SCOPE_FILES = new Set([
   'tokens.json', 'credentials.json', 'appstore.json', 'play-service-account.json', 'bigquery-service-account.json',
@@ -88,12 +89,16 @@ const IN_SCOPE_FILES = new Set([
   // 사용자 본인의 Meta 앱 시크릿 — 만료되지 않고, 그 앱을 쓰는 모든 계정의 토큰을 만들 수 있다.
   'meta-apps.json',
 ]);
-const IN_SCOPE_DIRS = new Set(['google-profiles', 'play-service-accounts', 'social-profiles', 'onestore-apps']);
+const IN_SCOPE_DIRS = new Set(['google-profiles', 'play-service-accounts', 'social-profiles', 'onestore-apps', 'keys']);
+/** keystores/<폴더>/ 안에서 암호화하는 파일 — 비밀번호만. keystore 바이너리는 아니다. */
+const KEYSTORES_DIR = 'keystores';
+const SIGNING_SECRETS_FILE = 'signing.json';
 
 export function isEncryptableCredential(aad: string | null): boolean {
   if (!aad) return false;
   const parts = aad.split('/');
   if (parts.length === 1) return IN_SCOPE_FILES.has(parts[0]);
+  if (parts.length === 3) return parts[0] === KEYSTORES_DIR && parts[1] !== '' && parts[2] === SIGNING_SECRETS_FILE;
   return parts.length === 2 && IN_SCOPE_DIRS.has(parts[0]) && parts[1].endsWith('.json');
 }
 
@@ -109,6 +114,20 @@ function writeKeyIdMarker(home: string, kid: string): void {
   } finally {
     fs.rmSync(temp, { force: true });
   }
+}
+
+/**
+ * 이 경로에 지금 쓰면 봉인 단계에서 실패할지 미리 확인한다 — 실패할 것이면 sealForWrite 와 같은 오류를 던진다.
+ * 되돌릴 수 없는 일 **전에** 부른다: GCP 가 SA 개인키를 발급하면 그 응답이 유일한 사본이라, 저장이 실패하면 키를
+ * 잃고 GCP 에는 쓸 수 없는 키만 남는다(iam_create_key). 아무것도 쓰지 않는다(키를 만들 수는 있다).
+ */
+export function assertCredentialSealable(filePath: string): void {
+  const aad = credentialAad(filePath);
+  if (aad === null || !isEncryptableCredential(aad)) return;
+  const home = path.resolve(filePath, ...aad.split('/').map(() => '..'), '..');
+  if (effectiveStoreMode(home) !== 'keychain') return;
+  const key = obtainDataKey();
+  if (key.state !== 'ok') throw new Error(M().noStore(key.backend, key.state === 'unavailable' ? key.reason : 'no key'));
 }
 
 /**
@@ -147,6 +166,17 @@ export function listCredentialFiles(home: string = os.homedir()): string[] {
       return false;
     }
   };
+  // keys/ 와 keystores/ 의 심볼릭 링크는 건드리지 않는다 — 링크 이름으로 다시 쓰면 원자적 rename 이 링크를 일반 파일로
+  // 바꿔 끼워, 링크가 끊긴다(dotfiles 도구 등으로 관리하는 경우). 링크가 가리키는 대상은 평문으로 남고, 그
+  // reader 는 실제 경로(realpath) 이름으로 열므로 평문은 그대로 읽힌다.
+  const isSymlink = (file: string) => {
+    try {
+      return fs.lstatSync(file).isSymbolicLink();
+    } catch {
+      // 없으면 링크도 아니다 — isFile 이 걸러 낸다
+      return false;
+    }
+  };
   for (const name of IN_SCOPE_FILES) {
     const file = path.join(root, name);
     if (isFile(file)) out.push(file);
@@ -161,8 +191,21 @@ export function listCredentialFiles(home: string = os.homedir()): string[] {
     }
     for (const name of names.sort()) {
       const file = path.join(root, dir, name);
+      if (dir === 'keys' && isSymlink(file)) continue;
       if (name.endsWith('.json') && isFile(file)) out.push(file);
     }
+  }
+  let keystores: string[] = [];
+  try {
+    keystores = fs.readdirSync(path.join(root, KEYSTORES_DIR));
+  } catch {
+    // keystores/ 가 없으면 생성한 keystore 가 없는 것이다
+  }
+  for (const name of keystores.sort()) {
+    const folder = path.join(root, KEYSTORES_DIR, name);
+    const file = path.join(folder, SIGNING_SECRETS_FILE);
+    if (isSymlink(folder) || isSymlink(file)) continue;
+    if (isFile(file)) out.push(file);
   }
   return out;
 }

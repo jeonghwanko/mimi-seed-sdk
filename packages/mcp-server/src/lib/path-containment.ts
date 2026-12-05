@@ -61,3 +61,21 @@ export function resolveInsideDir(
   }
   return real;
 }
+
+/**
+ * resolveInsideDir 를 통과한 실제 경로(realpath)를 baseDir 기준의 **논리** 경로로 되돌린다. 암호화 봉투의 AAD 는
+ * `.mimi-seed/` 아래 상대 경로라, writer 가 쓴 경로와 같은 이름으로 열어야 한다 — `~/.mimi-seed` 자체가 다른
+ * 이름의 폴더로 가는 심볼릭 링크면 realpath 에는 `.mimi-seed` 가 없다. 같은 파일을 가리키므로 봉쇄 판정은 그대로다.
+ *
+ * `realpathSync.native` 를 쓴다 — Windows 에서 JS 판 realpathSync 는 호출자가 쓴 대소문자를 그대로 돌려줘서
+ * (`keys\FOO.json` → `FOO.json`), 디스크의 이름(`Foo.json`)으로 봉인된 봉투의 AAD 와 어긋나 "변조됨"이 된다.
+ */
+export function logicalPathInside(baseDir: string, real: string): string {
+  try {
+    return path.join(baseDir, path.relative(fs.realpathSync.native(baseDir), fs.realpathSync.native(real)));
+  } catch {
+    // 일부 Windows 볼륨(RAM 디스크·가상/동기화 드라이브)에서는 native realpath 가 EISDIR·UNKNOWN 으로 실패한다 —
+    // 그때는 resolveInsideDir 와 같은 JS 판으로 되돌아간다(평문 파일 읽기는 지금처럼 된다)
+    return path.join(baseDir, path.relative(fs.realpathSync(baseDir), real));
+  }
+}

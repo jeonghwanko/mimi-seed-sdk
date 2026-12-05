@@ -18,6 +18,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Security
+
+- Credential encryption now also covers the service-account keys `iam_create_key` saves under `~/.mimi-seed/keys/` and the upload-keystore passwords `android_generate_keystore` saves in `~/.mimi-seed/keystores/<app>-<time>/signing.json`. The tools that take those paths (`playstore_register_service_account`, `playstore_verify_service_account`, `jenkins_upload_playstore_sa`, `jenkins_create_credential`) read both plaintext and encrypted files, and a hand-written `signing.json` keeps working. The keystore itself (`upload.jks`) stays plaintext for Gradle. Run `mimi-seed credentials encrypt` to encrypt existing files.
+
+### Changed
+
+- With encryption on, files in `keys/` and `signing.json` can no longer be used directly by tools outside Mimi Seed (gcloud, a CI secret upload), and a backup of `keystores/` can only be opened with this machine's key. Keep the keystore passwords in a password manager too.
+- `mimi-seed credentials mode` and `mimi-seed credentials encrypt` now refuse an MCP server registration pinned to a release from before this change, because such a server would read these files raw and pass the encrypted envelope on as the secret. Register it with `@latest` (`--force` skips the check). If encryption was already on, a newer server seals new files in `keys/` and `signing.json` without running either command, so update every MCP client that reads `~/.mimi-seed` (Claude Code, Codex, Cursor, a global `mimi-seed-mcp`).
+
+### Fixed
+
+- In `keychain` mode with the key store unreachable (for example a locked macOS keychain over SSH), `iam_create_key` and `setup_playstore_connection` now stop **before** asking Google for a key. Before, the key was minted, the save failed, and the private key — returned only once — was lost while an unusable key stayed in GCP. `android_generate_keystore` writes the passwords before the keystore, so a failed save no longer leaves a keystore nobody knows the passwords to.
+
 ### Tool changes
 
 - none

@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { androidPackageName } from '../../lib/package-name.js';
 import {
   saveServiceAccountJsonForPackage, listRegisteredServiceAccounts, deleteServiceAccountJsonForPackage,
+  serviceAccountPathForPackage,
 } from '../../auth/playstore-auth.js';
 import { requireAuth } from '../../helpers.js';
 import * as iam from '../../iam/tools.js';
@@ -159,8 +160,8 @@ export function registerConnectionSetupTool(server: ToolRegistrar) {
         }
       }
 
-      // 2. JSON 키 발급
-      const key = await iam.createServiceAccountKey(auth, saEmail);
+      // 2. JSON 키 발급 — 저장할 경로를 넘겨, 저장이 실패할 상황(암호화 키 저장소 잠김)이면 발급 전에 멈춘다
+      const key = await iam.createServiceAccountKey(auth, saEmail, serviceAccountPathForPackage(packageName));
 
       // 3. 로컬 등록 (검증은 Play Console 초대 전이라 skip)
       saveServiceAccountJsonForPackage(packageName, key.json);

@@ -86,3 +86,47 @@ describe('암호화된 자격증명을 로더가 연다', () => {
     expect(() => auth.getServiceAccountJson('com.example.b')).toThrow();
   });
 });
+
+describe('경로로 받는 비밀 파일 — keys/ · keystores/<폴더>/signing.json', () => {
+  it('iam_create_key 가 저장한 SA 키를 평문 JSON 으로 돌려준다 (봉투를 Jenkins 에 올리지 않는다)', async () => {
+    await withKey('ok');
+    const sa = { type: 'service_account', client_email: 'sa@example.invalid', private_key: FILLER };
+    seal('keys/sa-1.json', sa);
+    const { readServiceAccountKeyFile } = await import('../iam/key-files.js');
+    expect(JSON.parse(readServiceAccountKeyFile(path.join(home, '.mimi-seed', 'keys', 'sa-1.json')))).toEqual(sa);
+  });
+
+  it('signing.json 봉투에서 한 필드를 꺼내고, 잠기면 값 없이 이유를 알린다', async () => {
+    await withKey('ok');
+    seal('keystores/app-1/signing.json', { keyAlias: 'upload', storePassword: FILLER, keyPassword: FILLER });
+    const file = path.join(home, '.mimi-seed', 'keystores', 'app-1', 'signing.json');
+    const store = await import('../android/keystore-store.js');
+    expect(store.readSigningSecret(file, 'storePassword')).toBe(FILLER);
+    await withKey('absent');
+    let message = '';
+    try {
+      store.readSigningSecret(file, 'storePassword');
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toMatch(/Test Keychain/);
+    expect(message).not.toContain(FILLER);
+  });
+
+  it.runIf(process.platform === 'win32')('대소문자가 다른 경로로 불러도 디스크 이름으로 연다 (Windows)', async () => {
+    await withKey('ok');
+    const sa = { type: 'service_account', client_email: 'sa@example.invalid', private_key: FILLER };
+    seal('keys/Sa-Key.json', sa);
+    const { readServiceAccountKeyFile } = await import('../iam/key-files.js');
+    expect(JSON.parse(readServiceAccountKeyFile(path.join(home, '.mimi-seed', 'keys', 'SA-KEY.json')))).toEqual(sa);
+  });
+
+  it('손으로 만든 평문 signing.json 도 그대로 읽는다', async () => {
+    await withKey('ok');
+    const file = path.join(home, '.mimi-seed', 'keystores', 'app-1', 'signing.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ keyAlias: 'upload' }));
+    const store = await import('../android/keystore-store.js');
+    expect(store.readSigningSecret(file, 'keyAlias')).toBe('upload');
+  });
+});

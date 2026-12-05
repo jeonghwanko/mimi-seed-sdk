@@ -9,7 +9,7 @@
  *  1. 자격증명 writer(writeCredentialJson/File 를 부르는 모듈)는 자기 파일의 주인이다 — 원시 읽기가 없어야 한다.
  *  2. 암호화 대상 파일 이름을 문자열로 가진 모듈이 원시 읽기를 하면 실패한다.
  *
- * 예외는 이유와 함께 아래 목록에만 둔다. 범위 밖 파일(keys/ · keystores/ · 영수증)은 §6 에서 평문으로 남기로 했다.
+ * 예외는 이유와 함께 아래 목록에만 둔다. 범위 밖 파일(keystore 바이너리 · 영수증)은 §6 에서 평문으로 남기로 했다.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,13 +24,12 @@ const IN_SCOPE = [
   'tokens.json', 'credentials.json', 'google-profiles', 'appstore.json', 'play-service-account.json',
   'play-service-accounts', 'bigquery-service-account.json', 'drive-service-account.json', 'facebook.json',
   'instagram.json', 'threads.json', 'social-profiles', 'tiktok-business.json', 'google-ads.json', 'jenkins.json',
-  'ci.json', 'config.json', 'meta-apps.json',
+  'ci.json', 'config.json', 'meta-apps.json', 'onestore.json', 'onestore-apps', 'keys', 'signing.json',
 ];
 
 /** 원시 읽기를 해도 되는 모듈 — 반드시 이유와 함께. (packages/ 기준 경로) */
 const ALLOWED: Record<string, string> = {
-  'mcp-server/src/iam/key-files.ts': 'keys/ 는 사용자가 SDK 밖(gcloud·CI)에서 쓰는 파일이라 평문으로 남는다 (§6)',
-  'mcp-server/src/android/keystore-store.ts': 'keystores/ 는 Gradle·CI 가 직접 읽어 평문으로 남는다 (§6)',
+  'mcp-server/src/android/keystore-store.ts': 'keystore 바이너리(upload.jks)는 Gradle 이 직접 읽어 평문으로 남는다 (§6). signing.json 은 core reader 로 읽는다',
   'mcp-server/src/jenkins/builds.ts': '빌드 요청 영수증과 HMAC 키 — 비밀 자격증명이 아니다 (§6)',
   'cli/src/telemetry.ts': '사용량 측정 동의 파일 — 비밀이 아니다 (§6)',
   'core/src/credential-read.ts': '봉투를 여는 구현 그 자체',
@@ -85,6 +84,19 @@ describe('자격증명 reader 가드', () => {
       .map(({ file }) => file)
       .filter((file) => !(file in ALLOWED));
     expect(offenders).toEqual([]);
+  });
+
+  it('keystore-store.ts 의 원시 읽기는 keystore 바이너리(readKeystoreBase64)뿐이다 — signing.json 은 core reader', () => {
+    const code = files.find((entry) => entry.file === 'mcp-server/src/android/keystore-store.ts')?.code ?? '';
+    const start = code.indexOf('export function readKeystoreBase64');
+    const end = code.indexOf('\nexport ', start + 1);
+    const inside = code.slice(start, end < 0 ? undefined : end);
+    // 여기서는 readFile 말고도 파일 내용을 여는 길을 모두 센다
+    const raw = /\b(?:readFile(?:Sync)?|openSync|readSync|createReadStream)\s*\(/g;
+    const count = (text: string) => text.match(raw)?.length ?? 0;
+    expect(start).toBeGreaterThan(-1);
+    expect(count(inside)).toBeGreaterThan(0); // 빈 판정으로 통과하지 않는다 — .jks 읽기가 여기 있어야 한다
+    expect(count(code)).toBe(count(inside));
   });
 
   it('예외 목록에 더는 원시 읽기를 하지 않는 모듈이 남아 있지 않다', () => {

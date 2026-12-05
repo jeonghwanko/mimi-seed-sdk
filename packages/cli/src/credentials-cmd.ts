@@ -29,10 +29,14 @@ import { writeSettings } from "./settings.js";
 import { printCommandHelp } from "./help.js";
 
 /**
- * 봉투를 읽는 첫 버전의 하한 — 0.24.0 이 reader 없이 배포된 마지막 버전이고, 그 다음 릴리스부터 모든 reader 가 봉투를
- * 연다(1단계). CLI 자신의 버전을 기준으로 삼으면 CLI 를 올릴 때마다 reader 가 있는 0.25 고정까지 "옛 버전"이 된다.
+ * 봉투를 읽는 첫 버전의 하한 — 0.24.0 이 reader 없이 배포된 마지막 버전이었고(1단계), 0.35.1 은 keys/ 의 SA 키와
+ * keystores/<폴더>/signing.json 을 아직 평문으로만 읽는 마지막 버전이다. 그 버전이 이 폴더를 읽으면 봉투를 SA JSON ·
+ * 비밀번호 자리에 그대로 넘긴다(Jenkins 에 봉투가 올라간다). CLI 자신의 버전을 기준으로 삼으면 CLI 를 올릴 때마다
+ * reader 가 있는 고정까지 "옛 버전"이 된다.
+ * ⚠️ 이 값은 이 변경을 처음 싣는 릴리스여야 한다. 그 릴리스가 0.35.2 가 아니라(예: 0.36.0) 다르게 나가면 여기를 그
+ * 버전으로 올린다 — 아니면 `@0.35` · `@~0.35.1` 같은 범위 고정(0.35.x 의 최신으로 판정)이 reader 없는 채로 통과한다.
  */
-export const FIRST_ENVELOPE_READER = "0.24.1";
+export const FIRST_ENVELOPE_READER = "0.35.2";
 
 const M = catalog(
   {
@@ -50,7 +54,7 @@ const M = catalog(
     plainHint: "평문 파일을 지금 암호화하려면: mimi-seed credentials encrypt",
     badMode: (v: string) => `알 수 없는 모드: ${v} — file, keychain, auto 중 하나`,
     pinned: (where: string, version: string) =>
-      `${where} 에 Mimi Seed MCP 서버가 ${version} 으로 고정돼 있습니다. 그 버전은 암호화된 자격증명을 읽지 못합니다 — @latest 로 바꾸거나 0.24.0 보다 높은 버전으로 올린 뒤 다시 실행하세요 (무시하려면 --force).`,
+      `${where} 에 Mimi Seed MCP 서버가 ${version} 으로 고정돼 있습니다. 그 버전은 암호화된 자격증명을 읽지 못합니다 — @latest 로 바꾸거나 0.35.1 보다 높은 버전으로 올린 뒤 다시 실행하세요 (무시하려면 --force).`,
     envOverrides: (env: string, value: string) => `주의: ${env}=${value} 가 설정돼 있어 그 값이 이 설정보다 우선합니다. 바꾼 모드를 쓰려면 환경 변수를 지우세요.`,
     storeNeeded: (backend: string, why: string) => `${backend}에 닿지 못해 암호화를 켤 수 없습니다: ${why}`,
     unlockAsk: "로그인 키체인이 잠겨 있습니다. 지금 잠금을 해제할까요? 키체인 비밀번호(보통 로그인 비밀번호)를 묻습니다. (y/N) ",
@@ -81,7 +85,7 @@ const M = catalog(
     plainHint: "To encrypt the plaintext files now: mimi-seed credentials encrypt",
     badMode: (v: string) => `Unknown mode: ${v} — use file, keychain, or auto`,
     pinned: (where: string, version: string) =>
-      `${where} pins the Mimi Seed MCP server to ${version}, which cannot read encrypted credentials. Change it to @latest or a version newer than 0.24.0, then run this again (--force to ignore).`,
+      `${where} pins the Mimi Seed MCP server to ${version}, which cannot read encrypted credentials. Change it to @latest or a version newer than 0.35.1, then run this again (--force to ignore).`,
     envOverrides: (env: string, value: string) => `Note: ${env}=${value} is set and wins over this setting. Unset it to use the mode you just chose.`,
     storeNeeded: (backend: string, why: string) => `Cannot turn on encryption: ${backend} could not be reached: ${why}`,
     unlockAsk: "The login keychain is locked. Unlock it now? You will be asked for the keychain password (usually your login password). (y/N) ",
@@ -213,11 +217,15 @@ async function setMode(value: string | undefined, force: boolean): Promise<void>
   else log(kleur.dim(m.plainHint));
 }
 
-async function convert(target: "encrypted" | "plaintext"): Promise<void> {
+async function convert(target: "encrypted" | "plaintext", force = false): Promise<void> {
   const m = M();
   const report = credentialStoreReport();
   if (target === "encrypted") {
     if (report.effective === "file") fail(m.encryptNeedsMode);
+    // mode 를 예전에 켠 사람은 mode 를 다시 부르지 않는다 — 암호화 범위가 넓어진 뒤(keys/ · signing.json) encrypt 만
+    // 돌리면, 옛 버전에 고정된 서버가 새로 봉인된 파일을 평문으로 읽어 봉투를 비밀값 자리에 넘긴다. 여기서도 막는다.
+    const pins = force ? [] : findOldMcpPins();
+    if (pins.length > 0) fail(pins.map((pin) => m.pinned(pin.where, pin.version)).join("\n"));
     // auto 라도 저장소가 없으면 writer 가 평문으로 쓴다 — "암호화했다"고 말하기 전에 키를 확보한다.
     const key = await obtainKeyInteractively();
     if (key.state !== "ok") fail(m.storeNeeded(key.backend, key.state === "unavailable" ? key.reason : "no key"));
@@ -249,7 +257,7 @@ export async function cmdCredentials(args: string[]): Promise<void> {
       await setMode(rest.find((a) => !a.startsWith("-"))?.toLowerCase(), rest.includes("--force"));
       return;
     case "encrypt":
-      await convert("encrypted");
+      await convert("encrypted", rest.includes("--force"));
       return;
     case "decrypt":
       await convert("plaintext");

@@ -66,7 +66,7 @@ describe('googleapis 호출 — 요청 전에 막힌다', { timeout: 60_000 }, (
 
   it('iam createServiceAccountKey: 경로를 거슬러 오르는 이메일', async () => {
     const { auth, request } = fakeAuth();
-    await expect(createServiceAccountKey(auth, '../../../v1/projects/x/serviceAccounts/y')).rejects.toThrow(/형식/);
+    await expect(createServiceAccountKey(auth, '../../../v1/projects/x/serviceAccounts/y', 'sa-key.json')).rejects.toThrow(/형식/);
     expect(request).not.toHaveBeenCalled();
   });
 
