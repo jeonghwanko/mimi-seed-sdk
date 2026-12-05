@@ -1,6 +1,9 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { setDataKeySourceForTests } from '#core/credential-keystore.js';
+import { clearKeyIdMarker } from '#core/credential-store.js';
 
 /**
  * 비밀값이 모델 대화 기록으로 새지 않는다 (2026-09 보안 점검).
@@ -129,6 +132,36 @@ describe('iam_create_key', () => {
     expect(text).toContain(saved);
     expect(fs.readFileSync(saved, 'utf8')).toBe(keyJson);
     if (process.platform !== 'win32') expect(fs.statSync(saved).mode & 0o777).toBe(0o600);
+    // 평문으로 저장됐으면 서버 env 용 jq 안내를 그대로 준다
+    expect(text).toContain('jq -c .');
+  });
+
+  it('암호화돼 저장됐으면 jq 안내를 주지 않는다 — 그 출력은 봉투라 운영 env 에 넣으면 인증이 깨진다', async () => {
+    mocks.keysCreate.mockResolvedValue({
+      data: { name: 'projects/-/serviceAccounts/x/keys/KEY456', privateKeyData: Buffer.from(keyJson).toString('base64') },
+    });
+    const dataKey = randomBytes(32);
+    setDataKeySourceForTests(
+      () => ({ state: 'ok', key: dataKey, backend: 'Test Keychain' }),
+      () => ({ state: 'ok', key: dataKey, backend: 'Test Keychain' }),
+    );
+    vi.stubEnv('MIMI_SEED_CREDENTIAL_STORE', 'keychain');
+    try {
+      const { text } = await call('iam_create_key', { serviceAccount: SA, confirm: true });
+      const saved = path.join(serviceAccountKeysDir(), 'ci-bot-KEY456.json');
+      expect(text).toContain(saved);
+      expect(fs.readFileSync(saved, 'utf8')).toContain('"mimiSeedEncrypted"');
+      expect(text).not.toContain('jq -c');
+      expect(text).toMatch(/credentials decrypt/);
+      // 소비 도구는 봉투를 열어 원래 JSON 을 받는다
+      expect(readServiceAccountKeyFile(saved)).toBe(keyJson);
+    } finally {
+      // 같은 홈을 쓰는 뒤 테스트가 auto→keychain 으로 올라가지 않게 표식과 봉투를 치운다
+      clearKeyIdMarker(h.home);
+      fs.rmSync(path.join(serviceAccountKeysDir(), 'ci-bot-KEY456.json'), { force: true });
+      setDataKeySourceForTests();
+      vi.unstubAllEnvs();
+    }
   });
 
   it('저장된 키 경로를 소비 도구가 받아 쓸 수 있다', () => {

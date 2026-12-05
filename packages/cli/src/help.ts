@@ -41,7 +41,7 @@ ${kleur.dim("비TTY / CI 환경에서는 프롬프트 없이 상태표만 출력
   mimi-seed credentials encrypt                   지금 있는 평문 자격증명을 암호화 (암호화 모드에서)
   mimi-seed credentials decrypt                   암호화된 자격증명을 평문으로 되돌림 (mode file 다음에)
 
-  --force   mode 를 켤 때, 옛 버전으로 고정된 MCP 서버 등록이 있어도 진행
+  --force   mode 를 켜거나 encrypt 할 때, 옛 버전으로 고정된 MCP 서버 등록이 있어도 진행
 
 ${kleur.dim("키는 OS 키 저장소(macOS 키체인 · Windows DPAPI · Linux Secret Service)에 둡니다. 환경변수 MIMI_SEED_CREDENTIAL_STORE 가 settings.json 보다 우선합니다.")}
 ${kleur.dim("한 번 암호화한 컴퓨터는 mode file 을 명시하기 전까지 평문으로 내려가지 않습니다. 키를 잃으면(키체인 초기화 등) 각 서비스에 다시 로그인해야 합니다.")}`,
@@ -201,7 +201,7 @@ ${kleur.dim("In non-TTY / CI environments it prints the status table only, with 
   mimi-seed credentials encrypt                   encrypt the plaintext credentials that exist now (in an encrypting mode)
   mimi-seed credentials decrypt                   turn encrypted credentials back into plaintext (after mode file)
 
-  --force   when turning a mode on, proceed even if an MCP server registration is pinned to an old version
+  --force   when turning a mode on or encrypting, proceed even if an MCP server registration is pinned to an old version
 
 ${kleur.dim("The key lives in the OS key store (macOS Keychain · Windows DPAPI · Linux Secret Service). MIMI_SEED_CREDENTIAL_STORE wins over settings.json.")}
 ${kleur.dim("Once a machine has encrypted, it does not go back to plaintext until you set mode file. If the key is lost (a keychain reset, for example), sign in to each service again.")}`,

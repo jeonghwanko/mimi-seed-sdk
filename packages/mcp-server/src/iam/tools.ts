@@ -1,7 +1,9 @@
 import { google } from '../lib/googleapis-lite.js';
 import type { OAuth2Client } from 'google-auth-library';
 import { collectPages } from '../lib/paginate.js';
-import { saveServiceAccountKey } from './key-files.js';
+import path from 'node:path';
+import { assertCredentialSealable, isSealedCredentialFile } from '#core/credential-store.js';
+import { saveServiceAccountKey, serviceAccountKeysDir } from './key-files.js';
 import { resourceSegment } from '../lib/resource-id.js';
 
 /**
@@ -62,10 +64,17 @@ export async function createServiceAccount(
 
 // ─── 키 발급 (JSON 다운로드) ───
 
+/**
+ * `savePath` 는 호출자가 이 키를 저장할 파일 — 발급 **전에** 그 경로에 저장할 수 있는지 확인한다. 발급 응답이
+ * 개인키의 유일한 사본이라, 암호화(keychain) 모드에서 키 저장소에 못 닿아 저장이 실패하면 키를 잃고 GCP 에는 쓸 수
+ * 없는 키만 남는다(서비스 계정당 10개 한도도 깎인다). 필수 인자로 둬서 새 호출자도 이 확인을 건너뛰지 못하게 한다.
+ */
 export async function createServiceAccountKey(
   auth: OAuth2Client,
   serviceAccountEmail: string,
+  savePath: string,
 ) {
+  assertCredentialSealable(savePath);
   const res = await iam().projects.serviceAccounts.keys.create({
     auth,
     name: `projects/-/serviceAccounts/${resourceSegment(serviceAccountEmail)}`,
@@ -97,13 +106,16 @@ export async function createServiceAccountKeyFile(
   auth: OAuth2Client,
   serviceAccountEmail: string,
 ) {
-  const key = await createServiceAccountKey(auth, serviceAccountEmail);
+  // 파일 이름은 발급 뒤에야 정해진다(keyId) — 같은 keys/ 폴더의 아무 .json 으로 확인해도 판정은 같다
+  const key = await createServiceAccountKey(auth, serviceAccountEmail, path.join(serviceAccountKeysDir(), 'key.json'));
   const filePath = saveServiceAccountKey(key.json, key.clientEmail ?? serviceAccountEmail, key.keyId);
   return {
     keyId: key.keyId,
     clientEmail: key.clientEmail,
     projectId: key.projectId,
     path: filePath,
+    /** 이 컴퓨터의 키로 암호화돼 저장됐는가 — 그러면 파일을 그대로(jq 등) 쓸 수 없다 */
+    encrypted: isSealedCredentialFile(filePath),
   };
 }
 

@@ -246,14 +246,30 @@ Each file is rewritten through the atomic writer, so a crash in the middle leave
 `play-service-account.json`, `play-service-accounts/*.json`, `bigquery-service-account.json`,
 `drive-service-account.json`, `facebook.json`, `instagram.json`, `threads.json`, `social-profiles/*.json`,
 `tiktok-business.json`, `google-ads.json`, `jenkins.json`, `ci.json`, `config.json`, `meta-apps.json` (the user's own
-Instagram / Threads app secrets).
+Instagram / Threads app secrets), `onestore.json`, `onestore-apps/*.json`, `keys/*.json` (service-account keys from
+`iam_create_key`), and `keystores/<dir>/signing.json` (upload-keystore passwords from `android_generate_keystore`).
+
+`keys/` and `signing.json` started out of scope on the theory that gcloud, Gradle, and CI read them. In practice
+the SDK's own tools are their readers (`playstore_register_service_account`, `playstore_verify_service_account`,
+`jenkins_upload_playstore_sa`, `jenkins_create_credential`), and they take a path precisely so the secret never
+enters the conversation. Gradle never reads `signing.json`, which is an SDK-only format. Both readers open
+plaintext and envelopes, so a hand-written `signing.json` keeps working. The cost: with encryption on, these files
+are no longer directly usable by a tool outside the SDK, and a backup of `keystores/` is only as good as this
+machine's key (§7). A release before this change reads them raw and would pass the envelope on as the secret, so
+`credentials mode` and `credentials encrypt` refuse an MCP registration pinned to such a release. That check
+cannot cover a machine that turned encryption on earlier and never runs either command again: a newer server
+then seals new files in `keys/` and `signing.json` on its own, and an older client still reads them raw. The
+user docs tell users to update every client.
+
+Minting a service-account key is irreversible and its response is the only copy of the private key, so
+`createServiceAccountKey` takes the path it will be saved to and calls `assertCredentialSealable` first. In
+`keychain` mode with the store unreachable the tool fails before any key exists in GCP.
+`persistGeneratedKeystore` writes `signing.json` before `upload.jks` for the same reason.
 
 **Out of scope (stay plaintext).**
 
-- `keys/*.json`. `iam_create_key` hands back a path so the user can use the key outside the SDK (gcloud, a CI
-  secret). The SDK's own readers (`playstore_register_service_account`, `jenkins_upload_playstore_sa`) accept
-  either format, so this can change later.
-- `keystores/*/upload.jks` and `signing.json`. The user's Gradle build and CI read these directly.
+- `keystores/*/upload.jks`. The user's Gradle build reads it directly, and it is binary (the writer only seals
+  strings).
 - `settings.json`, `telemetry.json`, and `jenkins-build-requests/`. They hold no secret, or only an HMAC
   fingerprint plus its per-install key, which grants nothing outside the SDK.
 
@@ -287,8 +303,8 @@ Instagram / Threads app secrets).
 ## 9. Open questions for review
 
 1. Should the stage 3 default be `auto` on macOS and Windows, or stay opt-in everywhere until a user asks?
-2. Should `signing.json` (keystore passwords) be in scope, with a `credentials export` command for CI, or stay
-   plaintext because CI reads it?
+2. ~~Should `signing.json` (keystore passwords) be in scope?~~ Resolved: yes, together with `keys/` (§6). A
+   `credentials export` command for tools outside the SDK is still open.
 3. Is DPAPI with a key file acceptable on Windows, or is a Credential Manager entry required (and if so,
    through which reader, since no built-in CLI returns the secret)?
 4. Command naming: `mimi-seed credentials encrypt|decrypt|status|mode`, or under `mimi-seed doctor --fix`?

@@ -81,6 +81,29 @@ describe("mimi-seed credentials", () => {
     expect(recordedKeyId(home)).toBeNull();
   });
 
+  it("encrypt 는 keys/ 의 SA 키와 keystores/<폴더>/signing.json 도 덮고, keystore 바이너리는 두지 않는다", async () => {
+    put("keys/sa-1.json", { client_email: "sa@example.invalid", private_key: MARKER });
+    put("keystores/app-1/signing.json", { storePassword: MARKER });
+    fs.writeFileSync(at("keystores/app-1/upload.jks"), Buffer.from([1, 2, 3]));
+    await run("mode", "keychain");
+    expect(await run("encrypt")).toMatch(/2 file\(s\) encrypted/);
+    expect(raw("keys/sa-1.json")).not.toContain(MARKER);
+    expect(raw("keystores/app-1/signing.json")).not.toContain(MARKER);
+    expect([...fs.readFileSync(at("keystores/app-1/upload.jks"))]).toEqual([1, 2, 3]);
+    expect(readJsonFile(at("keystores/app-1/signing.json"))).toEqual({ state: "ok", value: { storePassword: MARKER } });
+  });
+
+  it("encrypt 도 옛 버전에 고정된 MCP 서버 등록이 있으면 거부한다 — mode 를 예전에 켠 사람도 막는다", async () => {
+    put("keys/sa-1.json", { private_key: MARKER });
+    await run("mode", "keychain");
+    fs.writeFileSync(path.join(home, ".claude.json"), '"@yoonion/mimi-seed-mcp@0.35.0"');
+    await expect(run("encrypt")).rejects.toThrow("exit 1");
+    expect(out).toMatch(/pins the Mimi Seed MCP server to 0\.35\.0/);
+    expect(raw("keys/sa-1.json")).toContain(MARKER);
+    await run("encrypt", "--force");
+    expect(raw("keys/sa-1.json")).not.toContain(MARKER);
+  });
+
   it("평문 모드에서 encrypt 는 거부한다", async () => {
     put("tokens.json", { refresh_token: MARKER });
     await expect(run("encrypt")).rejects.toThrow("exit 1");
@@ -146,16 +169,23 @@ describe("옛 MCP 서버 고정 감지", () => {
 
   it("두 자리 · 범위 고정도 찾고, reader 가 있는 버전 고정은 통과시킨다", () => {
     fs.writeFileSync(path.join(home, ".claude.json"), JSON.stringify({ args: [
-      "@yoonion/mimi-seed-mcp@0.23", "@yoonion/mimi-seed-mcp@~0.23.4", "@yoonion/mimi-seed-mcp@0.24.0",
-      "@yoonion/mimi-seed-mcp@^0.24.0", "@yoonion/mimi-seed-mcp@0.24", "@yoonion/mimi-seed-mcp@0.25.0",
-      "@yoonion/mimi-seed-mcp@0.24.1", "@yoonion/mimi-seed-mcp@^0.23.0",
+      "@yoonion/mimi-seed-mcp@0.34", "@yoonion/mimi-seed-mcp@~0.34.4", "@yoonion/mimi-seed-mcp@0.35.1",
+      "@yoonion/mimi-seed-mcp@^0.35.1", "@yoonion/mimi-seed-mcp@0.35", "@yoonion/mimi-seed-mcp@0.36.0",
+      "@yoonion/mimi-seed-mcp@0.35.2", "@yoonion/mimi-seed-mcp@^0.34.0",
     ] }));
-    // 범위 고정은 그 범위의 최신을 받는다: ^0.24.0 · 0.24 는 0.24.1 이상을 받을 수 있어 통과, 0.23 대는 막는다
-    expect(findOldMcpPins(home, home).map((p) => p.version)).toEqual(["0.23", "~0.23.4", "0.24.0", "^0.23.0"]);
+    // 범위 고정은 그 범위의 최신을 받는다: ^0.35.1 · 0.35 는 0.35.2 이상을 받을 수 있어 통과, 0.34 대는 막는다
+    expect(findOldMcpPins(home, home).map((p) => p.version)).toEqual(["0.34", "~0.34.4", "0.35.1", "^0.34.0"]);
   });
 
-  it("CLI 보다 낮아도 reader 가 있는 버전(0.24.0 초과) 고정은 막지 않는다", () => {
-    fs.writeFileSync(path.join(home, ".claude.json"), '"@yoonion/mimi-seed-mcp@0.24.1"');
+  it("0.35.1 까지는 keys/ · signing.json 봉투를 못 읽으므로 막는다 — 1단계 reader 만 있는 0.25 고정도", () => {
+    fs.writeFileSync(path.join(home, ".claude.json"), JSON.stringify({ args: [
+      "@yoonion/mimi-seed-mcp@0.25.0", "@yoonion/mimi-seed-mcp@0.35.0", "@yoonion/mimi-seed-mcp@0.35.1",
+    ] }));
+    expect(findOldMcpPins(home, home).map((p) => p.version)).toEqual(["0.25.0", "0.35.0", "0.35.1"]);
+  });
+
+  it("CLI 보다 낮아도 reader 가 있는 버전(0.35.1 초과) 고정은 막지 않는다", () => {
+    fs.writeFileSync(path.join(home, ".claude.json"), '"@yoonion/mimi-seed-mcp@0.35.2"');
     expect(findOldMcpPins(home, home)).toEqual([]);
   });
 

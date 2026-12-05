@@ -326,6 +326,9 @@ A tool response is stored in the conversation, client logs, and sometimes synced
 used to return the whole service-account JSON and `android_generate_keystore` printed the store/key passwords and
 the keystore base64 — "delete this chat afterwards" is not a control. Tools that mint a secret now write it
 `0600` under `~/.mimi-seed/` (`keys/`, `keystores/`) and return a **path**; the consuming tool takes that path.
+Those files are in the encryption scope, so the consumer must open them with the core reader
+(`readCredentialFileSync`, at the logical path from `logicalPathInside`) — a raw read hands the envelope on as the
+secret.
 Keep the string parameters working for back-compat, but document the path form as the preferred one. The same
 rule covers subprocesses: keytool gets passwords via `-storepass:env` / `-keypass:env`, not argv (visible in `ps`).
 Dry runs must not echo file content either (`playstore_upload_data_safety` used to print the first CSV line of

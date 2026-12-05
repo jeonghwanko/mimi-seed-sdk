@@ -13,8 +13,12 @@ import { keyId } from '#core/credential-envelope.js';
 import { macosFailure, osCreateDataKey, osDataKeySource, setDataKeySourceForTests } from '#core/credential-keystore.js';
 import { readJsonFile } from '#core/json-file.js';
 import {
-  configuredStoreMode, effectiveStoreMode, isEncryptableCredential, recordedKeyId,
+  assertCredentialSealable, configuredStoreMode, effectiveStoreMode, isEncryptableCredential, isSealedCredentialFile,
+  recordedKeyId,
 } from '#core/credential-store.js';
+import { persistGeneratedKeystore } from '../android/keystore-store.js';
+import { keystoreGeneratedLines } from '../android/messages.js';
+import { createServiceAccountKey } from '../iam/tools.js';
 
 const MARKER = 'leak-marker-value';
 const key = randomBytes(32);
@@ -66,10 +70,12 @@ describe('저장 모드', () => {
     expect(configuredStoreMode(home)).toBe('auto');
   });
 
-  it('암호화 범위는 §6 목록뿐 — keys/ · keystores/ · 영수증 · settings 는 평문', () => {
+  it('암호화 범위는 §6 목록뿐 — keystore 바이너리 · 영수증 · settings 는 평문', () => {
     for (const yes of ['tokens.json', 'ci.json', 'config.json', 'meta-apps.json', 'google-profiles/travel.json',
-      'play-service-accounts/com.example.app.json', 'social-profiles/brand.json']) expect(isEncryptableCredential(yes)).toBe(true);
-    for (const no of ['settings.json', 'telemetry.json', 'keys/sa-1.json', 'keystores/app-1/signing.json',
+      'play-service-accounts/com.example.app.json', 'social-profiles/brand.json', 'keys/sa-1.json',
+      'keystores/app-1/signing.json']) expect(isEncryptableCredential(yes)).toBe(true);
+    for (const no of ['settings.json', 'telemetry.json', 'keystores/app-1/upload.jks', 'keystores/signing.json',
+      'keystores/app-1/other.json', 'keystores/app-1/nested/signing.json', 'keys/nested/sa.json',
       'jenkins-build-requests/abc/receipt.json', 'play-service-accounts/nested/x.json', 'play-financials.json']) {
       expect(isEncryptableCredential(no)).toBe(false);
     }
@@ -95,11 +101,66 @@ describe('keychain 모드', () => {
     expect(readJsonFile(at('play-service-accounts/com.example.app.json'))).toMatchObject({ state: 'ok' });
   });
 
-  it('범위 밖 파일과 바이너리는 평문 그대로', () => {
+  it('keys/ 의 SA 키와 signing.json 은 봉투, keystore 바이너리와 범위 밖 파일은 그대로', () => {
     writeCredentialFile(at('keys/sa-1.json'), JSON.stringify({ v: MARKER }));
+    writeCredentialJson(at('keystores/app-1/signing.json'), { storePassword: MARKER });
     writeCredentialFile(at('keystores/app-1/upload.jks'), new Uint8Array([1, 2, 3]));
-    expect(raw('keys/sa-1.json')).toContain(MARKER);
+    writeCredentialJson(at('play-financials.json'), { v: MARKER });
+    expect(raw('keys/sa-1.json')).not.toContain(MARKER);
+    expect(raw('keystores/app-1/signing.json')).not.toContain(MARKER);
+    expect(readJsonFile(at('keystores/app-1/signing.json'))).toEqual({ state: 'ok', value: { storePassword: MARKER } });
     expect([...fs.readFileSync(at('keystores/app-1/upload.jks'))]).toEqual([1, 2, 3]);
+    expect(raw('play-financials.json')).toContain(MARKER);
+  });
+
+  it('저장할 수 없으면 되돌릴 수 없는 일 전에 안다 — assertCredentialSealable', () => {
+    expect(() => assertCredentialSealable(at('keys/sa-1.json'))).not.toThrow();
+    keyStore('unavailable');
+    expect(() => assertCredentialSealable(at('keys/sa-1.json'))).toThrow(/Test Keychain[\s\S]*locked/);
+    // 범위 밖 · 바이너리는 봉인하지 않으므로 막지 않는다
+    expect(() => assertCredentialSealable(at('keystores/app-1/upload.jks'))).not.toThrow();
+    expect(() => assertCredentialSealable(at('settings.json'))).not.toThrow();
+    vi.stubEnv('MIMI_SEED_CREDENTIAL_STORE', 'file');
+    expect(() => assertCredentialSealable(at('keys/sa-1.json'))).not.toThrow();
+  });
+
+  it('SA 키는 저장할 수 없으면 발급하지 않는다 — Google 을 부르기 전에 멈춘다', async () => {
+    keyStore('unavailable');
+    const auth = new Proxy({}, { get: () => { throw new Error('Google API must not be called'); } });
+    for (const savePath of [at('keys/key.json'), at('play-service-accounts/com.example.app.json')]) {
+      await expect(createServiceAccountKey(auth as never, 'sa@example.invalid', savePath))
+        .rejects.toThrow(/Test Keychain[\s\S]*locked/);
+    }
+  });
+
+  it('signing.json 을 못 쓰면 keystore 도 남기지 않는다 — 비밀번호 없는 keystore 가 생기지 않는다', () => {
+    keyStore('unavailable');
+    const ks = { keystoreBase64: Buffer.from([1, 2, 3]).toString('base64'), keyAlias: 'upload',
+      storePassword: MARKER, keyPassword: MARKER };
+    expect(() => persistGeneratedKeystore(ks, 'app')).toThrow();
+    const folders = fs.existsSync(at('keystores')) ? fs.readdirSync(at('keystores')) : [];
+    for (const folder of folders) expect(fs.readdirSync(at(`keystores/${folder}`))).toEqual([]);
+  });
+
+  it('봉투로 저장한 keystore 는 폴더 백업만 하라고 하지 않는다 — 다른 컴퓨터에서 못 여는 백업이 된다', () => {
+    vi.stubEnv('MIMI_SEED_LANG', 'en');
+    const ks = { keystoreBase64: Buffer.from([1, 2, 3]).toString('base64'), keyAlias: 'upload',
+      storePassword: MARKER, keyPassword: MARKER };
+    const sealed = persistGeneratedKeystore(ks, 'app');
+    expect(sealed.encrypted).toBe(true);
+    expect(isSealedCredentialFile(sealed.secretsPath)).toBe(true);
+    const sealedText = keystoreGeneratedLines('app', sealed).join('\n');
+    expect(sealedText).toContain("encrypted with this machine's key");
+    expect(sealedText).toContain('mimi-seed credentials decrypt');
+    expect(sealedText).not.toContain('Back up the folder above');
+    expect(sealedText).not.toContain(MARKER);
+
+    vi.stubEnv('MIMI_SEED_CREDENTIAL_STORE', 'file');
+    const plain = persistGeneratedKeystore(ks, 'app2');
+    expect(plain.encrypted).toBe(false);
+    expect(isSealedCredentialFile(plain.secretsPath)).toBe(false);
+    expect(keystoreGeneratedLines('app', plain).join('\n')).toContain('Back up the folder above');
+    expect(isSealedCredentialFile(at('keys/missing.json'))).toBe(false);
   });
 
   it('키가 없으면(absent) 만들어서 쓴다', () => {

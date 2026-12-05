@@ -5,11 +5,11 @@
 // 이제 키는 0600 파일로만 존재하고, 소비자(playstore_register_service_account,
 // playstore_verify_service_account, jenkins_upload_playstore_sa)는 그 **경로**를 받는다.
 
-import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { writeCredentialFile } from '#core/atomic-write.js';
-import { resolveInsideDir } from '../lib/path-containment.js';
+import { readCredentialFileSync } from '#core/credential-read.js';
+import { logicalPathInside, resolveInsideDir } from '../lib/path-containment.js';
 import { catalog } from '#core/lang.js';
 
 const M = catalog(
@@ -50,7 +50,8 @@ export function readServiceAccountKeyFile(filePath: string): string {
     label: M().keyLabel,
     extensions: ['.json'],
   });
-  return fs.readFileSync(real, 'utf8');
+  // 암호화 모드면 봉투다 — core 의 reader 로 연다. 봉투를 그대로 돌려주면 SA JSON 자리에 봉투가 들어가 Jenkins 등에 올라간다.
+  return readCredentialFileSync(logicalPathInside(serviceAccountKeysDir(), real));
 }
 
 /**

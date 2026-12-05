@@ -44,6 +44,8 @@ import {
 const auth = {} as OAuth2Client;
 // 실제 형식의 플레이스홀더 — resourceSegment 가 <> 를 거부하므로 꺾쇠 표기는 쓸 수 없다.
 const SA = 'ci-bot@example-project.iam.gserviceaccount.com';
+// 저장 가능성 확인은 credential-store.test.ts 가 맡는다 — ~/.mimi-seed 밖 경로라 확인 없이 지나간다.
+const SAVE_PATH = 'sa-key.json';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -101,7 +103,7 @@ describe('createServiceAccountKey', () => {
       },
     });
 
-    const r = await createServiceAccountKey(auth, SA);
+    const r = await createServiceAccountKey(auth, SA, SAVE_PATH);
 
     expect(r.keyId).toBe('KEYID');
     expect(r.clientEmail).toBe(SA);
@@ -112,7 +114,7 @@ describe('createServiceAccountKey', () => {
 
   it('privateKeyData 가 없으면 조용히 빈 키를 만들지 않고 멈춘다', async () => {
     mocks.keysCreate.mockResolvedValue({ data: { name: 'x/keys/K' } });
-    await expect(createServiceAccountKey(auth, SA)).rejects.toThrow(/No privateKeyData/);
+    await expect(createServiceAccountKey(auth, SA, SAVE_PATH)).rejects.toThrow(/No privateKeyData/);
   });
 
   it('RSA-2048 / GOOGLE_CREDENTIALS_FILE 로 요청한다', async () => {
@@ -120,7 +122,7 @@ describe('createServiceAccountKey', () => {
       data: { name: 'x/keys/K', privateKeyData: Buffer.from(keyJson).toString('base64') },
     });
 
-    await createServiceAccountKey(auth, SA);
+    await createServiceAccountKey(auth, SA, SAVE_PATH);
 
     expect(mocks.keysCreate).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -10,8 +10,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { writeCredentialFile, writeCredentialJson } from '#core/atomic-write.js';
+import { readCredentialFileSync } from '#core/credential-read.js';
+import { isSealedCredentialFile } from '#core/credential-store.js';
 import { catalog } from '#core/lang.js';
-import { resolveInsideDir } from '../lib/path-containment.js';
+import { logicalPathInside, resolveInsideDir } from '../lib/path-containment.js';
 import type { GeneratedKeystore } from './keystore.js';
 
 const M = catalog(
@@ -52,6 +54,8 @@ export interface PersistedKeystore {
   keystorePath: string;
   secretsPath: string;
   keyAlias: string;
+  /** signing.json 이 이 컴퓨터의 키로 암호화돼 저장됐는가 — 그러면 폴더 백업만으로는 다른 컴퓨터에서 못 연다 */
+  encrypted: boolean;
 }
 
 /** keystore 바이너리와 비밀번호 파일을 0600 으로 저장한다. label 은 영숫자·하이픈만 남긴다. */
@@ -61,7 +65,8 @@ export function persistGeneratedKeystore(ks: GeneratedKeystore, label: string): 
   const dir = path.join(keystoresDir(), `${safeLabel}-${stamp}`);
   const keystorePath = path.join(dir, KEYSTORE_FILE);
   const secretsPath = path.join(dir, SIGNING_SECRETS_FILE);
-  writeCredentialFile(keystorePath, Buffer.from(ks.keystoreBase64, 'base64'));
+  // 비밀번호부터 쓴다 — 암호화(keychain) 모드에서 키 저장소에 못 닿으면 이 쓰기가 실패하는데, keystore 를 먼저
+  // 써 두면 비밀번호를 아무도 모르는 keystore 만 남는다. 이 순서면 실패해도 아무 파일도 남지 않는다.
   writeCredentialJson(secretsPath, {
     keystore: KEYSTORE_FILE,
     keyAlias: ks.keyAlias,
@@ -69,7 +74,8 @@ export function persistGeneratedKeystore(ks: GeneratedKeystore, label: string): 
     keyPassword: ks.keyPassword,
     createdAt: new Date().toISOString(),
   });
-  return { dir, keystorePath, secretsPath, keyAlias: ks.keyAlias };
+  writeCredentialFile(keystorePath, Buffer.from(ks.keystoreBase64, 'base64'));
+  return { dir, keystorePath, secretsPath, keyAlias: ks.keyAlias, encrypted: isSealedCredentialFile(secretsPath) };
 }
 
 /** ~/.mimi-seed/keystores/ 안의 keystore 파일만 base64 로 읽는다. */
@@ -109,10 +115,19 @@ export function resolveSecretInput(input: {
 /** ~/.mimi-seed/keystores/ 안의 signing.json 에서 한 필드만 꺼낸다. */
 export function readSigningSecret(filePath: string, field: SigningSecretField): string {
   const real = resolveInsideDir(keystoresDir(), filePath, { label: M().secretLabel, extensions: ['.json'] });
+  let text: string;
+  try {
+    // 암호화 모드면 봉투다 — core 의 reader 로 연다 (사용자가 손으로 만든 평문 signing.json 도 그대로 읽힌다)
+    text = readCredentialFileSync(logicalPathInside(keystoresDir(), real));
+  } catch (error) {
+    // 잠김·깨짐 이유를 덧붙인다 — reader 의 오류는 경로와 이유만 담는다
+    throw new Error(`${M().readFailed(filePath)} — ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+  }
   let parsed: Record<string, unknown>;
   try {
-    parsed = JSON.parse(fs.readFileSync(real, 'utf8')) as Record<string, unknown>;
+    parsed = JSON.parse(text) as Record<string, unknown>;
   } catch {
+    // JSON 오류 메시지는 파일 내용 일부를 인용할 수 있다 — 비밀번호가 섞일 수 있어 버린다
     throw new Error(M().readFailed(filePath));
   }
   const value = parsed[field];

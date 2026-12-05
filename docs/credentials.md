@@ -555,7 +555,11 @@ the keystore by hand.
 
 A generated keystore and its passwords are saved as `0600` files under `~/.mimi-seed/keystores/<app>-<time>/`
 (`upload.jks`, `signing.json`); the tool prints only their paths, never the passwords. **Back that folder up** —
-losing it means losing the ability to sign updates.
+losing it means losing the ability to sign updates. With [credential encryption](#encrypt-stored-credentials) on,
+`signing.json` is encrypted with this machine's key, so a copy of the folder alone can't be opened elsewhere. Keep
+the passwords in a password manager too. That includes a `signing.json` you wrote by hand: `credentials encrypt`
+seals it as well. To read the passwords back, run `mimi-seed credentials mode file`, then
+`mimi-seed credentials decrypt` (this turns every credential back into plaintext).
 
 Once you have it, upload it and its passwords into Jenkins with `jenkins_upload_keystore` and
 `jenkins_create_credential`. For a generated keystore, pass the paths (`keystore_path`, and
@@ -594,7 +598,12 @@ mimi-seed credentials status          # mode, key store, and each file's state
   services again.
 - Once a machine has encrypted, it stays encrypted even if `settings.json` is lost. To go back:
   `mimi-seed credentials mode file`, then `mimi-seed credentials decrypt`.
-- `keys/` and `keystores/` stay plaintext, because gcloud, Gradle, and CI read them directly.
-- Every Mimi Seed install that reads this folder must be this version or newer. `mode` refuses while an MCP
-  server registration is pinned to a version from before this feature. Register it with `@latest` instead. A
-  globally installed `mimi-seed-mcp` can't be checked, so update it before turning encryption on.
+- Service-account keys in `keys/` and the keystore passwords in `keystores/<app>-<time>/signing.json` are
+  encrypted too, because only Mimi Seed's own tools read them. A tool outside Mimi Seed (gcloud, a CI secret
+  upload) can't use those files while encryption is on. The keystore itself (`upload.jks`) stays plaintext for
+  Gradle.
+- Every Mimi Seed install that reads this folder must be this version or newer. `mode` and `encrypt` refuse while
+  an MCP server registration is pinned to a version that can't read every encrypted file. Register it with
+  `@latest` instead. A globally installed `mimi-seed-mcp` can't be checked, so update it before turning encryption
+  on. When you update Mimi Seed on a machine that already encrypts, update every MCP client that uses it (Claude
+  Code, Codex, Cursor) at the same time. A newer server encrypts files that an older one still reads as plaintext.

@@ -546,7 +546,10 @@ export FAL_KEY=<fal-api-key>
 
 생성된 키스토어와 비밀번호는 `~/.mimi-seed/keystores/<앱>-<시각>/` 아래 `0600` 파일(`upload.jks`,
 `signing.json`)로 저장되고, 도구는 비밀번호가 아니라 **경로만** 출력한다. **이 폴더를 반드시 백업**하라 —
-잃어버리면 업데이트에 서명할 수 없다.
+잃어버리면 업데이트에 서명할 수 없다. [자격증명 암호화](#encrypt-stored-credentials)를 켜면 `signing.json` 은 이
+컴퓨터의 키로 암호화되므로, 폴더 복사본만으로는 다른 곳에서 열 수 없다. 비밀번호는 비밀번호 관리자에도 따로 보관하자.
+손으로 만든 `signing.json` 도 마찬가지다 — `credentials encrypt` 가 그것도 봉인한다. 비밀번호를 다시 보려면
+`mimi-seed credentials mode file` 다음에 `mimi-seed credentials decrypt` (모든 자격증명이 평문으로 돌아간다).
 
 만든 뒤엔 `jenkins_upload_keystore` 와 `jenkins_create_credential` 로 키스토어와 비밀번호들을 Jenkins 에
 올린다. 생성한 키스토어라면 값을 대화에 복사하지 말고 경로(`keystore_path`, `secret_file` + `secret_field`)를
@@ -582,7 +585,11 @@ mimi-seed credentials status          # 모드 · 키 저장소 · 파일별 상
   `mimi-seed doctor` 가 "암호화된 파일을 열 수 없음"을 보여준다. 그 서비스들에 다시 로그인하면 된다.
 - 한 번 암호화한 컴퓨터는 `settings.json` 이 사라져도 계속 암호화한다. 되돌리려면
   `mimi-seed credentials mode file` 다음에 `mimi-seed credentials decrypt`.
-- `keys/` 와 `keystores/` 는 평문으로 남는다 — gcloud · Gradle · CI 가 직접 읽는다.
-- 이 폴더를 읽는 모든 Mimi Seed 설치가 이 버전 이상이어야 한다. MCP 서버 등록이 옛 버전으로 고정돼 있으면
-  `mode` 가 거부한다 — `@latest` 로 등록하자. 전역 설치한 `mimi-seed-mcp` 는 버전을 확인할 수 없으니 암호화를 켜기
-  전에 업데이트하자.
+- `keys/` 의 서비스 계정 키와 `keystores/<앱>-<시각>/signing.json` 의 키스토어 비밀번호도 암호화된다 — Mimi Seed
+  도구만 읽기 때문이다. 암호화가 켜져 있는 동안 Mimi Seed 밖의 도구(gcloud, CI 비밀 업로드)는 그 파일을 쓸 수 없다.
+  키스토어 자체(`upload.jks`)는 Gradle 이 읽으므로 평문으로 남는다.
+- 이 폴더를 읽는 모든 Mimi Seed 설치가 이 버전 이상이어야 한다. MCP 서버 등록이 암호화 파일을 다 읽지 못하는 옛
+  버전으로 고정돼 있으면 `mode` 와 `encrypt` 가 거부한다 — `@latest` 로 등록하자. 전역 설치한 `mimi-seed-mcp` 는
+  버전을 확인할 수 없으니 암호화를 켜기 전에 업데이트하자. 이미 암호화하는 컴퓨터에서 Mimi Seed 를 올릴 때는 그것을
+  쓰는 모든 MCP 클라이언트(Claude Code · Codex · Cursor)를 함께 올리자 — 새 서버가 암호화하는 파일을 옛 서버는
+  평문으로 읽는다.
