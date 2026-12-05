@@ -18,6 +18,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Tool changes
+
+- none
+
+## [0.35.1] - 2026-12-06
+
 ### Added
 
 - Use `mimi-seed accounts`, `connect` and `status --local` to bind a Play Console login or YouTube channel to a project. One Google account can have separate channel profiles. Only aliases and target IDs go in the shared manifest.
