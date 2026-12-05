@@ -57,7 +57,7 @@ export function connectAccount(args: string[], cwd = process.cwd(), home = os.ho
     fs.mkdirSync(lock, { mode: 0o700 });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    throw new Error(M().busy + " " + lock);
+    throw new Error(M().busy + " " + lock, { cause: error });
   }
   try {
     return saveBinding(service, profile, alias, pkg, cwd, home);
