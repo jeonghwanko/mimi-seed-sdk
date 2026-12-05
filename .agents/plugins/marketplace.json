@@ -10,7 +10,7 @@
         "source": "git-subdir",
         "url": "https://github.com/jeonghwanko/mimi-seed-sdk.git",
         "path": "./plugins/mimi-seed",
-        "ref": "v0.34.0"
+        "ref": "v0.35.0"
       },
       "policy": {
         "installation": "AVAILABLE",
