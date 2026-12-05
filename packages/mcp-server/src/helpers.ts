@@ -1,5 +1,6 @@
 import { getAuthenticatedClient, ensureFreshAccessToken } from './auth/google-auth.js';
 import { type Account, type Service, resolveAccount, assertIdentity, serviceAccountRequired, PUBLISHER_SCOPE, YOUTUBE_SCOPES } from '#core/project-accounts.js';
+import { pinProjectChannel } from './auth/youtube-channel.js';
 import { domainsForScope, isPreTrackingScope } from './auth/scopes.js';
 import { getServiceAccountClient, getServiceAccountJson } from './auth/playstore-auth.js';
 import { appStoreCredentialsPath, getAppStoreCredentials } from './appstore/auth.js';
@@ -91,6 +92,7 @@ async function oauthFor(scopes: readonly string[], profile: string | undefined, 
   }
   // 같은 토큰으로 인증 클라이언트를 만든 뒤 해당 토큰의 스코프를 검사한다.
   assertStoredScope(scopes, result.tokens.scope, profile);
+  if (binding?.service === 'youtube' && binding.account.channelId) pinProjectChannel(client, binding.account.channelId);
   return client;
 }
 

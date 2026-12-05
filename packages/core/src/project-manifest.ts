@@ -12,6 +12,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 
 export const MANIFEST_FILENAME = '.mimi-seed.json';
 export const SOCIAL_PROFILE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -78,14 +79,23 @@ export type ManifestLookup =
 /**
  * startDir 에서 위로 올라가며 첫 번째 `.mimi-seed.json` 을 찾는다.
  * MCP stdio 서버의 cwd 는 보통 프로젝트 루트지만, 하위 폴더에서 실행돼도 잡히게 상향 탐색한다.
- * maxDepth 로 홈 디렉터리 밖까지 무한 상승하는 것을 방지. 깨진 파일을 만나면 상위로 더 올라가지 않는다 —
+ * 깊은 하위 폴더에서도 현재 저장소 루트까지 탐색하되 다른 저장소나 홈 밖으로 나가지 않는다.
+ * 깨진 파일을 만나면 상위로 더 올라가지 않는다 —
  * 그 파일이 이 프로젝트의 의도이므로, 상위 폴더의 다른 매니페스트로 대신하지 않는다.
  */
-export function lookupProjectManifest(startDir: string = process.cwd(), maxDepth = 8): ManifestLookup {
+export function lookupProjectManifest(startDir: string = process.cwd(), maxDepth = Infinity): ManifestLookup {
   let dir = path.resolve(startDir);
   for (let i = 0; i <= maxDepth; i++) {
     const candidate = path.join(dir, MANIFEST_FILENAME);
-    if (fs.existsSync(candidate)) return parseManifest(candidate);
+    // existsSync follows dangling links and hides permission errors. Neither is an absent binding.
+    try {
+      const entry = fs.lstatSync(candidate, { throwIfNoEntry: false });
+      if (entry) return entry.isFile() ? parseManifest(candidate) :
+        { state: 'invalid', filePath: candidate, reason: 'unreadable' };
+      if (dir === os.homedir() || fs.lstatSync(path.join(dir, '.git'), { throwIfNoEntry: false })) break;
+    } catch {
+      return { state: 'invalid', filePath: candidate, reason: 'unreadable' };
+    }
     const parent = path.dirname(dir);
     if (parent === dir) break; // 루트 도달
     dir = parent;
@@ -98,7 +108,7 @@ export function lookupProjectManifest(startDir: string = process.cwd(), maxDepth
  */
 export function findProjectManifest(
   startDir: string = process.cwd(),
-  maxDepth = 8,
+  maxDepth = Infinity,
 ): LoadedManifest | null {
   const result = lookupProjectManifest(startDir, maxDepth);
   return result.state === 'ok' ? result.loaded : null;

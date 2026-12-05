@@ -11,6 +11,7 @@ import {
 import { catalog } from "./i18n.js";
 
 const M = catalog({
+  busy: "다른 연결 작업이 진행 중입니다. 작업이 끝나면 다시 시도하세요. 중단된 작업의 잠금 폴더를 확인하세요.",
   usage: "mimi-seed connect playconsole --profile <id> --package <id> 또는 connect youtube --profile <id> [--as <alias>]",
   invalid: "프로젝트 설정이 손상되었습니다. .mimi-seed.json을 확인하세요.",
   conflict: "다른 계정에 연결된 별칭입니다. --as로 새 별칭을 지정하세요.",
@@ -19,6 +20,7 @@ const M = catalog({
   local: "로컬 로그인과 저장된 권한만 확인합니다. 원격 접근 권한은 확인하지 않습니다.",
   unavailable: "로그인 정보 확인 필요",
 }, {
+  busy: "Another connect is running. Retry when it finishes. Check for a stale lock directory after an interrupted command.",
   usage: "mimi-seed connect playconsole --profile <id> --package <id> or connect youtube --profile <id> [--as <alias>]",
   invalid: "Invalid project settings. Check .mimi-seed.json.",
   conflict: "This alias is already bound to another account. Choose a new alias with --as.",
@@ -30,7 +32,9 @@ const M = catalog({
 
 export function initAccounts(cwd: string): void {
   const file = path.join(cwd, MANIFEST_FILENAME);
-  if (!fs.existsSync(file)) {
+  const lookup = lookupProjectManifest(cwd);
+  if (lookup.state === "invalid") throw new Error(M().invalid);
+  if (lookup.state === "missing") {
     writeJsonAtomic(file, { project: path.basename(cwd), googleProfiles: {} });
   }
 }
@@ -46,6 +50,24 @@ export function connectAccount(args: string[], cwd = process.cwd(), home = os.ho
   if (positionals.length !== 1 || (service !== "playstore" && service !== "youtube") ||
     !profile || !PROFILE_ID.test(profile) || !alias || !PROFILE_ID.test(alias) ||
     (service === "playstore" ? !pkg || !PACKAGE_ID.test(pkg) : pkg !== undefined)) throw new Error(M().usage);
+  // Both files are read-modify-write. Serialize local writers before reading either snapshot.
+  const lock = registryPath(home) + ".lock";
+  fs.mkdirSync(path.dirname(lock), { recursive: true, mode: 0o700 });
+  try {
+    fs.mkdirSync(lock, { mode: 0o700 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    throw new Error(M().busy + " " + lock);
+  }
+  try {
+    return saveBinding(service, profile, alias, pkg, cwd, home);
+  } finally {
+    fs.rmdirSync(lock);
+  }
+}
+
+function saveBinding(service: "playstore" | "youtube", profile: string, alias: string, pkg: string | undefined,
+  cwd: string, home: string): string {
   const lookup = lookupProjectManifest(cwd);
   if (lookup.state === "invalid") throw new Error(M().invalid);
   const file = lookup.state === "ok" ? lookup.loaded.filePath : path.join(cwd, MANIFEST_FILENAME);

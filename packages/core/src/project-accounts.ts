@@ -115,8 +115,11 @@ export function localLogin(profile: string, home = os.homedir()): Identity {
   if (!valid(profile, PROFILE_ID)) return invalid();
   const file = path.join(home, '.mimi-seed', 'google-profiles', profile + '.json');
   try {
-    const t = JSON.parse(readCredentialFileSync(file))?.tokens;
-    if (t?.refresh_token && typeof t.scope === 'string') {
+    const grant = JSON.parse(readCredentialFileSync(file));
+    const t = grant?.tokens;
+    const usable = (value: unknown) => typeof value === 'string' && value.trim().length > 0;
+    if (usable(grant?.credentials?.clientId) && usable(grant?.credentials?.clientSecret) &&
+        usable(t?.refresh_token) && typeof t.scope === 'string') {
       const email = valid(t.accountEmail, /^[^\s@\p{Cc}]+@[^\s@\p{Cc}]+$/u) ? t.accountEmail : undefined;
       const channel = t.youtubeChannel;
       const youtubeChannel = valid(channel?.id, CHANNEL_ID) && typeof channel.title === 'string'

@@ -15,7 +15,7 @@ function login(profile: string, id?: string, scope = id ? YOUTUBE_SCOPES[0] : PU
   const tokens = { refresh_token: "example-refresh", accountEmail: "creator@example.com", scope,
     youtubeChannel: id ? { id, title: "Example" } : undefined };
   fs.writeFileSync(path.join(home, ".mimi-seed", "google-profiles", profile + ".json"),
-    JSON.stringify({ tokens, credentials: { clientSecret: "example-private" } }));
+    JSON.stringify({ tokens, credentials: { clientId: "example-client", clientSecret: "example-private" } }));
 }
 beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), "mimi-accounts-"));
@@ -60,6 +60,43 @@ describe("프로젝트별 Google 계정", () => {
     expect(inspectAccounts(activeAccounts(a), home)[0].error).toBeTruthy();
     expect(() => connectAccount(args, b, home)).toThrow();
     expect(fs.existsSync(file(b))).toBe(false);
+  });
+
+  it("깊은 경로에서도 같은 저장소의 설정을 유지하고 중첩 저장소는 분리한다", () => {
+    login("studio", idA);
+    connectAccount(["youtube", "--profile", "studio"], a, home);
+    const sub = path.join(a, ...Array<string>(12).fill("src"));
+    fs.mkdirSync(sub, { recursive: true });
+    initAccounts(sub);
+    expect(fs.existsSync(file(sub))).toBe(false);
+    expect(activeAccounts(sub).youtube?.channelId).toBe(idA);
+    fs.writeFileSync(path.join(sub, ".git"), "gitdir: ../example");
+    expect(activeAccounts(sub)).toEqual({});
+    initAccounts(sub);
+    expect(fs.existsSync(file(sub))).toBe(true);
+  });
+
+  it("동시 연결은 저장 중인 설정을 덮어쓰지 않고 로그인 파일의 불완전한 정보도 거절한다", () => {
+    login("studio", idA);
+    const args = ["youtube", "--profile", "studio"];
+    const lock = registryPath(home) + ".lock";
+    fs.mkdirSync(lock);
+    expect(() => connectAccount(args, a, home)).toThrow(/lock/);
+    expect(fs.existsSync(file(a))).toBe(false);
+    expect(fs.existsSync(registryPath(home))).toBe(false);
+    fs.rmdirSync(lock);
+    const loginFile = path.join(home, ".mimi-seed", "google-profiles", "studio.json");
+    const { tokens } = JSON.parse(fs.readFileSync(loginFile, "utf8"));
+    fs.writeFileSync(loginFile, JSON.stringify({ tokens }));
+    expect(() => connectAccount(args, a, home)).toThrow();
+    expect(fs.existsSync(lock)).toBe(false);
+  });
+
+  it("일반 파일이 아닌 설정을 무시하거나 덮어쓰지 않는다", () => {
+    fs.mkdirSync(file(a));
+    expect(() => activeAccounts(a)).toThrow();
+    expect(() => initAccounts(a)).toThrow();
+    expect(fs.statSync(file(a)).isDirectory()).toBe(true);
   });
 
   it("깨진 설정이나 검증되지 않은 채널로 연결하지 않는다", () => {

@@ -110,7 +110,7 @@ mimi-seed status --local
 
 In another project, run `mimi-seed init --local` there, then `mimi-seed connect youtube --profile channel-b --as news`. Each project selects one active binding per service. Channel IDs distinguish even identically named channels under one email.
 
-- `connect` updates the nearest ancestor `.mimi-seed.json` or creates it in the current directory. Start local MCP in the project directory too. The project stores only aliases and target IDs. Teammates connect the same aliases to their own local profiles.
+- `connect` updates the nearest ancestor `.mimi-seed.json` or creates it in the current directory. Lookup stops at the Git root or home directory. A nested `init` preserves existing bindings. Use a regular manifest file. Start local MCP in the project directory too. The project stores only aliases and target IDs. Teammates connect the same aliases to their own local profiles.
 - `~/.mimi-seed/accounts.json` keeps aliases, login profiles, emails and channel metadata locally. Credentials remain in the Google profile store. Keep local files private.
 - `status --local` checks stored logins and OAuth scopes. Play Console app access is still required. `status --remote` queries the existing team console.
 - A mapped service rejects conflicting packages, channels, explicit login profiles and insufficient permissions. Play operations requiring a service account stop for this OAuth binding. Unmapped services keep their existing selection rules. Publishing still requires the usual channel ID checks and approvals.
