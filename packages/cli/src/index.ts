@@ -9,7 +9,7 @@ import { mcpCall } from "./mcp-client.js";
 import { cmdInit } from "./init.js";
 import { cmdDoctor } from "./doctor.js";
 import { cmdCheck } from "./check.js";
-import { cmdTelemetry } from "./telemetry.js";
+import { cliActivity, cmdTelemetry } from "./telemetry.js";
 import { cmdNotes } from "./notes.js";
 import { cmdReview } from "./review.js";
 import { cmdAuth } from "./auth.js";
@@ -182,6 +182,7 @@ async function main(): Promise<void> {
   }
 
   try {
+    const finish = cmd === "deploy" && restArgs.includes("--dry-run") ? undefined : cliActivity(cmd);
     switch (cmd) {
       case "init":
         await cmdInit(restArgs);
@@ -250,6 +251,7 @@ async function main(): Promise<void> {
         printHelp();
         process.exit(1);
     }
+    if (!process.exitCode) await finish?.();
   } catch (e) {
     log(kleur.red(t().common.error((e as Error).message)));
     if (process.env.DEBUG) log((e as Error).stack ?? "");

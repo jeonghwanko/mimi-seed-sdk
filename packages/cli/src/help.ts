@@ -11,7 +11,7 @@ const M = catalog(
   {
     // 명령별 상세 사용법 (SSOT). `mimi-seed <command> --help` 와 overview 가 공유.
     usage: {
-      telemetry: "mimi-seed telemetry on|off|status — 선택적 사용량 측정. 기본 꺼짐. 동의하면 mimi-seed.oddbout.com 또는 지정한 팀 콘솔로 실행 이벤트를 보냅니다. 개인정보 안내: https://mimi-seed.oddbout.com/privacy/sdk-usage/ . MIMI_SEED_TELEMETRY=0은 항상 전송을 끕니다.",
+      telemetry: "mimi-seed telemetry on|off|status — 선택적 CLI·MCP 사용량 측정. 기본 꺼짐. 설치 ID와 실행 종류로 재사용을 집계하며 MCP 도구 이름·인자·응답은 제외합니다. 동의하면 mimi-seed.oddbout.com 또는 지정한 팀 콘솔로 실행 이벤트를 보냅니다. 개인정보 안내: https://mimi-seed.oddbout.com/privacy/sdk-usage/ . MIMI_SEED_TELEMETRY=0은 항상 전송을 끕니다.",
       init: `${kleur.bold("mimi-seed init")} — 현재 프로젝트를 Mimi Seed에 연결
 
 앱 자동 감지(Expo/Gradle/Info.plist/pbxproj) (MIMI_SEED_WEB_BASE를 지정한 경우에만 원격 연결)
@@ -167,7 +167,7 @@ ${kleur.bold("환경변수:")}
   },
   {
     usage: {
-      telemetry: "mimi-seed telemetry on|off|status — optional usage measurement, off by default. Opt in to send usage events to mimi-seed.oddbout.com or your configured team console. Privacy: https://mimi-seed.oddbout.com/privacy/sdk-usage/ . MIMI_SEED_TELEMETRY=0 always disables transmission.",
+      telemetry: "mimi-seed telemetry on|off|status — optional CLI and MCP activity measurement, off by default. A random installation ID and activity category measure repeat use. MCP tool names, arguments and responses are excluded. Opt in to send usage events to mimi-seed.oddbout.com or your configured team console. Privacy: https://mimi-seed.oddbout.com/privacy/sdk-usage/ . MIMI_SEED_TELEMETRY=0 always disables transmission.",
       init: `${kleur.bold("mimi-seed init")} — connect the current project to Mimi Seed
 
 Auto-detects apps (Expo/Gradle/Info.plist/pbxproj) (remote registration only with MIMI_SEED_WEB_BASE)

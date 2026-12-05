@@ -2,13 +2,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cmdTelemetry, telemetryNotice, usageRun } from '../telemetry.js';
+import { cliActivity, cmdTelemetry, offerTelemetry, telemetryNotice, usageRun } from '../telemetry.js';
 let home: string;
 beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), 'mimi-usage-test-'));
   vi.spyOn(os, 'homedir').mockReturnValue(home);
   vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
   vi.stubEnv('MIMI_SEED_TELEMETRY', undefined);
+  for (const name of ['CI', 'GITHUB_ACTIONS', 'GITLAB_CI', 'JENKINS_URL', 'BUILD_BUILDID', 'CIRCLECI', 'BUILDKITE', 'BITBUCKET_BUILD_NUMBER', 'TF_BUILD', 'TEAMCITY_VERSION', 'TRAVIS', 'CODEBUILD_BUILD_ID', 'DRONE', 'VERCEL', 'NETLIFY', 'MIMI_SEED_AUTOMATED']) vi.stubEnv(name, undefined);
   vi.stubEnv('MIMI_SEED_WEB_BASE', undefined);
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
 });
@@ -83,5 +84,73 @@ describe('optional usage privacy', () => {
     vi.stubEnv('MIMI_SEED_WEB_BASE', 'https://a.example.test');
     vi.stubEnv('MIMI_SEED_TELEMETRY', undefined);
     expect(telemetryNotice()).toBe('');
+    vi.stubEnv('MIMI_SEED_TELEMETRY', '1');
+    cmdTelemetry(['off']);
+    vi.mocked(fetch).mockClear();
+    await usageRun('setup', home)('completed');
+    expect(fetch).not.toHaveBeenCalled();
   });
+});
+
+it('setup asks once on a terminal and a blank answer declines without creating an ID', async () => {
+  const ask = vi.fn().mockResolvedValue('');
+  vi.stubEnv('CI', 'true');
+  const tty = [process.stdin, process.stdout].map(stream => Object.getOwnPropertyDescriptor(stream, 'isTTY'));
+  try {
+    for (const stream of [process.stdin, process.stdout]) Object.defineProperty(stream, 'isTTY', { configurable: true, value: true });
+    await offerTelemetry(ask);
+    expect(ask).not.toHaveBeenCalled();
+    vi.stubEnv('CI', undefined);
+    await offerTelemetry(ask);
+    await offerTelemetry(ask);
+    expect(ask).toHaveBeenCalledOnce();
+    expect(JSON.parse(fs.readFileSync(path.join(home, '.mimi-seed', 'telemetry.json'), 'utf8'))).toEqual({ enabled: false });
+    expect(cliActivity('init')).toBeUndefined();
+  } finally {
+    [process.stdin, process.stdout].forEach((stream, i) => {
+      const descriptor = tty[i];
+      if (descriptor) Object.defineProperty(stream, 'isTTY', descriptor);
+      else Reflect.deleteProperty(stream, 'isTTY');
+    });
+  }
+});
+
+it('requires fresh consent, shares the check identity and cancels in-flight events after reset', async () => {
+  const file = path.join(home, '.mimi-seed', 'telemetry.json');
+  cmdTelemetry(['on']);
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+  delete saved.scope;
+  fs.writeFileSync(file, JSON.stringify(saved));
+  expect(cliActivity('init')).toBeUndefined();
+  cmdTelemetry(['on']);
+  expect(cliActivity('telemetry')).toBeUndefined();
+  await usageRun('check', home)('completed');
+  await cliActivity('doctor')?.();
+  const payloads = vi.mocked(fetch).mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+  expect(payloads[1]).toEqual({ schema: 2, installationId: payloads[0].installationId, runId: expect.any(String), command: 'doctor', ci: false });
+  const finish = cliActivity('init');
+  cmdTelemetry(['off']);
+  cmdTelemetry(['on']);
+  await finish?.();
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it('never transmits malformed stored identifiers, repairs them only on explicit consent', async () => {
+  const file = path.join(home, '.mimi-seed', 'telemetry.json');
+  cmdTelemetry(['on']);
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const patch of [{ installationId: 'private-text' }, { salt: '' }, { enabled: 'true' }, { scope: 'unknown' }]) {
+    const corrupt = JSON.stringify({ ...saved, ...patch });
+    fs.writeFileSync(file, corrupt);
+    await usageRun('check', home)('completed');
+    expect(cliActivity('doctor')).toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(fs.readFileSync(file, 'utf8')).toBe(corrupt);
+  }
+  cmdTelemetry(['on']);
+  vi.stubEnv('MIMI_SEED_AUTOMATED', '1');
+  await cliActivity('doctor')?.();
+  const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+  expect(body.installationId).not.toBe(saved.installationId);
+  expect(body.ci).toBe(true);
 });

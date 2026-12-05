@@ -33,7 +33,7 @@ import { saveCiProviderConfig, verifyCiToken } from "./ci-providers.js";
 import { t } from "./i18n.js";
 import { resolveLang, type Lang } from "#core/lang.js";
 import { isLangUnset, writeSettings } from "./settings.js";
-import { usageRun } from "./telemetry.js";
+import { offerTelemetry, usageRun } from "./telemetry.js";
 
 function log(msg = ""): void {
   process.stdout.write(msg + "\n");
@@ -262,6 +262,7 @@ export async function cmdSetup(argv: string[]): Promise<void> {
   // 첫 실행이면 언어부터. 대화형일 때만 묻는다 (비대화면 기본 ko / 환경변수).
   if (resolveMode(opts, process.env, process.stdin.isTTY) === "interactive") {
     await ensureLangChosen();
+    if (!opts.only) await offerTelemetry(ask);
   }
 
   const hints = await detectHints(process.cwd());

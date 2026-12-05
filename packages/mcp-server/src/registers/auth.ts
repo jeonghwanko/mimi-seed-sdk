@@ -71,6 +71,7 @@ const A = catalog(
     },
     // ── mimi_seed_status ──
     status: {
+      measurement: "선택적 CLI·MCP 사용량 측정은 기본 꺼짐입니다. 사용자가 직접 확인하려면 npx mimi-seed telemetry --help를 실행하세요.",
       header: (version: string) => `🌱 Mimi Seed 연결 상태 — local-stdio (@yoonion/mimi-seed-mcp v${version})`,
       accountUnknown: '계정 확인 불가 — 재로그인하면 기록됨',
       oauthOk: (account: string, min: number, label: string) =>
@@ -175,6 +176,7 @@ const A = catalog(
         `❌ ${label} — not set up${suffix}\n     → ${fix}${noteLine}`,
     },
     status: {
+      measurement: "Optional CLI and MCP measurement is off by default. Users can review it with npx mimi-seed telemetry --help.",
       header: (version: string) => `🌱 Mimi Seed connection status — local-stdio (@yoonion/mimi-seed-mcp v${version})`,
       accountUnknown: 'account unknown — recorded on next login',
       oauthOk: (account: string, min: number, label: string) =>
@@ -358,6 +360,7 @@ export function registerAuthTools(server: ToolRegistrar) {
         `🧰 Toolsets: ${describeToolsets(server.toolsets, server.manifest)}`,
         // 승인 게이트가 이 클라이언트에서 실제로 동작하는지 — 설정만 보고는 알 수 없다 (클라이언트 지원에 달림).
         `🛡️ Approval: ${describeApproval(server.approvalStatus())}`,
+        m.measurement,
         '',
       ];
 

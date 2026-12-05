@@ -11,7 +11,7 @@ Release Doctor reports identifiers, Target API, detectable Play Billing evidence
 Store Connect SDK minimum, and legacy Firebase Cloud Messaging API usage, with suggested actions.
 Unresolved evidence remains a warning. A local pass does not guarantee store approval.
 
-The checker is bundled; it does not install the full MCP server. Optional usage measurement is off by
+The checker is bundled; it does not install the full MCP server. Optional CLI and local MCP usage measurement is off by
 default. See `mimi-seed telemetry --help` and the [measurement guide](https://github.com/jeonghwanko/mimi-seed-sdk/blob/main/docs/growth/measurement.md).
 
 `@anthropic-ai/sdk` is an optional dependency, loaded only for AI release notes and review replies. A default

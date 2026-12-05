@@ -94,6 +94,7 @@ function New-ServerEntry([string[]]$names, [string[]]$extraArgs) {
     env     = [ordered]@{
       MIMI_SEED_TOOLS                     = ($names -join ',')
       MIMI_SEED_APPROVAL                  = 'telegram'
+      MIMI_SEED_TELEMETRY                 = '0'  # Scheduled calls must not count as user returns.
       MIMI_SEED_APPROVAL_TELEGRAM_TOKEN   = '${MIMI_SEED_APPROVAL_TELEGRAM_TOKEN}'
       MIMI_SEED_APPROVAL_TELEGRAM_CHAT_ID = '${MIMI_SEED_APPROVAL_TELEGRAM_CHAT_ID}'
       MIMI_SEED_APPROVAL_WAIT_SECONDS     = "$ApprovalWaitSeconds"

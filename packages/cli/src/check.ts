@@ -8,7 +8,7 @@ import { catalog } from "./i18n.js";
 import { countCommits, DEFAULT_NOTES_LIMIT, MAX_NOTES_LIMIT, getLatestTag, hasUncommittedChanges, isGitRepo, resolveCommit } from "./git.js";
 import { mcpCall } from "./mcp-client.js";
 import { resolveLang } from "#core/lang.js";
-import { telemetryNotice, usageRun } from "./telemetry.js";
+import { cliActivity, telemetryNotice, usageRun } from "./telemetry.js";
 
 // 이 명령 전용 문구. 공통 문구(setup/doctor/auth)는 i18n.ts 의 `t()` 에 있다.
 const M = catalog(
@@ -257,6 +257,7 @@ export async function cmdCheck(argv: string[]): Promise<void> {
     return;
   }
 
+  const remoteDone = cliActivity("remote-check");
   process.stdout.write(kleur.bold(M().title));
 
   const appsResult = await mcpCall(cfg.endpoint, cfg.token, "list_apps", {});
@@ -345,5 +346,6 @@ export async function cmdCheck(argv: string[]): Promise<void> {
     for (const line of readinessResult.text.split("\n")) process.stdout.write("  " + line + "\n");
   }
 
+  await remoteDone?.();
   if (hasBlocker && args.failOnBlocker) process.exit(1);
 }

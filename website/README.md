@@ -39,4 +39,15 @@ npx wrangler deploy
 npx wrangler d1 execute USAGE_DB --remote --command "SELECT report FROM latest_report WHERE id = 1"
 ```
 
+For active installations and return rates, run this read-only query from `website/sdk-usage/` with
+the same private config. It reads the daily aggregate and returns no installation identifiers.
+
+```sh
+npx wrangler d1 execute USAGE_DB --remote --config <local-config> --file activity.sql
+```
+
+Deploy the updated Worker and privacy page before distributing clients. The existing database schema
+is sufficient. The first scheduled run produces the new columns. A blank return percentage means the
+cohort has no eligible installations or the row covers only one day. See [measurement definitions](../docs/growth/measurement.md).
+
 To fulfill an installation deletion request, validate the supplied UUID and use a parameterized D1 query to delete `usage_event` rows matching `installation_id`. The report contains aggregate counts without installation identifiers.
