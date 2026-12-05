@@ -106,7 +106,7 @@ const M = catalog(
       ...(saved.encrypted
         ? [
           '🔒 분실하면 앱 서명을 영구히 잃습니다. 비밀번호 파일은 이 컴퓨터의 키로 암호화돼 있어 폴더만 백업하면 다른 컴퓨터에서 열 수 없습니다.',
-          '   비밀번호를 비밀번호 관리자에도 옮겨 두세요 — 사용자가 터미널에서 `mimi-seed credentials mode file` 후 `mimi-seed credentials decrypt` 로 풀어 읽습니다 (모든 자격증명이 평문이 됩니다. 옮긴 뒤 `credentials mode auto` · `credentials encrypt` 로 되돌리세요).',
+          '   비밀번호를 비밀번호 관리자에도 옮겨 두세요 — 사용자가 터미널에서 `mimi-seed credentials mode file` 후 `mimi-seed credentials decrypt` 로 풀어 읽습니다 (모든 자격증명이 평문이 됩니다. 옮긴 뒤 쓰던 모드로 돌아가 다시 암호화하세요 — `credentials mode auto`(또는 `keychain`) 후 `credentials encrypt`).',
         ]
         : ['🔒 분실하면 앱 서명을 영구히 잃습니다. 위 폴더를 비밀번호 관리자 등 안전한 곳에 백업하세요.']),
       '',
@@ -204,7 +204,7 @@ const M = catalog(
       ...(saved.encrypted
         ? [
           "🔒 If lost, the app signing is lost permanently. The password file is encrypted with this machine's key, so a backup of the folder alone can't be opened on another machine.",
-          '   Keep the passwords in a password manager too — the user reads them by running `mimi-seed credentials mode file`, then `mimi-seed credentials decrypt` in a terminal (this turns every credential back into plaintext; afterwards run `credentials mode auto` and `credentials encrypt` to restore it).',
+          '   Keep the passwords in a password manager too — the user reads them by running `mimi-seed credentials mode file`, then `mimi-seed credentials decrypt` in a terminal (this turns every credential back into plaintext; afterwards switch back to the mode you used — `credentials mode auto` (or `keychain`) — and run `credentials encrypt`).',
         ]
         : ['🔒 If lost, the app signing is lost permanently. Back up the folder above somewhere safe, such as a password manager.']),
       '',

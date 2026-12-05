@@ -25,7 +25,7 @@ const M = catalog(
     keyEnvPlain: '- 서버 env(예: onesub `GOOGLE_SERVICE_ACCOUNT_KEY`)에 넣을 때는 사용자가 터미널에서 직접:',
     keyEncrypted: [
       '- 서버 env(예: onesub `GOOGLE_SERVICE_ACCOUNT_KEY`)에는 이 파일을 그대로 넣을 수 없습니다 — 이 컴퓨터의 키로 암호화돼 있습니다.',
-      '  필요하면 사용자가 터미널에서 `mimi-seed credentials mode file` 후 `mimi-seed credentials decrypt` 로 평문으로 되돌린 뒤 꺼냅니다 (모든 자격증명이 평문이 됩니다).',
+      '  필요하면 사용자가 터미널에서 `mimi-seed credentials mode file` 후 `mimi-seed credentials decrypt` 로 평문으로 되돌린 뒤 꺼냅니다 (모든 자격증명이 평문이 됩니다 — 꺼낸 뒤 쓰던 모드로 돌아가 `credentials mode auto`(또는 `keychain`) 후 `credentials encrypt` 로 다시 암호화하세요).',
     ],
     bindingAdded: (member: string, role: string) => `✓ 바인딩 추가: \`${member}\` → \`${role}\``,
     bindingExists: (member: string, role: string) => `• 이미 존재: \`${member}\` → \`${role}\` (no-op)`,
@@ -48,7 +48,7 @@ const M = catalog(
     keyEnvPlain: '- To put it in a server env (e.g. onesub `GOOGLE_SERVICE_ACCOUNT_KEY`), the user runs this in a terminal:',
     keyEncrypted: [
       "- This file can't go into a server env (e.g. onesub `GOOGLE_SERVICE_ACCOUNT_KEY`) as is — it is encrypted with this machine's key.",
-      '  If needed, the user runs `mimi-seed credentials mode file`, then `mimi-seed credentials decrypt` in a terminal to turn it back into plaintext first (this decrypts every credential).',
+      '  If needed, the user runs `mimi-seed credentials mode file`, then `mimi-seed credentials decrypt` in a terminal to turn it back into plaintext first (this decrypts every credential — afterwards switch back to the mode you used, `credentials mode auto` (or `keychain`), and run `credentials encrypt`).',
     ],
     bindingAdded: (member: string, role: string) => `✓ Binding added: \`${member}\` → \`${role}\``,
     bindingExists: (member: string, role: string) => `• Already exists: \`${member}\` → \`${role}\` (no-op)`,
