@@ -224,6 +224,19 @@ function isEnvelopeText(text: string): boolean {
   }
 }
 
+/**
+ * 방금 쓴 자격증명 파일이 봉투로 저장됐는가 — 키 저장소는 부르지 않는다. 도구 응답이 "이 파일을 그대로 쓰라"
+ * (jq 로 env 에 넣기, 폴더 백업)고 안내해도 되는지 가르는 데 쓴다. 못 읽으면 false.
+ */
+export function isSealedCredentialFile(file: string): boolean {
+  try {
+    return isEnvelopeText(fs.readFileSync(file, 'utf-8'));
+  } catch {
+    // 못 읽는 파일은 봉투 여부를 말할 수 없다 — 호출자는 평문 안내를 그대로 낸다
+    return false;
+  }
+}
+
 export interface CredentialStoreReport {
   configured: CredentialStoreMode;
   effective: CredentialStoreMode;

@@ -2,7 +2,7 @@ import { google } from '../lib/googleapis-lite.js';
 import type { OAuth2Client } from 'google-auth-library';
 import { collectPages } from '../lib/paginate.js';
 import path from 'node:path';
-import { assertCredentialSealable } from '#core/credential-store.js';
+import { assertCredentialSealable, isSealedCredentialFile } from '#core/credential-store.js';
 import { saveServiceAccountKey, serviceAccountKeysDir } from './key-files.js';
 import { resourceSegment } from '../lib/resource-id.js';
 
@@ -114,6 +114,8 @@ export async function createServiceAccountKeyFile(
     clientEmail: key.clientEmail,
     projectId: key.projectId,
     path: filePath,
+    /** 이 컴퓨터의 키로 암호화돼 저장됐는가 — 그러면 파일을 그대로(jq 등) 쓸 수 없다 */
+    encrypted: isSealedCredentialFile(filePath),
   };
 }
 

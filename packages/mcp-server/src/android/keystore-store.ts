@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { writeCredentialFile, writeCredentialJson } from '#core/atomic-write.js';
 import { readCredentialFileSync } from '#core/credential-read.js';
+import { isSealedCredentialFile } from '#core/credential-store.js';
 import { catalog } from '#core/lang.js';
 import { logicalPathInside, resolveInsideDir } from '../lib/path-containment.js';
 import type { GeneratedKeystore } from './keystore.js';
@@ -53,6 +54,8 @@ export interface PersistedKeystore {
   keystorePath: string;
   secretsPath: string;
   keyAlias: string;
+  /** signing.json 이 이 컴퓨터의 키로 암호화돼 저장됐는가 — 그러면 폴더 백업만으로는 다른 컴퓨터에서 못 연다 */
+  encrypted: boolean;
 }
 
 /** keystore 바이너리와 비밀번호 파일을 0600 으로 저장한다. label 은 영숫자·하이픈만 남긴다. */
@@ -72,7 +75,7 @@ export function persistGeneratedKeystore(ks: GeneratedKeystore, label: string): 
     createdAt: new Date().toISOString(),
   });
   writeCredentialFile(keystorePath, Buffer.from(ks.keystoreBase64, 'base64'));
-  return { dir, keystorePath, secretsPath, keyAlias: ks.keyAlias };
+  return { dir, keystorePath, secretsPath, keyAlias: ks.keyAlias, encrypted: isSealedCredentialFile(secretsPath) };
 }
 
 /** ~/.mimi-seed/keystores/ 안의 keystore 파일만 base64 로 읽는다. */

@@ -13,9 +13,11 @@ import { keyId } from '#core/credential-envelope.js';
 import { macosFailure, osCreateDataKey, osDataKeySource, setDataKeySourceForTests } from '#core/credential-keystore.js';
 import { readJsonFile } from '#core/json-file.js';
 import {
-  assertCredentialSealable, configuredStoreMode, effectiveStoreMode, isEncryptableCredential, recordedKeyId,
+  assertCredentialSealable, configuredStoreMode, effectiveStoreMode, isEncryptableCredential, isSealedCredentialFile,
+  recordedKeyId,
 } from '#core/credential-store.js';
 import { persistGeneratedKeystore } from '../android/keystore-store.js';
+import { keystoreGeneratedLines } from '../android/messages.js';
 import { createServiceAccountKey } from '../iam/tools.js';
 
 const MARKER = 'leak-marker-value';
@@ -138,6 +140,27 @@ describe('keychain 모드', () => {
     expect(() => persistGeneratedKeystore(ks, 'app')).toThrow();
     const folders = fs.existsSync(at('keystores')) ? fs.readdirSync(at('keystores')) : [];
     for (const folder of folders) expect(fs.readdirSync(at(`keystores/${folder}`))).toEqual([]);
+  });
+
+  it('봉투로 저장한 keystore 는 폴더 백업만 하라고 하지 않는다 — 다른 컴퓨터에서 못 여는 백업이 된다', () => {
+    vi.stubEnv('MIMI_SEED_LANG', 'en');
+    const ks = { keystoreBase64: Buffer.from([1, 2, 3]).toString('base64'), keyAlias: 'upload',
+      storePassword: MARKER, keyPassword: MARKER };
+    const sealed = persistGeneratedKeystore(ks, 'app');
+    expect(sealed.encrypted).toBe(true);
+    expect(isSealedCredentialFile(sealed.secretsPath)).toBe(true);
+    const sealedText = keystoreGeneratedLines('app', sealed).join('\n');
+    expect(sealedText).toContain("encrypted with this machine's key");
+    expect(sealedText).toContain('mimi-seed credentials decrypt');
+    expect(sealedText).not.toContain('Back up the folder above');
+    expect(sealedText).not.toContain(MARKER);
+
+    vi.stubEnv('MIMI_SEED_CREDENTIAL_STORE', 'file');
+    const plain = persistGeneratedKeystore(ks, 'app2');
+    expect(plain.encrypted).toBe(false);
+    expect(isSealedCredentialFile(plain.secretsPath)).toBe(false);
+    expect(keystoreGeneratedLines('app', plain).join('\n')).toContain('Back up the folder above');
+    expect(isSealedCredentialFile(at('keys/missing.json'))).toBe(false);
   });
 
   it('키가 없으면(absent) 만들어서 쓴다', () => {

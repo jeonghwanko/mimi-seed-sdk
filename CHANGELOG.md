@@ -30,6 +30,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - In `keychain` mode with the key store unreachable (for example a locked macOS keychain over SSH), `iam_create_key` and `setup_playstore_connection` now stop **before** asking Google for a key. Before, the key was minted, the save failed, and the private key — returned only once — was lost while an unusable key stayed in GCP. `android_generate_keystore` writes the passwords before the keystore, so a failed save no longer leaves a keystore nobody knows the passwords to.
+- When the saved file is encrypted, `iam_create_key` no longer prints the `jq -c .` command for a server env (its output would be the encrypted envelope), and `android_generate_keystore` no longer says a folder backup is enough (an encrypted `signing.json` can't be opened on another machine). Both point to `credentials mode file` + `decrypt` instead.
 
 ### Tool changes
 
