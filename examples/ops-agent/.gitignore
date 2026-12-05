@@ -1,0 +1,4 @@
+# Your copy's real values and state. Remove these lines in a private copy you want to version.
+config.json
+voice.md
+state/
