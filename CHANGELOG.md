@@ -18,6 +18,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Tool changes
+
+- none
+
+## [0.35.0] - 2026-12-05
+
 ### Changed
 
 - `playstore_update_listing`, `playstore_update_details` and `appstore_update_localization` are now destructive tools. Called without `confirm`, they change nothing and return a preview; with `confirm: true` they ask for human approval (the dialog, or Telegram with `MIMI_SEED_APPROVAL=telegram`) before writing. The first two commit the change to the live Play listing (it goes out after Play's review, or at once when the app is not reviewed), and App Store promotional text changes even on the live version, so none of them should run on the model's word alone. Add `confirm: true` to calls in your own prompts and scripts after showing the preview.
