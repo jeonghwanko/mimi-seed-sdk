@@ -16,6 +16,7 @@ import {
   playServiceAccountMissingLines, playServiceAccountUploadedLines,
 } from '../android/messages.js';
 import { textResult } from '../lib/mcp-response.js';
+import { resolveAccount } from '#core/project-accounts.js';
 import { catalog } from '#core/lang.js';
 import { previewWhen, unconfirmed } from '../lib/audit-log.js';
 
@@ -71,13 +72,13 @@ export function registerAndroidTools(server: ToolRegistrar) {
     async ({ package_name, project_id }) => {
       const prefix = credentialPrefix(package_name);
       const jenkinsCfg = loadJenkinsConfig();
-      const saJson = getServiceAccountJson(package_name);
+      const mapped = resolveAccount('playstore', { packageName: package_name });
 
       // Play Console 확인
       let appStatus: 'new' | 'existing' | 'unknown' = 'unknown';
       let playNote = '';
 
-      if (saJson || getServiceAccountJson()) {
+      if (mapped || getServiceAccountJson(package_name) || getServiceAccountJson()) {
         try {
           const auth = await requirePlayStoreAuth(package_name);
           await getAppDetails(auth, package_name);
@@ -87,7 +88,7 @@ export function registerAndroidTools(server: ToolRegistrar) {
           if (msg.includes('404') || msg.includes('notFound') || msg.includes('not found')) {
             appStatus = 'new';
           } else if (msg.includes('403') || msg.includes('forbidden')) {
-            appStatus = 'new'; // SA는 있지만 권한 없음 = 신규 앱에 아직 초대 안 됨
+            appStatus = mapped ? 'unknown' : 'new';
             playNote = M().noPlayPermission;
           } else {
             playNote = M().playCheckFailed(msg.slice(0, 100));

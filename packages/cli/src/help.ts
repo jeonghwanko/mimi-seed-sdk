@@ -53,7 +53,9 @@ ${kleur.dim("한 번 암호화한 컴퓨터는 mode file 을 명시하기 전까
 
 ${kleur.dim("~/.mimi-seed/settings.json 에 저장됩니다. 환경변수 MIMI_SEED_LANG 가 있으면 그게 우선합니다.")}
 ${kleur.dim("setup 마법사가 첫 실행 때 물어보므로 보통은 직접 칠 일이 없습니다.")}`,
-      status: `${kleur.bold("mimi-seed status")} — 연결 상태 + 등록 앱 목록. 옵션 없음.`,
+      accounts: "mimi-seed accounts — 로컬 Google 프로필, 계정 및 채널 목록",
+      connect: "mimi-seed connect playconsole --profile <id> --package <id> [--as <alias>]\nmimi-seed connect youtube --profile <id> [--as <alias>]\n확인된 로그인 프로필을 현재 프로젝트에 연결합니다.",
+      status: "mimi-seed status [--local|--remote] — 프로젝트 계정 점검 또는 원격 등록 앱 목록",
       doctor: `${kleur.bold("mimi-seed doctor")} — 환경 진단 (토큰·Node·Git·프로젝트·CI)
 
 기본은 진단만 하고 exit 0. Mimi Seed 클라우드 토큰은 원격 기능
@@ -137,7 +139,9 @@ ${kleur.bold("명령어:")}
   ${kleur.cyan("mimi-seed setup")}       가진 계정을 한 번에 연결 (안내형 마법사)
   ${kleur.cyan("mimi-seed lang")}        출력 언어 (ko / en)
   ${kleur.cyan("mimi-seed credentials")} 저장된 자격증명 암호화 (status / mode / encrypt / decrypt)
-  ${kleur.cyan("mimi-seed status")}      연결 상태 + 등록 앱 목록
+  ${kleur.cyan("mimi-seed accounts")}    Google 프로필과 채널 목록
+  ${kleur.cyan("mimi-seed connect")}     프로젝트에 프로필 연결
+  ${kleur.cyan("mimi-seed status")}      프로젝트 계정 또는 원격 연결 상태
   ${kleur.cyan("mimi-seed auth")}        자격증명 개별 인증 (Google / App Store / Play / Jenkins / CI …)
   ${kleur.cyan("mimi-seed firebase")}    Firebase 앱 생성·config 다운로드·GA4 링크
   ${kleur.cyan("mimi-seed admob")}       AdMob 계정·앱·광고단위 조회 및 생성
@@ -209,7 +213,9 @@ ${kleur.dim("Once a machine has encrypted, it does not go back to plaintext unti
 
 ${kleur.dim("Stored in ~/.mimi-seed/settings.json. MIMI_SEED_LANG takes precedence when set.")}
 ${kleur.dim("The setup wizard asks on first run, so you rarely need to type this.")}`,
-      status: `${kleur.bold("mimi-seed status")} — connection status + registered apps. No options.`,
+      accounts: "mimi-seed accounts — list local Google profiles, accounts and channels",
+      connect: "mimi-seed connect playconsole --profile <id> --package <id> [--as <alias>]\nmimi-seed connect youtube --profile <id> [--as <alias>]\nBind a verified login to this project.",
+      status: "mimi-seed status [--local|--remote] — check project accounts or list remote apps",
       doctor: `${kleur.bold("mimi-seed doctor")} — environment check (token · Node · Git · project · CI)
 
 By default it only reports and exits 0. The Mimi Seed cloud token is only a ✗ when remote features
@@ -293,7 +299,9 @@ ${kleur.bold("Commands:")}
   ${kleur.cyan("mimi-seed setup")}       connect the accounts you have, in one pass (guided wizard)
   ${kleur.cyan("mimi-seed lang")}        output language (ko / en)
   ${kleur.cyan("mimi-seed credentials")} encrypt the stored credentials (status / mode / encrypt / decrypt)
-  ${kleur.cyan("mimi-seed status")}      connection status + registered apps
+  ${kleur.cyan("mimi-seed accounts")}    list Google profiles and channels
+  ${kleur.cyan("mimi-seed connect")}     bind a profile to this project
+  ${kleur.cyan("mimi-seed status")}      project accounts or remote connection status
   ${kleur.cyan("mimi-seed auth")}        connect credentials one by one (Google / App Store / Play / Jenkins / CI …)
   ${kleur.cyan("mimi-seed firebase")}    create Firebase apps, download configs, link GA4
   ${kleur.cyan("mimi-seed admob")}       list and create AdMob accounts, apps, ad units

@@ -2,7 +2,8 @@ import type { OAuth2Client } from 'google-auth-library';
 import { google } from '../lib/googleapis-lite.js';
 import { friendlyGoogleError } from '../lib/google-errors.js';
 
-export const YOUTUBE_CHANNEL_ID = /^UC[\w-]{22}$/;
+import { CHANNEL_ID } from '#core/project-accounts.js';
+export const YOUTUBE_CHANNEL_ID = CHANNEL_ID;
 
 /**
  * 채널 검증 실패 — 사용자가 직접 고칠 수 있는 원인(잘못된 채널 ID · 채널이 여럿/없음 · 다른 채널로 로그인)이다.
@@ -13,9 +14,23 @@ export class YouTubeChannelError extends Error {
   override name = 'YouTubeChannelError';
 }
 
+// Pin the channel to the exact OAuth client used for this call. Login verification has no project pin.
+const projectChannels = new WeakMap<OAuth2Client, string>();
+export function pinProjectChannel(auth: OAuth2Client, channelId: string): void {
+  projectChannels.set(auth, channelId);
+}
+export function projectChannel(auth: OAuth2Client): string | undefined {
+  return projectChannels.get(auth);
+}
+
 /** A channel ID is a guard, not a videos.insert routing parameter. Google selects
  * the personal/Brand channel during OAuth; ambiguous or mismatched grants fail closed. */
 export async function verifyYouTubeChannel(auth: OAuth2Client, expectedChannelId?: string) {
+  const pinned = projectChannel(auth);
+  if (pinned && expectedChannelId !== undefined && pinned !== expectedChannelId) {
+    throw new YouTubeChannelError('YouTube channel does not match the project. No request was sent.');
+  }
+  expectedChannelId ??= pinned;
   if (expectedChannelId !== undefined && !YOUTUBE_CHANNEL_ID.test(expectedChannelId)) {
     throw new YouTubeChannelError('Invalid YouTube channel ID (expected UC + 22 characters).');
   }

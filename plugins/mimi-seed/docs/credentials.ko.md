@@ -84,6 +84,37 @@ mimi-seed auth login
 
 <a id="app-store-connect"></a>
 
+### 프로젝트별 Play Console과 YouTube 연결
+
+프로젝트 루트에서 실행하고 예시 패키지명과 채널 ID를 실제 값으로 교체하세요. 한 Google 계정에 채널이 여러 개면 각 채널을 다른 프로필로 로그인하세요. 로그인할 때 지정한 채널을 선택합니다.
+
+```bash
+mimi-seed init --local
+mimi-seed auth login --profile work --domains playstore
+mimi-seed connect playconsole --profile work --package com.example.app --as releases
+mimi-seed auth login --profile channel-a --domains youtube --channel UCaaaaaaaaaaaaaaaaaaaaaa
+mimi-seed auth login --profile channel-b --domains youtube --channel UCbbbbbbbbbbbbbbbbbbbbbb
+mimi-seed accounts
+mimi-seed connect youtube --profile channel-a --as tutorials
+mimi-seed status --local
+```
+
+```json
+{
+  "googleProfiles": {
+    "playstore": { "profile": "releases", "packageName": "com.example.app" },
+    "youtube": { "profile": "tutorials", "channelId": "UCaaaaaaaaaaaaaaaaaaaaaa" }
+  }
+}
+```
+
+다른 프로젝트에서는 그 루트에서 `mimi-seed init --local` 후 `mimi-seed connect youtube --profile channel-b --as news`를 실행하세요. 프로젝트마다 서비스별로 한 연결이 활성화됩니다. 채널 이름과 이메일이 같아도 채널 ID로 구분합니다.
+
+- `connect`는 가장 가까운 상위 `.mimi-seed.json`을 갱신하며 파일이 없으면 현재 폴더에 만듭니다. Git 루트나 홈 디렉터리에서 탐색을 멈추며 하위 폴더의 `init`도 기존 연결을 유지합니다. 매니페스트는 일반 파일로 두세요. 로컬 MCP 서버도 프로젝트 폴더에서 실행하세요. 프로젝트에는 별칭과 대상 ID만 저장합니다. 다른 개발자는 같은 별칭을 자신의 프로필에 연결합니다.
+- `~/.mimi-seed/accounts.json`은 별칭과 로그인 프로필, 이메일, 채널 정보를 로컬에 보관합니다. 인증 정보는 기존 Google 프로필 저장소에서 관리합니다. 로컬 파일을 공유하지 마세요.
+- `status --local`은 저장된 로그인과 OAuth 범위를 검사합니다. 실제 Play Console 앱 권한은 별도로 필요합니다. `status --remote`는 기존 팀 콘솔을 조회합니다.
+- 연결된 서비스는 패키지나 채널, 명시한 로그인 프로필이 다르거나 권한이 부족하면 중단합니다. Play 서비스 계정 전용 작업도 이 OAuth 연결에서는 중단됩니다. 연결하지 않은 서비스는 기존 선택 규칙을 유지합니다. 게시할 때 필요한 채널 ID 확인과 승인은 그대로 적용됩니다.
+
 ## App Store Connect
 
 **열리는 것:** `appstore_*` 도구 — 버전·메타데이터·스크린샷·TestFlight 빌드·심사 제출·Analytics·매출 리포트.

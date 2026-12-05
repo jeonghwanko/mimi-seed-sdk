@@ -11,7 +11,7 @@ const { insert, list, verifyChannel, validate } = vi.hoisted(() => ({
 vi.mock('../lib/googleapis-lite.js', () => ({
   google: { youtube: () => ({ videos: { insert, list } }) },
 }));
-vi.mock('../auth/youtube-channel.js', () => ({ verifyYouTubeChannel: verifyChannel }));
+vi.mock('../auth/youtube-channel.js', () => ({ verifyYouTubeChannel: verifyChannel, projectChannel: () => undefined }));
 vi.mock('../video/render.js', () => ({ validateVideo: validate }));
 
 const channelId = `UC${'a'.repeat(22)}`;

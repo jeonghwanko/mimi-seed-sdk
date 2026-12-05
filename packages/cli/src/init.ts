@@ -12,6 +12,7 @@ import { awaitHandshake } from "./handshake.js";
 import { mcpCall, MCP_WRITE_TIMEOUT_MS } from "./mcp-client.js";
 import { writeConfig, getEffectiveConfig, CONFIG_LOCATION, type MimiSeedConfig } from "./config.js";
 import { printMcpSetup } from "./mcp-config.js";
+import { initAccounts } from "./accounts.js";
 import { ensureReleaseManifest } from "./release-manifest.js";
 import { linkProject } from "./project-link.js";
 import { catalog } from "./i18n.js";
@@ -127,6 +128,7 @@ export async function cmdInit(args: string[]): Promise<void> {
         }
       }
     }
+    initAccounts(cwd);
     const manifest = await ensureReleaseManifest(cwd);
     log(kleur.dim(M().manifest(manifest.created)));
     log(kleur.bold(M().doneCi));
@@ -195,6 +197,7 @@ export async function cmdInit(args: string[]): Promise<void> {
     log(kleur.dim(M().codexAgent));
   }
 
+  initAccounts(cwd);
   const manifest = await ensureReleaseManifest(cwd);
   log(kleur.dim(M().manifest(manifest.created)));
 
