@@ -458,3 +458,22 @@ on), and `MIMI_SEED_TOOLS` naming a social tool fails at boot there. Each server
 `MIMI_SEED_APPROVAL=telegram` must be set on each registration — the two servers can share one approval bot
 (the relay in §26).
 `gen-docs` refuses a batch that mixes the two servers.
+
+## 28. Meta Graph versions expire — and the version lives in one file
+
+Meta retires each Graph API version on a published date (the "Available Graph API Versions" table in the Graph API
+changelog). When the version was written into each call site, v21.0 came within weeks of its end date without
+anyone noticing. Now `lib/meta-graph.ts` (`GRAPH_VERSION`) is the only place it appears: Facebook Pages, Instagram
+on both hosts, the Facebook OAuth dialog and `debug_token` all build their URLs from it, and
+`meta-graph-version.test.ts` fails if a `graph.facebook.com/vNN` or `graph.instagram.com/vNN` literal shows up
+anywhere else. Threads has its own version line (`graph.threads.net/v1.0`) and does not follow it.
+
+When you bump it, read every Graph changelog between the old and new version for the Page and IG fields the
+clients use. The Page field `fan_count` may be deprecated on New Pages Experience pages (which return
+`followers_count`), so treat `followers_count` as the main number.
+
+Meta has **no official MCP server or CLI for posting** to Pages, Instagram or Threads. Its public MCP servers are
+Ads, Social Technologies (DevTools: app management), WhatsApp Business and Wearables, and its only CLI is the Ads
+CLI. The social server therefore keeps calling Graph directly. DevTools can help set up an app (use cases,
+permission status, App Review), but it cannot read the Instagram-Login or Threads redirect URIs:
+`advanced_settings.oauth_redirect_uris` is `null` even on an app that has the Threads use case.

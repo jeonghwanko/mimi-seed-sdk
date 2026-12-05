@@ -25,7 +25,8 @@ export interface FacebookConfig {
   pageAccessToken: string;
   pageId: string;
   pageName?: string;      // 표시용 (save 시 자동 채움)
-  expiresAt?: string;     // ISO 8601 — long-lived token 만료일 (issuedAt + 60d)
+  /** ISO 8601 as Meta reported it (debug_token), null = no expiry date, absent = unknown. */
+  expiresAt?: string | null;
 }
 
 export function loadFacebookConfig(options: SocialConfigOptions = {}): FacebookConfig | null {

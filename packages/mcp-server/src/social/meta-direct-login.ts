@@ -1,10 +1,13 @@
-// Broker-free Instagram / Threads browser login with the user's own Meta app.
+// Broker-free Facebook Page / Instagram / Threads browser login with the user's own Meta app.
 //
 // The app secret never leaves this machine: the CLI opens the provider's authorize page, receives the
 // authorization code (from a loopback callback, or from the redirected URL the user pastes back), exchanges it
 // for a short-lived token, upgrades that to a long-lived (~60 day) token, then hands it to the same verified
-// save path the MCP tools use (connectInstagram / connectThreads). Nothing is saved unless that verification
-// succeeds, so a failed login keeps the existing connection.
+// save path the MCP tools use (connectFacebook / connectInstagram / connectThreads). Nothing is saved unless that
+// verification succeeds, so a failed login keeps the existing connection.
+//
+// Facebook ends one step further: the long-lived *User* token is exchanged for the chosen Page's token, which has no
+// expiry date (connectFacebook does that, then records what debug_token says).
 //
 // Two redirect modes, because Meta's rules for loopback redirects are inconsistent across products:
 //   - http://localhost:<port>/<path> (or 127.0.0.1 / [::1]) — a local server catches the callback;
@@ -18,7 +21,8 @@ import { fetchWithTimeout } from '../lib/http.js';
 import { openSystemBrowser } from '../auth/browser.js';
 import { connectInstagram } from '../instagram/setup.js';
 import { connectThreads } from '../threads/setup.js';
-import type { ConnectResult } from '../facebook/setup.js';
+import { connectFacebook, type ConnectResult } from '../facebook/setup.js';
+import { FACEBOOK_GRAPH, FACEBOOK_OAUTH_DIALOG } from '../lib/meta-graph.js';
 import { resolveSocialConfigTarget, type SocialConfigOptions } from './profile-store.js';
 import { isLoopbackRedirect, isValidRedirectUri, type MetaAppConfig, type MetaLoginPlatform } from './meta-app-config.js';
 
@@ -37,25 +41,48 @@ export class MetaDirectLoginError extends Error {
 interface ProviderSpec {
   authorizeUrl: string;
   tokenUrl: string;
+  /** Instagram and Threads take the code exchange as a form POST; Graph documents it as a GET. */
+  tokenMethod: 'POST' | 'GET';
   longLivedUrl: string;
   longLivedGrant: string;
+  /** Query parameter that carries the short-lived token in the long-lived exchange. */
+  longLivedTokenParam: 'access_token' | 'fb_exchange_token';
+  /** Graph's fb_exchange_token also wants client_id. */
+  longLivedNeedsClientId: boolean;
   scopes: string[];
 }
 
 /** Scopes cover what the instagram_* / threads_* tools call: account lookup and publishing. */
 export const META_LOGIN_PROVIDERS: Record<MetaLoginPlatform, ProviderSpec> = {
+  facebook: {
+    authorizeUrl: FACEBOOK_OAUTH_DIALOG,
+    tokenUrl: `${FACEBOOK_GRAPH}/oauth/access_token`,
+    tokenMethod: 'GET',
+    longLivedUrl: `${FACEBOOK_GRAPH}/oauth/access_token`,
+    longLivedGrant: 'fb_exchange_token',
+    longLivedTokenParam: 'fb_exchange_token',
+    longLivedNeedsClientId: true,
+    // business_management: Pages owned by a business portfolio may not appear in /me/accounts without it.
+    scopes: ['pages_show_list', 'pages_manage_posts', 'pages_read_engagement', 'business_management'],
+  },
   instagram: {
     authorizeUrl: 'https://www.instagram.com/oauth/authorize',
     tokenUrl: 'https://api.instagram.com/oauth/access_token',
+    tokenMethod: 'POST',
     longLivedUrl: 'https://graph.instagram.com/access_token',
     longLivedGrant: 'ig_exchange_token',
+    longLivedTokenParam: 'access_token',
+    longLivedNeedsClientId: false,
     scopes: ['instagram_business_basic', 'instagram_business_content_publish'],
   },
   threads: {
     authorizeUrl: 'https://threads.net/oauth/authorize',
     tokenUrl: 'https://graph.threads.net/oauth/access_token',
+    tokenMethod: 'POST',
     longLivedUrl: 'https://graph.threads.net/access_token',
     longLivedGrant: 'th_exchange_token',
+    longLivedTokenParam: 'access_token',
+    longLivedNeedsClientId: false,
     scopes: ['threads_basic', 'threads_content_publish'],
   },
 };
@@ -144,18 +171,21 @@ export async function exchangeCode(platform: MetaLoginPlatform, app: MetaAppConf
   const secrets = [app.appSecret, code];
   let shortLived: string;
   try {
-    const response = await fetchWithTimeout(spec.tokenUrl, {
-      method: 'POST',
-      redirect: 'error',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: app.appId,
-        client_secret: app.appSecret,
-        grant_type: 'authorization_code',
-        redirect_uri: app.redirectUri,
-        code,
-      }).toString(),
-    }, { timeoutMs: 30_000, maxAttempts: 1 });
+    const params = new URLSearchParams({
+      client_id: app.appId,
+      client_secret: app.appSecret,
+      grant_type: 'authorization_code',
+      redirect_uri: app.redirectUri,
+      code,
+    });
+    const response = spec.tokenMethod === 'GET'
+      ? await fetchWithTimeout(`${spec.tokenUrl}?${params}`, { redirect: 'error' }, { timeoutMs: 30_000, maxAttempts: 1 })
+      : await fetchWithTimeout(spec.tokenUrl, {
+        method: 'POST',
+        redirect: 'error',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params.toString(),
+      }, { timeoutMs: 30_000, maxAttempts: 1 });
     const body = await readJson(response, secrets);
     // Instagram has returned both { access_token } and { data: [{ access_token }] }.
     const record = Array.isArray(body.data) && body.data[0] && typeof body.data[0] === 'object'
@@ -170,12 +200,16 @@ export async function exchangeCode(platform: MetaLoginPlatform, app: MetaAppConf
   try {
     const url = new URL(spec.longLivedUrl);
     url.searchParams.set('grant_type', spec.longLivedGrant);
+    if (spec.longLivedNeedsClientId) url.searchParams.set('client_id', app.appId);
     url.searchParams.set('client_secret', app.appSecret);
-    url.searchParams.set('access_token', shortLived);
+    url.searchParams.set(spec.longLivedTokenParam, shortLived);
     const body = await readJson(await fetchWithTimeout(url, { redirect: 'error' }, 30_000), [...secrets, shortLived]);
     const expiresIn = body.expires_in;
-    if (typeof body.access_token !== 'string' || !body.access_token ||
-        typeof expiresIn !== 'number' || !Number.isFinite(expiresIn) || expiresIn <= 0 || expiresIn > MAX_LIFETIME_SECONDS) {
+    if (typeof body.access_token !== 'string' || !body.access_token) throw new MetaDirectLoginError('exchange');
+    // Facebook's lifetime is never used: the Page token it leads to is judged by debug_token. Graph has been seen
+    // to omit expires_in on fb_exchange_token, so only Instagram / Threads require it.
+    if (platform === 'facebook' && expiresIn === undefined) return { accessToken: body.access_token, expiresInSeconds: 0 };
+    if (typeof expiresIn !== 'number' || !Number.isFinite(expiresIn) || expiresIn <= 0 || expiresIn > MAX_LIFETIME_SECONDS) {
       throw new MetaDirectLoginError('exchange');
     }
     return { accessToken: body.access_token, expiresInSeconds: expiresIn };
@@ -262,6 +296,8 @@ export interface MetaDirectLoginOptions extends SocialConfigOptions {
   onUrl?: (url: string) => void;
   /** Paste mode (non-loopback redirect): returns the full redirected URL the user copied. */
   readRedirect?: () => Promise<string>;
+  /** Facebook, when the login can manage several Pages: shown the list, returns the chosen Page ID. */
+  choosePage?: (pageList: string) => Promise<string | undefined>;
 }
 
 export async function connectWithMetaApp(platform: MetaLoginPlatform, options: MetaDirectLoginOptions): Promise<ConnectResult> {
@@ -291,11 +327,31 @@ export async function connectWithMetaApp(platform: MetaLoginPlatform, options: M
   }
 
   const token = await exchangeCode(platform, app, code);
+  if (platform === 'facebook') return await finishFacebook(token.accessToken, app, saveOptions, options.choosePage, code);
   const connect = platform === 'instagram' ? connectInstagram : connectThreads;
   // Resolve the canonical account ID from /me rather than the OAuth user_id (numeric ids can lose precision).
   const connected = await connect(token.accessToken, undefined, true, saveOptions, token.expiresInSeconds);
   // Keep the verifier's own reason (e.g. "not a professional account") — it is the same text the MCP tools show,
   // and the only thing that tells the user what to fix. Scrubbed anyway: it must never echo the token or secret.
   if (!connected.ok) throw new MetaDirectLoginError('validation', scrub(connected.text, [token.accessToken, app.appSecret, code]));
+  return connected;
+}
+
+/** Long-lived User token → the chosen Page's token → verified save (connectFacebook records debug_token's verdict). */
+async function finishFacebook(
+  userToken: string,
+  app: MetaAppConfig,
+  saveOptions: SocialConfigOptions,
+  choosePage: MetaDirectLoginOptions['choosePage'],
+  code: string,
+): Promise<ConnectResult> {
+  const secrets = [userToken, app.appSecret, code];
+  let connected = await connectFacebook(userToken, undefined, { ...saveOptions, inspectWith: app });
+  if (!connected.ok && connected.needsPageChoice) {
+    const pageId = choosePage ? await choosePage(connected.text) : undefined;
+    if (!pageId) throw new MetaDirectLoginError('validation', scrub(connected.text, secrets));
+    connected = await connectFacebook(userToken, pageId, { ...saveOptions, inspectWith: app });
+  }
+  if (!connected.ok) throw new MetaDirectLoginError('validation', scrub(connected.text, secrets));
   return connected;
 }

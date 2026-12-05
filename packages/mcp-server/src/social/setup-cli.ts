@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { socialBrokerBase } from './broker-base.js';
-// mimi-seed-social-auth — Facebook 페이지 / Instagram 계정 연결.
+// mimi-seed-social-auth — Facebook 페이지 / Instagram / Threads 계정 연결.
 //
 // 검증·저장 구현은 facebook/setup.ts · instagram/setup.ts 에 있고, MCP 도구
 // (facebook_save_config / instagram_save_config)와 **같은 코드**를 호출한다.
@@ -22,7 +22,7 @@ import { loadFacebookConfig } from '../facebook/config.js';
 import { loadInstagramConfig } from '../instagram/config.js';
 import { loadThreadsConfig } from '../threads/config.js';
 import { connectFacebook } from '../facebook/setup.js';
-import { connectInstagram } from '../instagram/setup.js';
+import { connectInstagram, refreshInstagramToken } from '../instagram/setup.js';
 import { connectInstagramInBrowser, InstagramLoginError } from '../instagram/browser-login.js';
 import { connectThreads, refreshThreadsToken } from '../threads/setup.js';
 import { connectThreadsInBrowser, ThreadsLoginError } from '../threads/browser-login.js';
@@ -46,12 +46,8 @@ const ko = {
   which: '\n  무엇을 연결할까? [f] Facebook  [i] Instagram  [t] Threads  [a] 전부: ',
 
   fbHeader: '  ── Facebook 페이지 ──',
-  fbHowTo: '  Page Access Token 발급:',
-  fbStep1: '   1. Meta 앱 → Graph API Explorer',
-  fbStep2: '   2. 권한: pages_show_list, pages_manage_posts, pages_read_engagement',
-  fbStep3: '   3. User Token 생성 → /me/accounts 호출 → 그 페이지의 access_token (EAA…)',
-  fbNote: '  (long-lived 토큰 권장. pageId 는 토큰에서 자동 조회돼.)',
-  fbAskToken: '  Page Access Token (EAA…): ',
+  fbManual: '  이미 가진 토큰을 붙여 넣으세요. User 토큰이면 그 페이지의 Page 토큰으로 바꿔 저장합니다.',
+  fbAskToken: '  Page 또는 User 토큰 (EAA…): ',
   fbAskPageId: '  Page ID (선택, 엔터 시 자동 조회): ',
   fbPickPage: '\n  어느 페이지를 쓸까? Page ID: ',
 
@@ -80,12 +76,19 @@ const ko = {
   thAskUserId: '  Threads user ID (선택, 엔터 시 자동 조회): ',
   thExistingAction: '  [Enter/y] 기존 토큰 자동 갱신  [r] 다시 연결  [n] 건너뛰기: ',
   thRefreshing: '  🔄 기존 Threads 토큰 갱신 중...',
+  igRefreshing: '  🔄 기존 Instagram 토큰 갱신 중...',
   thRefreshFallback: '  자동 갱신에 실패했습니다. 다시 연결합니다.',
   profile: (id: string) => `  소셜 프로필: ${id}`,
   invalidArgs: '  사용법: mimi-seed-social-auth [facebook|instagram|threads|all] [--profile <id>] [--manual-token] [--reset-app]',
 
   appHeader: (label: string) => `  🔑 내 Meta 앱으로 ${label} 브라우저 로그인 (서버 없음 — 앱 시크릿은 이 컴퓨터에만 저장)`,
   appSaved: (label: string, id: string) => `  저장된 ${label} 앱 사용: ${id}  (바꾸려면 --reset-app)`,
+  fbAppSteps: [
+    '   1. developers.facebook.com → 앱 → 사용 사례 "페이지의 모든 항목 관리" 추가',
+    '   2. Facebook 로그인 설정 → 유효한 OAuth 리디렉션 URI 에 아래 리디렉션 주소를 그대로 등록',
+    '   3. 앱 설정 → 기본 설정의 **앱 ID / 앱 시크릿** (Meta 앱 자체의 값)',
+    '   4. 앱이 개발 모드면 내 계정에 앱 역할(관리자·개발자)이 있어야 합니다 — 앱을 만든 계정은 이미 관리자',
+  ],
   igAppSteps: [
     '   1. developers.facebook.com → 앱 → 사용 사례 "Instagram에서 메시지 및 콘텐츠 관리"',
     '      → "Instagram 로그인을 통한 API 설정"',
@@ -135,13 +138,8 @@ const en: typeof ko = {
   which: '\n  What do you want to connect? [f] Facebook  [i] Instagram  [t] Threads  [a] all: ',
 
   fbHeader: '  ── Facebook Page ──',
-  fbHowTo: '  Get a Page Access Token:',
-  fbStep1: '   1. Meta app → Graph API Explorer',
-  fbStep2: '   2. Permissions: pages_show_list, pages_manage_posts, pages_read_engagement',
-  fbStep3:
-    "   3. Generate a User Token → call /me/accounts → take that page's access_token (EAA…)",
-  fbNote: '  (A long-lived token is recommended. pageId is looked up from the token.)',
-  fbAskToken: '  Page Access Token (EAA…): ',
+  fbManual: '  Paste a token you already have. A User token is exchanged for that Page\'s Page token before saving.',
+  fbAskToken: '  Page or User token (EAA…): ',
   fbAskPageId: '  Page ID (optional, Enter to look it up): ',
   fbPickPage: '\n  Which page should I use? Page ID: ',
 
@@ -170,12 +168,19 @@ const en: typeof ko = {
   thAskUserId: '  Threads user ID (optional, Enter to look it up): ',
   thExistingAction: '  [Enter/y] refresh current token  [r] reconnect  [n] skip: ',
   thRefreshing: '  🔄 Refreshing the existing Threads token...',
+  igRefreshing: '  🔄 Refreshing the existing Instagram token...',
   thRefreshFallback: '  Automatic refresh failed. Reconnecting.',
   profile: (id: string) => `  Social profile: ${id}`,
   invalidArgs: '  Usage: mimi-seed-social-auth [facebook|instagram|threads|all] [--profile <id>] [--manual-token] [--reset-app]',
 
   appHeader: (label: string) => `  🔑 ${label} browser login with your own Meta app (no server — the app secret stays on this computer)`,
   appSaved: (label: string, id: string) => `  Using the saved ${label} app: ${id}  (change it with --reset-app)`,
+  fbAppSteps: [
+    '   1. developers.facebook.com → your app → add the use case "Manage everything on your Page"',
+    '   2. Facebook Login settings → Valid OAuth Redirect URIs: register the redirect URI below exactly',
+    '   3. App settings → Basic: the **App ID / App secret** (the Meta app\'s own values)',
+    '   4. In development mode your account needs an app role (admin or developer); the account that made the app is already admin',
+  ],
   igAppSteps: [
     '   1. developers.facebook.com → your app → use case "Manage messaging & content on Instagram"',
     '      → "API setup with Instagram login"',
@@ -256,24 +261,24 @@ async function confirmReconnect(label: string, detail: string): Promise<boolean>
   return answer.toLowerCase() === 'y';
 }
 
-async function setupFacebook(profile?: string): Promise<boolean> {
+async function setupFacebook(profile?: string, manualToken = false, resetApp = false): Promise<boolean> {
   console.log('');
   console.log(M.fbHeader);
-  const existing = loadFacebookConfig();
+  const options = { profile };
+  const target = resolveSocialConfigTarget('facebook', options);
+  if (target.profile) console.log(M.profile(target.profile));
+  const existing = loadFacebookConfig(options);
   if (existing && !(await confirmReconnect('Facebook', existing.pageName ?? existing.pageId))) {
     return true;
   }
 
-  console.log(M.fbHowTo);
-  console.log(M.fbStep1);
-  console.log(M.fbStep2);
-  console.log(M.fbStep3);
-  console.log(M.fbNote);
-  console.log('');
+  if (!manualToken) {
+    const direct = await loginWithOwnApp('facebook', options, resetApp);
+    if (direct !== null) return direct;
+  }
 
-  const options = { profile };
-  const target = resolveSocialConfigTarget('facebook', options);
-  if (target.profile) console.log(M.profile(target.profile));
+  console.log(M.fbManual);
+  console.log('');
 
   const token = await ask(M.fbAskToken);
   if (!token) {
@@ -317,7 +322,7 @@ async function loginWithOwnApp(
   options: { profile?: string },
   resetApp: boolean,
 ): Promise<boolean | null> {
-  const label = platform === 'instagram' ? 'Instagram' : 'Threads';
+  const label = platform === 'facebook' ? 'Facebook' : platform === 'instagram' ? 'Instagram' : 'Threads';
   // 파이프로 들어온 입력은 예전처럼 토큰이다 (`printf 'IGAA…' | mimi-seed auth instagram`) — 앱 단계를 건너뛴다.
   if (!process.stdin.isTTY) return null;
   console.log(M.appHeader(label));
@@ -335,7 +340,8 @@ async function loginWithOwnApp(
   if (app) {
     console.log(M.appSaved(label, app.appId));
   } else {
-    for (const line of platform === 'instagram' ? M.igAppSteps : M.thAppSteps) console.log(line);
+    const steps = platform === 'facebook' ? M.fbAppSteps : platform === 'instagram' ? M.igAppSteps : M.thAppSteps;
+    for (const line of steps) console.log(line);
     console.log(M.redirectSuggest(DEFAULT_REDIRECT_URI));
     console.log('');
     const appId = await ask(M.askAppId(label));
@@ -357,6 +363,11 @@ async function loginWithOwnApp(
       app,
       onUrl: (url) => { console.log(M.thUrl); console.log(url); },
       readRedirect: loopback ? undefined : () => ask(M.pastePrompt),
+      choosePage: async (pageList) => {
+        console.log('');
+        console.log(indent(pageList));
+        return (await ask(M.fbPickPage)) || undefined;
+      },
     });
     console.log(indent(result.text));
     // Save the app only once it has produced a verified login, so a typo is never persisted. The account is
@@ -387,7 +398,20 @@ async function setupInstagram(profile?: string, manualToken = false, resetApp = 
   const target = resolveSocialConfigTarget('instagram', options);
   if (target.profile) console.log(M.profile(target.profile));
   const existing = loadInstagramConfig(options);
-  if (existing && !(await confirmReconnect('Instagram', existing.username ?? existing.userId))) {
+  if (existing && existing.accessToken.startsWith('IGAA')) {
+    // Instagram-Login tokens refresh like Threads: offer that first instead of a full reconnect.
+    console.log(M.already('Instagram', existing.username ?? existing.userId));
+    const action = (await ask(M.thExistingAction)).toLowerCase();
+    if (action === 'n') return true;
+    if (action !== 'r') {
+      console.log(M.igRefreshing);
+      const refreshed = await refreshInstagramToken(existing, options);
+      console.log('');
+      console.log(indent(refreshed.text));
+      if (refreshed.ok) return true;
+      console.log(M.thRefreshFallback);
+    }
+  } else if (existing && !(await confirmReconnect('Instagram', existing.username ?? existing.userId))) {
     return true;
   }
 
@@ -524,29 +548,29 @@ async function main() {
 
   let ok = true;
   if (target === 'facebook' || target === 'fb') {
-    ok = await setupFacebook(profile);
+    ok = await setupFacebook(profile, manualToken, resetApp);
   } else if (target === 'instagram' || target === 'ig') {
     ok = await setupInstagram(profile, manualToken, resetApp);
   } else if (target === 'threads' || target === 'th') {
     ok = await setupThreads(profile, manualToken, resetApp);
   } else if (target === 'all' || target === 'meta') {
-    const fb = await setupFacebook(profile);
+    const fb = await setupFacebook(profile, manualToken, resetApp);
     const ig = await setupInstagram(profile, manualToken, resetApp);
     const th = await setupThreads(profile, manualToken, resetApp);
     ok = fb && ig && th;
   } else {
     const which = await ask(M.which);
     const c = which.toLowerCase();
-    if (c === 'f') ok = await setupFacebook(profile);
+    if (c === 'f') ok = await setupFacebook(profile, manualToken, resetApp);
     else if (c === 'i') ok = await setupInstagram(profile, manualToken, resetApp);
     else if (c === 't') ok = await setupThreads(profile, manualToken, resetApp);
     else if (c === 'b') {
       // 기존 b=Facebook+Instagram 동작을 유지한다.
-      const fb = await setupFacebook(profile);
+      const fb = await setupFacebook(profile, manualToken, resetApp);
       const ig = await setupInstagram(profile, manualToken, resetApp);
       ok = fb && ig;
     } else if (c === 'a') {
-      const fb = await setupFacebook(profile);
+      const fb = await setupFacebook(profile, manualToken, resetApp);
       const ig = await setupInstagram(profile, manualToken, resetApp);
       const th = await setupThreads(profile, manualToken, resetApp);
       ok = fb && ig && th;

@@ -24,7 +24,9 @@ const M = catalog(
 export interface InstagramConfig {
   accessToken: string;
   userId: string;        // Instagram Business Account ID
-  expiresAt?: string;    // ISO 8601 — long-lived token 만료일 (issuedAt + 60d)
+  expiresAt?: string;    // ISO 8601 — long-lived token 만료일 (issuedAt + expires_in)
+  /** When this token was issued or last refreshed. Meta refuses to refresh a token younger than 24 hours. */
+  issuedAt?: string;
   username?: string;     // 표시용 (save 시 자동 채움)
 }
 

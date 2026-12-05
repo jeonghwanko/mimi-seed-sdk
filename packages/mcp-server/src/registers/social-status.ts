@@ -3,6 +3,7 @@ import type { ToolRegistrar } from '../lib/tool-registrar.js';
 import { ensureFreshAccessToken, getStoredTokens, youtubeUploadProfiles } from '../auth/google-auth.js';
 import { summarizeGrantedDomains } from '../auth/scopes.js';
 import { loadFacebookConfig } from '../facebook/config.js';
+import { inspectFacebookToken } from '../facebook/token-inspect.js';
 import { loadInstagramConfig } from '../instagram/config.js';
 import { loadThreadsConfig } from '../threads/config.js';
 import { loadTikTokBusinessConfig } from '../tiktok-business/config.js';
@@ -28,6 +29,8 @@ const S = catalog(
       `⚠️  ${padded} — ${days}일 후 만료 (${detail}) → ${fix}`,
     metaUnknown: (padded: string, detail: string) => `⚠️  ${padded} — 설정됨, 만료일 미상 (${detail}) → 계정 조회 도구로 검증`,
     metaOk: (padded: string, detail: string, days: number | undefined) => `✅ ${padded} — 연결됨 (${detail}, ${days}일 남음)`,
+    metaNoExpiry: (padded: string, detail: string) => `✅ ${padded} — 연결됨 (${detail}, 만료일 없음)`,
+    metaInvalid: (padded: string, fix: string) => `❌ ${padded} — Meta가 토큰을 무효로 판정 (debug_token) → ${fix}`,
     tiktokMissing: '❌ TikTok Business    — 미설정 → mimi-seed auth tiktok  (선택)',
     tiktokRefreshExpired: (openId: string) => `❌ TikTok Business    — refresh token 만료 (${openId}) → mimi-seed auth tiktok`,
     tiktokAccessExpired: (openId: string) => `⚠️  TikTok Business    — 연결됨, 다음 호출에서 access token 자동 갱신 (${openId})`,
@@ -49,6 +52,8 @@ const S = catalog(
       `⚠️  ${padded} — expires in ${days} day(s) (${detail}) → ${fix}`,
     metaUnknown: (padded: string, detail: string) => `⚠️  ${padded} — set up, expiry unknown (${detail}) → verify with the account lookup tool`,
     metaOk: (padded: string, detail: string, days: number | undefined) => `✅ ${padded} — connected (${detail}, ${days} day(s) left)`,
+    metaNoExpiry: (padded: string, detail: string) => `✅ ${padded} — connected (${detail}, no expiry date)`,
+    metaInvalid: (padded: string, fix: string) => `❌ ${padded} — Meta reports the token as invalid (debug_token) → ${fix}`,
     tiktokMissing: '❌ TikTok Business    — not set up → mimi-seed auth tiktok  (optional)',
     tiktokRefreshExpired: (openId: string) => `❌ TikTok Business    — refresh token expired (${openId}) → mimi-seed auth tiktok`,
     tiktokAccessExpired: (openId: string) => `⚠️  TikTok Business    — connected; the access token refreshes automatically on the next call (${openId})`,
@@ -66,14 +71,22 @@ const S = catalog(
 
 const { version: PKG_VERSION } = JSON.parse(readPackageRootText('package.json')) as { version: string };
 
-function renderMetaConnection(label: string, config: { expiresAt?: string } | null, detail: string, fix: string): string {
+/** `refresh` is the tool that renews the token in place, when the platform has one; it beats a full reconnect. */
+function renderMetaConnection(
+  label: string,
+  config: { expiresAt?: string | null } | null,
+  detail: string,
+  fix: string,
+  refresh?: string,
+): string {
   const padded = label.padEnd(18);
   const m = S();
   if (!config) return m.metaMissing(padded, fix);
   const freshness = metaTokenFreshness(config.expiresAt);
   if (freshness.state === 'expired') return m.metaExpired(padded, fix);
-  if (freshness.state === 'expiring') return m.metaExpiring(padded, freshness.daysRemaining, detail, fix);
+  if (freshness.state === 'expiring') return m.metaExpiring(padded, freshness.daysRemaining, detail, refresh ?? fix);
   if (freshness.state === 'unknown') return m.metaUnknown(padded, detail);
+  if (freshness.state === 'no-expiry') return m.metaNoExpiry(padded, detail);
   return m.metaOk(padded, detail, freshness.daysRemaining);
 }
 
@@ -104,9 +117,20 @@ export function registerSocialStatusTools(server: ToolRegistrar) {
           lines.push(`❌ ${label.padEnd(17)} — ${error instanceof Error ? error.message : String(error)}`);
         }
       };
-      socialLine('Facebook', () => {
+      // Facebook: ask Meta when the user's app is saved — a Page token with no expiry date can still be revoked.
+      let fbVerdict: Awaited<ReturnType<typeof inspectFacebookToken>> = null;
+      try {
         const fb = loadFacebookConfig();
-        return renderMetaConnection('Facebook', fb, `pageId: ${fb?.pageId ?? ''}`, 'mimi-seed auth facebook');
+        // Short and single-shot: a slow Graph must not hold up the whole status report.
+        if (fb) fbVerdict = await inspectFacebookToken(fb.pageAccessToken, undefined, { timeoutMs: 10_000, maxAttempts: 1 });
+      } catch {
+        // A failed live check leaves the saved expiry as the answer; a broken profile is reported by socialLine below.
+      }
+      socialLine('Facebook', () => {
+        const config = loadFacebookConfig();
+        if (config && fbVerdict && !fbVerdict.isValid) return m.metaInvalid('Facebook'.padEnd(18), 'mimi-seed auth facebook');
+        const live = config && fbVerdict ? { ...config, expiresAt: fbVerdict.expiresAt } : config;
+        return renderMetaConnection('Facebook', live, `pageId: ${config?.pageId ?? ''}`, 'mimi-seed auth facebook');
       });
       socialLine('Instagram', () => {
         const igTarget = resolveSocialConfigTarget('instagram');
@@ -116,6 +140,9 @@ export function registerSocialStatusTools(server: ToolRegistrar) {
           ig,
           `${igTarget.profile ? `profile: ${igTarget.profile}, ` : ''}userId: ${ig?.userId ?? ''}`,
           `mimi-seed auth instagram${igTarget.profile ? ` --profile ${igTarget.profile}` : ''}`,
+          ig?.accessToken.startsWith('IGAA')
+            ? `instagram_refresh_token${igTarget.profile ? `(profile="${igTarget.profile}")` : ''}`
+            : undefined,
         );
       });
       socialLine('Threads', () => {
@@ -126,6 +153,7 @@ export function registerSocialStatusTools(server: ToolRegistrar) {
           threads,
           `${threadsTarget.profile ? `profile: ${threadsTarget.profile}, ` : ''}userId: ${threads?.userId ?? ''}`,
           `mimi-seed auth threads${threadsTarget.profile ? ` --profile ${threadsTarget.profile}` : ''}`,
+          `threads_refresh_token${threadsTarget.profile ? `(profile="${threadsTarget.profile}")` : ''}`,
         );
       });
 
