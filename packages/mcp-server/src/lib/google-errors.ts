@@ -3,6 +3,7 @@
 // 인식 못 한 에러는 원본을 그대로 보존한다.
 
 import { catalog } from '#core/lang.js';
+import type { AuthCaller } from './auth-caller.js';
 
 const M = catalog(
   {
@@ -16,6 +17,11 @@ const M = catalog(
       '❌ 이미 사용 중인 ID예요 (GCP 프로젝트 ID는 전역에서 유일해야 함).\n→ 다른 projectId로 다시 시도하거나, firebase_get_project 로 소유권을 확인하세요.',
     notFound: '❌ 프로젝트/리소스를 찾을 수 없어요.\n→ firebase_list_projects 로 유효한 projectId를 확인하세요.',
     forbidden: '❌ 권한 부족 — 이 Google 계정이 해당 프로젝트에 접근 권한이 있는지 확인하세요.',
+    reason: (detail: string) => `Google 사유: ${detail}`,
+    callerSa: (email: string) => `호출 계정: 서비스 계정 ${email}`,
+    callerSaUnknown: '호출 계정: 서비스 계정 (이메일 모름)',
+    callerOauth: (email: string) => `호출 계정: Google 로그인 ${email} (OAuth)`,
+    callerOauthUnknown: '호출 계정: Google 로그인 계정 (OAuth, 이메일 모름)',
   },
   {
     reauth: 'Sign in again in a terminal:\n  npx -y @yoonion/mimi-seed-mcp mimi-seed-auth',
@@ -28,6 +34,11 @@ const M = catalog(
       '❌ This ID is already in use (GCP project IDs must be globally unique).\n→ Try again with a different projectId, or check ownership with firebase_get_project.',
     notFound: '❌ Project/resource not found.\n→ Check for a valid projectId with firebase_list_projects.',
     forbidden: '❌ Insufficient permissions — check that this Google account has access to the project.',
+    reason: (detail: string) => `Google reason: ${detail}`,
+    callerSa: (email: string) => `Called as: service account ${email}`,
+    callerSaUnknown: 'Called as: a service account (email unknown)',
+    callerOauth: (email: string) => `Called as: Google sign-in ${email} (OAuth)`,
+    callerOauthUnknown: 'Called as: the signed-in Google account (OAuth, email unknown)',
   },
 );
 
@@ -100,6 +111,30 @@ export function withCause(err: Error, cause: unknown): Error {
   return err;
 }
 
+/** "호출 계정: …" 한 줄. caller 가 없으면 undefined. */
+export function callerLine(caller?: AuthCaller): string | undefined {
+  if (!caller) return undefined;
+  const m = M();
+  if (caller.kind === 'service-account') return caller.email ? m.callerSa(caller.email) : m.callerSaUnknown;
+  return caller.email ? m.callerOauth(caller.email) : m.callerOauthUnknown;
+}
+
+/**
+ * Google API 가 꺼져 있을 때의 안내(활성화 링크 포함). 어떤 문구로 판정할지는 호출자가 정한다 —
+ * Play 는 "is disabled" 처럼 넓은 문구가 앱/상품 상태 에러와 겹치므로 더 좁게 본다.
+ */
+export function apiDisabledMessage(text: string): string {
+  const url = extractActivationUrl(text);
+  return [M().apiDisabled, url ? M().activate(url) : M().activateInConsole].join('\n');
+}
+
+/** API 비활성화 판정에 쓸 텍스트 — Gaxios message 에 없으면 response.data 의 실제 사유에 들어 있다. */
+export function errorSearchText(e: unknown): string {
+  const detail = googleErrorDetail(e);
+  const text = rawMessage(e);
+  return detail && !text.includes(detail) ? `${text}\n${detail}` : text;
+}
+
 /**
  * 일부 호출자(예: firebase_create_project)는 "이미 부분적으로 완료된 작업이 있다"는
  * 사실을 에러 객체에 `partialFailureNote`로 남겨둔다 — 어떤 분기로 친절화되든
@@ -114,27 +149,16 @@ function withPartialNote(e: unknown, message: string): string {
  * Firebase / GCP 에러를 친절 메시지로 변환. 신규 사용자가 가장 자주 만나는
  * 'API 미활성화 / 프로젝트 없음 / billing / 권한' 케이스에 다음 행동을 붙인다.
  */
-export function friendlyGoogleError(e: unknown): Error {
+export function friendlyGoogleError(e: unknown, caller?: AuthCaller): Error {
   const text = rawMessage(e);
   const status = extractHttpStatus(e);
 
   const reauth = authReauthMessage(text);
   if (reauth) return withCause(new Error(withPartialNote(e, reauth)), e);
 
-  if (/SERVICE_DISABLED|has not been used in project|is disabled|accessNotConfigured/i.test(text)) {
-    const url = extractActivationUrl(text);
-    return withCause(
-      new Error(
-        withPartialNote(
-          e,
-          [
-            M().apiDisabled,
-            url ? M().activate(url) : M().activateInConsole,
-          ].join('\n'),
-        ),
-      ),
-      e,
-    );
+  const searchText = errorSearchText(e);
+  if (/SERVICE_DISABLED|has not been used in project|is disabled|accessNotConfigured/i.test(searchText)) {
+    return withCause(new Error(withPartialNote(e, apiDisabledMessage(searchText))), e);
   }
   if (/BILLING_DISABLED|billing.*(disabled|not enabled|required)/i.test(text)) {
     return withCause(
@@ -161,10 +185,10 @@ export function friendlyGoogleError(e: unknown): Error {
     );
   }
   if (status === 403 || /PERMISSION_DENIED|forbidden|permission/i.test(text)) {
-    return withCause(
-      new Error(withPartialNote(e, M().forbidden)),
-      e,
-    );
+    // 고정 문구만 내면 "권한 없음"과 실제 원인을 구분할 수 없다 — Google 사유와 호출 주체를 함께 싣는다.
+    const detail = googleErrorDetail(e);
+    const lines = [M().forbidden, detail ? M().reason(detail) : '', callerLine(caller) ?? ''];
+    return withCause(new Error(withPartialNote(e, lines.filter((l) => l !== '').join('\n'))), e);
   }
   const note = (e as { partialFailureNote?: string } | null | undefined)?.partialFailureNote;
   if (note) return withCause(new Error(`${note}\n\n${text}`), e);

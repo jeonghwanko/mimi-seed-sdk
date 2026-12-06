@@ -6,10 +6,11 @@ import * as ga4Raw from '../ga4/tools.js';
 import { requireAuth } from '../helpers.js';
 import { friendlyGoogleError } from '../lib/google-errors.js';
 import { wrapDomain } from '../lib/wrap-domain.js';
+import { describeAuthCaller } from '../lib/auth-caller.js';
 import { jsonResult } from '../lib/mcp-response.js';
 import { previewWhen, unconfirmed } from '../lib/audit-log.js';
 
-const ga4 = wrapDomain(ga4Raw, (err) => friendlyGoogleError(err));
+const ga4 = wrapDomain(ga4Raw, (err, args) => friendlyGoogleError(err, describeAuthCaller(args[0])));
 
 const PROPERTY_DESC = "GA4 property ID — '123456789' 또는 'properties/123456789'";
 const profile = z.string().regex(GOOGLE_PROFILE_ID).optional().describe('Google 로그인 프로필. 생략하면 기본 계정을 사용.');

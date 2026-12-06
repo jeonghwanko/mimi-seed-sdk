@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { friendlyGoogleError, extractHttpStatus, authReauthMessage, googleErrorDetail } from '../lib/google-errors.js';
 import { friendlyPlayError } from '../playstore/errors.js';
+import { describeAuthCaller } from '../lib/auth-caller.js';
 
 describe('extractHttpStatus', () => {
   it('reads e.code (number)', () => {
@@ -108,5 +109,75 @@ describe('friendlyPlayError', () => {
   it('preserves domain error', () => {
     const orig = new Error('production 트랙에 릴리스가 없어');
     expect(friendlyPlayError(orig)).toBe(orig);
+  });
+});
+
+describe('403 names the caller', () => {
+  const SA = 'play-ci@example-project.iam.gserviceaccount.com';
+  const denied = { code: 403, response: { data: { error: { message: 'The caller does not have permission' } } } };
+
+  it('Play: default-SA fallback says so, names the email, and points at per-package registration', () => {
+    const m = friendlyPlayError(denied, 'com.example.newapp', { kind: 'service-account', email: SA, source: 'default' }).message;
+    expect(m).toContain('The caller does not have permission');
+    expect(m).toContain(SA);
+    expect(m).toContain('com.example.newapp');
+    expect(m).toContain('playstore_register_service_account');
+    // checklist step 2 names the actual account instead of "the service account email"
+    expect(m.split('\n').some((l) => l.startsWith('2.') && l.includes(SA))).toBe(true);
+  });
+  it('Play: per-package SA is labelled as such, without the fallback hint', () => {
+    const m = friendlyPlayError(denied, 'com.example.app', { kind: 'service-account', email: SA, source: 'package' }).message;
+    expect(m).toContain(SA);
+    expect(m).not.toContain('playstore_register_service_account');
+  });
+  it('Play: OAuth caller is named', () => {
+    const m = friendlyPlayError(denied, 'com.example.app', { kind: 'oauth', email: 'dev@example.com' }).message;
+    expect(m).toContain('dev@example.com');
+    expect(m).toContain('OAuth');
+  });
+  it('Play: no caller keeps the old message shape', () => {
+    const m = friendlyPlayError(denied, 'com.example.app').message;
+    expect(m).toContain('Users and permissions');
+    expect(m).not.toContain('OAuth');
+  });
+  it('Play: a disabled API is not reported as a permission problem', () => {
+    const url = 'https://console.developers.google.com/apis/api/androidpublisher.googleapis.com/overview?project=123';
+    const e = {
+      code: 403,
+      message: 'Request failed',
+      response: { data: { error: {
+        message: `Google Play Android Developer API has not been used in project 123 before or it is disabled. Enable it by visiting ${url} then retry.`,
+        errors: [{ reason: 'accessNotConfigured' }],
+      } } },
+    };
+    const m = friendlyPlayError(e, 'com.example.app', { kind: 'service-account', email: SA, source: 'default' }).message;
+    expect(m).toContain(url);
+    expect(m).toContain(SA);
+    expect(m).not.toContain('Users and permissions');
+  });
+  it('Play: "is disabled" alone (app/product state) stays on the 403 path', () => {
+    const e = { code: 403, response: { data: { error: { message: 'This subscription is disabled' } } } };
+    expect(friendlyPlayError(e).message).toContain('Users and permissions');
+  });
+  it('Google: 403 carries the Google reason and the caller, not just "insufficient permissions"', () => {
+    const m = friendlyGoogleError(denied, { kind: 'oauth', email: 'dev@example.com' }).message;
+    expect(m).toContain('The caller does not have permission');
+    expect(m).toContain('dev@example.com');
+  });
+});
+
+describe('describeAuthCaller', () => {
+  it('service-account JWT -> its client email', () => {
+    const jwt = { email: 'sa@example-project.iam.gserviceaccount.com', key: 'k', getAccessToken: () => undefined };
+    expect(describeAuthCaller(jwt)).toEqual({ kind: 'service-account', email: 'sa@example-project.iam.gserviceaccount.com' });
+  });
+  it('OAuth client -> email from id_token', () => {
+    const payload = Buffer.from(JSON.stringify({ email: 'dev@example.com' })).toString('base64url');
+    const oauth = { credentials: { id_token: `h.${payload}.s` }, getAccessToken: () => undefined };
+    expect(describeAuthCaller(oauth)).toEqual({ kind: 'oauth', email: 'dev@example.com' });
+  });
+  it('not an auth client -> undefined', () => {
+    expect(describeAuthCaller('com.example.app')).toBeUndefined();
+    expect(describeAuthCaller({ packageName: 'x' })).toBeUndefined();
   });
 });
