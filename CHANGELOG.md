@@ -18,6 +18,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.35.3] - 2026-12-06
+
 ### Fixed
 
 - A `403` from Google Play, Firebase or GA4 now says which account made the call: the service account's email or your Google sign-in. Play also says whether the service account was the one registered for that app or the default one. A newly added app with no service account of its own is called with the default one (usually registered for another app and not invited to this one), and the message now says so and tells you what to do.
