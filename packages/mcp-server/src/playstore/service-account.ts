@@ -11,7 +11,8 @@ const M = catalog(
   {
     reason: (detail: string) => `Google 사유: ${detail}`,
     who: (email: string, project: string) => `서비스 계정 ${email} (GCP 프로젝트 ${project})`,
-    disabled: (who: string) => `${who}의 GCP 프로젝트에 Google Play Android Developer API가 꺼져 있어요.`,
+    disabled: (email: string, project: string) =>
+      `GCP 프로젝트 ${project}(서비스 계정 ${email} 소속)에 Google Play Android Developer API가 꺼져 있어요.`,
     denied: (who: string, email: string) =>
       `${who}로 인증은 됐지만 권한이 없어요. Google Play Console → 사용자 및 권한에서 ${email}을 초대하고, 이 앱에 "View financial data, orders, and cancellation survey responses" 권한을 주세요.`,
     notFound: (packageName: string) => `패키지 "${packageName}"를 찾을 수 없거나 이 개발자 계정 소유가 아니에요.`,
@@ -19,7 +20,8 @@ const M = catalog(
   {
     reason: (detail: string) => `Google reason: ${detail}`,
     who: (email: string, project: string) => `service account ${email} (GCP project ${project})`,
-    disabled: (who: string) => `The Google Play Android Developer API is not enabled in the GCP project of ${who}.`,
+    disabled: (email: string, project: string) =>
+      `The Google Play Android Developer API is not enabled in GCP project ${project} (which service account ${email} belongs to).`,
     denied: (who: string, email: string) =>
       `${who} authenticated but lacks permission. In Google Play Console → Users and permissions, invite ${email} and grant "View financial data, orders, and cancellation survey responses" on the app.`,
     notFound: (packageName: string) => `package "${packageName}" not found or not owned by this developer account.`,
@@ -100,7 +102,7 @@ export async function verifyServiceAccountJson(
     const searchText = errorSearchText(err);
     // API 비활성화도 403 으로 온다 — 재무 권한 안내보다 먼저 가른다 (Play 에선 "is disabled" 는 앱 상태와 겹쳐 제외).
     if (/SERVICE_DISABLED|has not been used in project|accessNotConfigured/i.test(searchText)) {
-      hint += ` — ${m.disabled(who)}\n${apiDisabledMessage(searchText)}`;
+      hint += ` — ${m.disabled(parsed.client_email!, parsed.project_id!)}\n${apiDisabledMessage(searchText)}`;
     } else if (httpStatus === 401 || httpStatus === 403) {
       hint += ` — ${m.denied(who, parsed.client_email!)}`;
     } else if (httpStatus === 404) {

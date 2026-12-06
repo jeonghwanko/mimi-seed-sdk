@@ -37,6 +37,7 @@ describe('verifyServiceAccountJson API stage', () => {
     expect(m).toContain('example-project');
     expect(m).toContain(url);
     expect(m).not.toContain('View financial data');
+    expect(m.match(/GCP project/g)?.length).toBe(1); // project named once, not twice
   });
   it('403 -> names the SA and project and says to invite that email', async () => {
     list.mockRejectedValue(fail(403, 'The caller does not have permission'));

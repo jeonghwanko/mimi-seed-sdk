@@ -158,12 +158,12 @@ export function friendlyGoogleError(e: unknown, caller?: AuthCaller): Error {
   const reauth = authReauthMessage(text);
   if (reauth) return withCause(new Error(withPartialNote(e, reauth)), e);
 
-  // 구체적 토큰은 중첩된 Google 사유까지 보고, 넓은 "is disabled" 는 예전처럼 raw 메시지에만 건다 —
-  // 세부 사유에까지 걸면 결제 비활성화 같은 다른 에러가 "API 꺼짐"으로 잘못 분류된다.
+  // 판정 순서: API 꺼짐의 구체적 토큰(중첩 Google 사유까지) → 결제 → 넓은 "is disabled"(raw 메시지만).
+  // "Billing account … is disabled" 가 넓은 패턴에 먼저 걸리면 결제 안내 대신 "API를 켜세요"가 나간다.
   const searchText = errorSearchText(e);
-  if (/SERVICE_DISABLED|has not been used in project|accessNotConfigured/i.test(searchText) || /is disabled/i.test(text)) {
-    return withCause(new Error(withPartialNote(e, apiDisabledMessage(searchText, googleErrorDetail(e)))), e);
-  }
+  const apiDisabled = () =>
+    withCause(new Error(withPartialNote(e, apiDisabledMessage(searchText, googleErrorDetail(e)))), e);
+  if (/SERVICE_DISABLED|has not been used in project|accessNotConfigured/i.test(searchText)) return apiDisabled();
   if (/BILLING_DISABLED|billing.*(disabled|not enabled|required)/i.test(text)) {
     return withCause(
       new Error(
@@ -172,6 +172,7 @@ export function friendlyGoogleError(e: unknown, caller?: AuthCaller): Error {
       e,
     );
   }
+  if (/is disabled/i.test(text)) return apiDisabled();
   if (/ALREADY_EXISTS|already exists|already in use/i.test(text)) {
     return withCause(
       new Error(

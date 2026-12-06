@@ -206,3 +206,16 @@ describe('review follow-ups', () => {
     expect(m).not.toContain('API가 비활성화');
   });
 });
+
+describe('re-review follow-ups', () => {
+  it('a billing message containing "is disabled" gets billing guidance, not "API disabled"', () => {
+    const e = Object.assign(new Error('Billing account for project 123 is disabled in state closed'), { code: 403 });
+    const m = friendlyGoogleError(e).message;
+    expect(m).toContain('결제');
+    expect(m).not.toContain('API가 비활성화');
+  });
+  it('a non-billing "is disabled" still reports a disabled API', () => {
+    const m = friendlyGoogleError(new Error('Firebase Management API is disabled')).message;
+    expect(m).toContain('API가 비활성화');
+  });
+});
