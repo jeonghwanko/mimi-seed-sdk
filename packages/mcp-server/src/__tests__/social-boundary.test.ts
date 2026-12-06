@@ -19,6 +19,7 @@ const SOCIAL_PATHS = [
   'tiktok-business/',
   'crosspost/',
   'lib/meta-auth.ts',
+  'lib/meta-graph.ts',
   'registers/facebook.ts',
   'registers/instagram.ts',
   'registers/threads.ts',
