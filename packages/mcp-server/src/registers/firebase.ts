@@ -6,6 +6,7 @@ import { requireAuth } from '../helpers.js';
 import { CLOUD_PLATFORM_SCOPE } from '../auth/scopes.js';
 import { friendlyGoogleError } from '../lib/google-errors.js';
 import { wrapDomain } from '../lib/wrap-domain.js';
+import { describeAuthCaller } from '../lib/auth-caller.js';
 import { jsonResult, textResult } from '../lib/mcp-response.js';
 import { getRemoteConfigOverview } from '../firebase/remote-config.js';
 import { catalog } from '#core/lang.js';
@@ -30,7 +31,7 @@ const M = catalog(
 // 모든 firebase tools 호출을 친절 에러로 감싸는 프록시 — 17개 핸들러에 개별
 // try/catch 없이 raw GaxiosError(API 미활성화/프로젝트 없음/billing/권한)를
 // "다음에 뭘 할지" 메시지로 변환. 비-Promise 반환은 그대로 통과.
-const firebase = wrapDomain(firebaseRaw, (err) => friendlyGoogleError(err));
+const firebase = wrapDomain(firebaseRaw, (err, args) => friendlyGoogleError(err, describeAuthCaller(args[0])));
 
 export function registerFirebaseTools(server: ToolRegistrar) {
   server.tool(

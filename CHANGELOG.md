@@ -18,6 +18,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- A `403` from Google Play, Firebase or GA4 now says which account made the call: the service account's email or your Google sign-in. Play also says whether the service account was the one registered for that app or the default one. A newly added app with no service account of its own is called with the default one (usually registered for another app and not invited to this one), and the message now says so and tells you what to do.
+- A Google API that is turned off also comes back as `403`. It is now reported as a disabled API with its activation link and Google's reason, instead of a permissions checklist.
+- Firebase and GA4 `403`s show Google's own reason instead of a generic "insufficient permissions" line. A billing error that mentions "is disabled" gets billing guidance instead of "enable the API".
+- `playstore_verify_service_account` names the service account and its GCP project, separates "API turned off" from "permission missing", and answers in your language.
+
+### Tool changes
+
+- none
+
 ## [0.35.2] - 2026-12-06
 
 ### Added

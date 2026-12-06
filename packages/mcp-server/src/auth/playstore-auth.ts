@@ -74,6 +74,16 @@ export function getServiceAccountJson(packageName?: string): string | null {
 }
 
 /**
+ * 이 패키지 전용 SA 파일이 등록돼 있는지. 에러 안내용 — 잘못된 패키지명이면 false(throw 하지 않음).
+ * getServiceAccountJson 이 전용 SA 가 있으면 그것을, 없으면 기본(레거시) SA 를 쓰므로,
+ * SA 로 호출됐는데 이게 false 면 그 호출은 기본 SA 로 나간 것이다.
+ */
+export function hasPackageServiceAccount(packageName: string): boolean {
+  if (!isValidAndroidPackageName(packageName)) return false;
+  return fs.existsSync(serviceAccountPathForPackage(packageName));
+}
+
+/**
  * 레거시 호환 — 단일 SA 저장 (default).
  */
 export function saveServiceAccountJson(json: string): void {

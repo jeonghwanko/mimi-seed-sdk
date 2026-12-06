@@ -69,14 +69,26 @@ outbound calls in them so the user sees *why*, not a stack trace:
 
 | Function (file) | Use for |
 |---|---|
-| `friendlyGoogleError(e)` — `lib/google-errors.ts` | any `googleapis` call (Firebase, AdMob, IAM, BigQuery, GA4, GSC, Ads) |
-| `friendlyPlayError(e, packageName?)` — `playstore/errors.ts` | Play Developer API calls — adds Play-specific reasons (app state, policy, draft-app track) on top of the Google one |
+| `friendlyGoogleError(e, caller?)` — `lib/google-errors.ts` | any `googleapis` call (Firebase, AdMob, IAM, BigQuery, GA4, GSC, Ads) |
+| `friendlyPlayError(e, packageName?, caller?)` — `playstore/errors.ts` | Play Developer API calls — adds Play-specific reasons (app state, policy, draft-app track) on top of the Google one |
 | `friendlyAppStoreError(status, body)` — `appstore/errors.ts` | ASC REST responses |
 | `metaApiError(platform, status, message, code?)` — `lib/meta-auth.ts` | Meta token expiry/revocation and safe recovery commands |
 
 Supporting helpers in `lib/google-errors.ts`: `extractHttpStatus(e)`, `rawMessage(e)`, `googleErrorDetail(e)`
-(pulls the nested Google reason), `authReauthMessage(text)` (detects expired-token text → re-auth hint), and
-`withCause(err, cause)`.
+(pulls the nested Google reason), `authReauthMessage(text)` (detects expired-token text → re-auth hint),
+`callerLine(caller)`, `apiDisabledMessage(text)`, and `withCause(err, cause)`.
+
+### Every 403 names who made the call
+
+A `403` that doesn't say *which* principal was denied can't be diagnosed. The `wrapDomain` translators for Play,
+Firebase, and GA4 read the caller from the auth object the call actually used (`args[0]`) — never by re-running
+credential resolution, so the two can't drift: `describeAuthCaller(auth)` (`lib/auth-caller.ts`) gives the
+service-account email or the OAuth sign-in, and `describePlayCaller(auth, packageName)` (`playstore/caller.ts`)
+adds which SA file it came from. The case this exists for: a newly added app has no
+`play-service-accounts/<packageName>.json`, so `requirePlayStoreAuth` silently falls back to the **default** SA
+— registered for some other app and not invited to this one. The message now says so and names the email.
+A disabled API (`SERVICE_DISABLED` / `accessNotConfigured`) also arrives as `403`; both translators check it
+first (Play with a narrower pattern — a bare "is disabled" is app/product state there).
 
 ### Why `friendlyPlayError` carries the raw reason — the `403` trap
 
