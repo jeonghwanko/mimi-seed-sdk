@@ -1,7 +1,7 @@
 // The 403 caller line is only useful if it is wired to the auth object the call really used.
 // These tests go through a real google-auth-library JWT and the wrapped `playstore` proxy, so an
 // args[0]/args[1] convention mismatch shows up here rather than as a silently missing line.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -30,6 +30,7 @@ const jwt = () => newJWT({ email: SA, key: 'not-a-real-key', scopes: [] });
 const saDir = path.join(home, '.mimi-seed', 'play-service-accounts');
 
 beforeEach(() => fs.rmSync(saDir, { recursive: true, force: true }));
+afterAll(() => fs.rmSync(home, { recursive: true, force: true }));
 
 describe('describePlayCaller with a real JWT', () => {
   it('no per-package SA file -> default source', () => {

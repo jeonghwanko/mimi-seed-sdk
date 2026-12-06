@@ -181,3 +181,28 @@ describe('describeAuthCaller', () => {
     expect(describeAuthCaller({ packageName: 'x' })).toBeUndefined();
   });
 });
+
+describe('review follow-ups', () => {
+  const disabledNoUrl = {
+    code: 403,
+    message: 'Request failed with status code 403',
+    response: { data: { error: { message: 'Google Play Developer Reporting API has not been used in project 123', errors: [{ reason: 'accessNotConfigured' }] } } },
+  };
+  it('Play disabled-API message keeps the Google reason (names the API when no link is present)', () => {
+    expect(friendlyPlayError(disabledNoUrl).message).toContain('Google Play Developer Reporting API');
+  });
+  it('Google disabled-API message keeps the Google reason too', () => {
+    expect(friendlyGoogleError(disabledNoUrl).message).toContain('Google Play Developer Reporting API');
+  });
+  it('Play disabled-API: no service-account advice when the caller is known to be OAuth', () => {
+    const sa = friendlyPlayError(disabledNoUrl, 'com.example.app', { kind: 'service-account', email: 'sa@example-project.iam.gserviceaccount.com', source: 'package' }).message;
+    const oauth = friendlyPlayError(disabledNoUrl, 'com.example.app', { kind: 'oauth', email: 'dev@example.com' }).message;
+    const saOnlyLines = sa.split('\n').filter((l) => !oauth.split('\n').includes(l) && !l.includes('sa@'));
+    expect(saOnlyLines.length).toBe(1); // only the "enable it in the SA's GCP project" line differs
+  });
+  it('a broad "is disabled" in the nested detail alone no longer turns billing into "API disabled"', () => {
+    const e = Object.assign(new Error('Request failed with status code 403'), { code: 403, response: { data: { error: { message: 'BILLING_DISABLED: Billing account for project is disabled' } } } });
+    const m = friendlyGoogleError(e).message;
+    expect(m).not.toContain('API가 비활성화');
+  });
+});

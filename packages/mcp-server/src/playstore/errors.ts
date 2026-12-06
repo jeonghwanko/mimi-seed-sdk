@@ -107,7 +107,12 @@ export function friendlyPlayError(e: unknown, packageName?: string, caller?: Pla
   // 에러와 겹쳐서 Play 에서는 쓰지 않는다.
   const searchText = errorSearchText(e);
   if (/SERVICE_DISABLED|has not been used in project|accessNotConfigured/i.test(searchText)) {
-    const lines = [apiDisabledMessage(searchText), callerSummary(caller, packageName) ?? '', M().apiDisabledWhere];
+    const lines = [
+      apiDisabledMessage(searchText, googleErrorDetail(e)),
+      callerSummary(caller, packageName) ?? '',
+      // OAuth 로 호출한 게 확실하면 서비스 계정 프로젝트 안내는 맞지 않는다.
+      caller?.kind === 'oauth' ? '' : M().apiDisabledWhere,
+    ];
     return withCause(new Error(lines.filter((l) => l !== '').join('\n')), e);
   }
 

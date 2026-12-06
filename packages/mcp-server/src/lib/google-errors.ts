@@ -123,9 +123,11 @@ export function callerLine(caller?: AuthCaller): string | undefined {
  * Google API 가 꺼져 있을 때의 안내(활성화 링크 포함). 어떤 문구로 판정할지는 호출자가 정한다 —
  * Play 는 "is disabled" 처럼 넓은 문구가 앱/상품 상태 에러와 겹치므로 더 좁게 본다.
  */
-export function apiDisabledMessage(text: string): string {
+export function apiDisabledMessage(text: string, detail?: string): string {
   const url = extractActivationUrl(text);
-  return [M().apiDisabled, url ? M().activate(url) : M().activateInConsole].join('\n');
+  // Google 사유가 어느 API·어느 프로젝트인지 짚는다 — 링크를 못 뽑으면 그게 유일한 단서다.
+  return [M().apiDisabled, detail ? M().reason(detail) : '', url ? M().activate(url) : M().activateInConsole]
+    .filter((l) => l !== '').join('\n');
 }
 
 /** API 비활성화 판정에 쓸 텍스트 — Gaxios message 에 없으면 response.data 의 실제 사유에 들어 있다. */
@@ -156,9 +158,11 @@ export function friendlyGoogleError(e: unknown, caller?: AuthCaller): Error {
   const reauth = authReauthMessage(text);
   if (reauth) return withCause(new Error(withPartialNote(e, reauth)), e);
 
+  // 구체적 토큰은 중첩된 Google 사유까지 보고, 넓은 "is disabled" 는 예전처럼 raw 메시지에만 건다 —
+  // 세부 사유에까지 걸면 결제 비활성화 같은 다른 에러가 "API 꺼짐"으로 잘못 분류된다.
   const searchText = errorSearchText(e);
-  if (/SERVICE_DISABLED|has not been used in project|is disabled|accessNotConfigured/i.test(searchText)) {
-    return withCause(new Error(withPartialNote(e, apiDisabledMessage(searchText))), e);
+  if (/SERVICE_DISABLED|has not been used in project|accessNotConfigured/i.test(searchText) || /is disabled/i.test(text)) {
+    return withCause(new Error(withPartialNote(e, apiDisabledMessage(searchText, googleErrorDetail(e)))), e);
   }
   if (/BILLING_DISABLED|billing.*(disabled|not enabled|required)/i.test(text)) {
     return withCause(
