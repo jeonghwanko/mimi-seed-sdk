@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 
-const assets = new Map(['index.html', 'app.js', 'youtube.js', 'style.css', 'mimi.svg'].map(file => [
+const assets = new Map(['index.html', 'app.js', 'i18n.js', 'youtube.js', 'style.css', 'mimi.svg'].map(file => [
   file === 'index.html' ? '/' : '/' + file,
   { body: readFileSync(new URL('./public/' + file, import.meta.url)),
     type: { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' }[file.split('.').pop()] },
