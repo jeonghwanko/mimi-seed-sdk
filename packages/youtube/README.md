@@ -2,6 +2,10 @@
 
 [한국어](README.ko.md)
 
+```sh
+npx @yoonion/mimi-seed-youtube
+```
+
 Standalone local YouTube app with a Korean interface. Requires Node.js 22+ and a modern browser. From the repository root run `npm start --prefix packages/youtube`. To install from source run `npm install -g ./packages/youtube`, then `mimi-seed-youtube`. Use `--no-open` to print the URL only or `--port=47832` to change ports. Stop with Ctrl+C.
 
 1. Use a separate Google Cloud project. Enable YouTube Data API v3 and optionally YouTube Analytics API. Configure the OAuth consent screen and add your account as a test user when in testing mode.
