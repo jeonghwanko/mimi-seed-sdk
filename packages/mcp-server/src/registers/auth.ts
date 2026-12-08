@@ -1,8 +1,7 @@
 import path from 'node:path';
 import os from 'node:os';
 import { inspectAccounts, projectAccounts } from '#core/project-accounts.js';
-import { GOOGLE_PROFILE_ID, listGoogleProfiles, getAuthenticatedClient, getGoogleAuthAttempt, loginOAuthClient, youtubeUploadProfiles } from '../auth/google-auth.js';
-import { verifyYouTubeChannel } from '../auth/youtube-channel.js';
+import { GOOGLE_PROFILE_ID, listGoogleProfiles, getGoogleAuthAttempt, loginOAuthClient, youtubeUploadProfiles } from '../auth/google-auth.js';
 import type { ToolRegistrar } from '../lib/tool-registrar.js';
 import { z } from 'zod';
 import { androidPackageName } from '../lib/package-name.js';
@@ -81,8 +80,8 @@ const A = catalog(
       youtubeUpload: '✅ YouTube           — 업로드·상태 관리 권한 연결됨',
       youtubeRead: '✅ YouTube           — 채널·영상 읽기 권한 연결됨',
       youtubeMissing: 'YouTube — 신규 OAuth 연결 미지원',
-      youtubeProfiles: (list: string, first: string) =>
-        `✅ YouTube           — 업로드 권한 연결됨 (프로필 ${list}) — youtube_* 도구에 profile="${first}" 를 넘기세요`,
+      youtubeProfiles: (list: string) =>
+        `✅ YouTube           — 업로드 권한 연결됨 (프로필 ${list})`,
       playOk: (count: number, detail: string) => `✅ Play Store SA     — ${count}개 등록 (${detail})`,
       playBroken: (broken: number, total: number, names: string) =>
         `⚠️  Play Store SA     — ${total}개 중 ${broken}개를 읽을 수 없음 (${names}) — 그 패키지는 SA 로 동작하지 않는다. setup_playstore_connection 으로 다시 등록`,
@@ -184,8 +183,8 @@ const A = catalog(
       youtubeUpload: '✅ YouTube           — upload and status management permission connected',
       youtubeRead: '✅ YouTube           — channel and video read permission connected',
       youtubeMissing: 'YouTube — new OAuth connections are unavailable',
-      youtubeProfiles: (list: string, first: string) =>
-        `✅ YouTube           — upload permission connected (profile ${list}) — pass profile="${first}" to youtube_* tools`,
+      youtubeProfiles: (list: string) =>
+        `✅ YouTube           — upload permission connected (profile ${list})`,
       playOk: (count: number, detail: string) => `✅ Play Store SA     — ${count} registered (${detail})`,
       playBroken: (broken: number, total: number, names: string) =>
         `⚠️  Play Store SA     — ${broken} of ${total} cannot be read (${names}) — those packages won't work with an SA. Re-register with setup_playstore_connection`,
@@ -391,8 +390,7 @@ export function registerAuthTools(server: ToolRegistrar) {
         const profiles = youtubeUploadProfiles();
         lines.push(profiles.length > 0
           ? m.youtubeProfiles(
-            profiles.map((p) => (p.channelTitle ? `${p.profile}: ${p.channelTitle}` : p.profile)).join(', '),
-            profiles[0].profile)
+            profiles.map((p) => (p.channelTitle ? `${p.profile}: ${p.channelTitle}` : p.profile)).join(', '))
           : m.youtubeMissing);
       }
 
@@ -635,11 +633,8 @@ export function registerAuthTools(server: ToolRegistrar) {
         if (result.status === 'unauthenticated' || result.status === 'expired_refresh_failed') {
           return textResult(JSON.stringify({ profile, status: result.status, error: result.error, loginAttempt, profiles }));
         }
-        const client = getAuthenticatedClient(profile);
-        const channel = result.tokens.youtubeChannel && client
-          ? await verifyYouTubeChannel(client, result.tokens.youtubeChannel.id) : null;
         const accountEmail = await resolveAccountEmail(profile);
-        return textResult(JSON.stringify({ profile, status: result.status, accountEmail, youtubeChannel: channel, loginAttempt, profiles }));
+        return textResult(JSON.stringify({ profile, status: result.status, accountEmail, loginAttempt, profiles }));
       }
       const m = A().authStatus;
       const r = await ensureFreshAccessToken();

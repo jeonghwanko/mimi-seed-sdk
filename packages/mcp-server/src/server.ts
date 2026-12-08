@@ -19,7 +19,6 @@ import { registerGa4Tools } from './registers/ga4.js';
 import { registerJenkinsTools } from './registers/jenkins.js';
 import { registerAndroidTools } from './registers/android.js';
 import { registerVideoTools } from './registers/video.js';
-import { registerYouTubeTools } from './registers/youtube.js';
 import { registerDriveTools } from './registers/drive.js';
 import { registerPrompts } from './prompts.js';
 import { registerResources } from './resources.js';
@@ -44,7 +43,7 @@ export function buildServer(version: string, options: { env?: NodeJS.ProcessEnv;
   }, {
     instructions: [
       'Mimi Seed manages app stores, cloud services, CI, and media. Use the client’s tool discovery to load only the active tools needed for the current step.',
-      'Posting to Facebook, Instagram, Threads, or TikTok (and cross-posting with YouTube) is served by a separate Mimi Seed social MCP server; if its tools are not available, tell the user to register it (`npx -y @yoonion/mimi-seed-mcp mimi-seed-social-mcp`).',
+      'Posting to Facebook, Instagram, Threads, or TikTok is served by a separate Mimi Seed social MCP server; if its tools are not available, tell the user to register it (`npx -y @yoonion/mimi-seed-mcp mimi-seed-social-mcp`).',
       'If the user starts Mimi Seed without a specific task, show mimi-seed://tools/menu and let them choose one or more services by number, name, or free-form description. Read mimi-seed://tools/menu/{areas} for the selected comma-separated service IDs before loading tools for the task.',
       'For a targeted read, start with the domain tool. Use mimi_seed_status for onboarding, connection diagnostics, or unresolved authentication errors.',
       'For preview-gated writes, get the preview and explicit approval before confirming the same operation.',
@@ -85,7 +84,6 @@ export function buildServer(version: string, options: { env?: NodeJS.ProcessEnv;
   registerJenkinsTools(registrar);
   registerAndroidTools(registrar);
   registerVideoTools(registrar);
-  registerYouTubeTools(registrar);
   registerDriveTools(registrar);
   // 모든 언어에 적용한다 — `$schema` 제거는 언어와 무관하다. 번역은 en 일 때만.
   localizeToolList(server, toolLang === 'en' ? translate : undefined);

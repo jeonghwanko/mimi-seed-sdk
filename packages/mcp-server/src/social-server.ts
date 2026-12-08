@@ -23,7 +23,7 @@ export function buildSocialServer(version: string, options: { env?: NodeJS.Proce
     version,
   }, {
     instructions: [
-      'Mimi Seed Social posts to Facebook, Instagram, Threads, and TikTok, and cross-posts one item (including YouTube) with social_publish. Use the client’s tool discovery to load only the tools needed for the current step.',
+      'Mimi Seed Social posts to Facebook, Instagram, Threads, and TikTok, and cross-posts one item with social_publish. Use the client’s tool discovery to load only the tools needed for the current step.',
       'Use social_status for onboarding or connection problems. App store, cloud, CI, and video-production tools live in the main Mimi Seed MCP server.',
       'For preview-gated writes, get the preview and explicit approval before confirming the same operation.',
       'A confirmed call may also open an approval dialog for the user; if it returns ⛔ (not approved), nothing changed — do not retry, ask the user.',

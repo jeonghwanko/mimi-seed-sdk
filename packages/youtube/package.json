@@ -1,0 +1,33 @@
+{
+  "name": "@yoonion/mimi-seed-youtube",
+  "version": "0.1.0",
+  "description": "Local, browser-only YouTube video publishing and channel management for Mimi Seed",
+  "type": "module",
+  "bin": {
+    "mimi-seed-youtube": "./start.mjs"
+  },
+  "files": [
+    "start.mjs",
+    "server.mjs",
+    "public",
+    "README.ko.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jeonghwanko/mimi-seed-sdk.git",
+    "directory": "packages/youtube"
+  },
+  "scripts": {
+    "start": "node start.mjs",
+    "test": "node --test test/*.test.mjs",
+    "prepack": "npm test"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

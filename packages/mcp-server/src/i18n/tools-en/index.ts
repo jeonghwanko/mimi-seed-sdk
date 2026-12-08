@@ -25,7 +25,6 @@ import social from './social.js';
 import threads from './threads.js';
 import tiktok from './tiktok.js';
 import video from './video.js';
-import youtube from './youtube.js';
 import drive from './drive.js';
 
 /**
@@ -61,7 +60,6 @@ export const TOOL_TEXT_EN_SOURCES: Readonly<Record<string, Readonly<Record<strin
   threads,
   tiktok,
   video,
-  youtube,
   drive,
 };
 

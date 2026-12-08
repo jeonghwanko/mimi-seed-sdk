@@ -31,7 +31,9 @@ Mimi Seed는 **이번 버전에 실제로 들어간 변경**을 근거로 앱을
 2. **배포와 버전 확인** · Git 태그·커밋과 빌드 번호를 대조하고, 해당 빌드를 Google Play 트랙 또는 iOS TestFlight에서 배포합니다.
 3. **스토어 업데이트** · 해당 버전의 커밋과 릴리스 기록으로 업데이트 소식을 작성하고, 마켓 이미지와 심사 제출 정보를 준비합니다.
 4. **홍보 제작** · 사용자가 달라진 점을 볼 수 있도록 릴리스 내용에서 홍보 글과 영상 소재를 뽑습니다.
-5. **채널 운영과 CS** · 승인 한 번으로 Facebook·Instagram·Threads·YouTube·TikTok에 공지를 올리되, 같은 게시물은 다시 올려 달라고 하지 않는 한 두 번 올리지 않습니다. 스토어 리뷰에는 고객이 겪은 문제와 수정 버전을 확인해 답변을 작성합니다.
+5. **채널 운영과 CS** · 승인 한 번으로 Facebook·Instagram·Threads·TikTok에 공지를 올리되, 같은 게시물은 다시 올려 달라고 하지 않는 한 두 번 올리지 않습니다. 스토어 리뷰에는 고객이 겪은 문제와 수정 버전을 확인해 답변을 작성합니다.
+
+YouTube는 [별도 로컬 앱](packages/youtube/README.ko.md)에서 사용합니다. 저장소 루트에서 `npm start --prefix packages/youtube`를 실행하고 브라우저에서 직접 파일을 선택하고 승인하세요.
 
 ```
 "내 앱 출시 준비됐어?"
@@ -168,7 +170,7 @@ npx mimi-seed setup   # 계정: 스토어 · CI · 소셜 자격증명을 한 �
 
 첫날부터 모든 계정이 필요하진 않습니다 — 대부분 **2~3개**면 충분합니다. Google 로그인 **하나**로 Firebase · AdMob · Play · Google Ads · Search Console · GA4 · IAM · BigQuery가 커버되고, 같은 마법사가 필요할 때 App Store Connect · Play 서비스 계정 · Jenkins · GitHub/GitLab CI · Facebook / Instagram / Threads까지 연결해줍니다 → [나한테 실제로 필요한 건 뭘까?](docs/credentials.ko.md#what-you-need)
 
-`setup` 은 첫 실행이면 언어를 먼저 묻고(엔터 = 시스템 로캘: 한국어 로캘이면 한국어, 그 외 English), 무엇이 연결됐는지 보여주고, 안 된 것만 물어보고, 이미 한 건 건너뜁니다(중간에 그만두고 나중에 이어서 해도 됩니다). 각 단계에서 `?` 를 누르면 그 토큰을 어디서 받는지 알려줍니다 — 전체 레퍼런스는 [docs/credentials.ko.md](docs/credentials.ko.md). 게시 채널 전체(YouTube·Facebook·Instagram·Threads·TikTok)를 한 번에 연결하려면 `npx mimi-seed auth social`, Meta 세 플랫폼만 다시 연결하려면 `npx mimi-seed auth meta`, 언어 변경은 `mimi-seed lang en` / `mimi-seed lang ko` (한 번만 강제하려면 `MIMI_SEED_LANG=en`).
+`setup` 은 첫 실행이면 언어를 먼저 묻고(엔터 = 시스템 로캘: 한국어 로캘이면 한국어, 그 외 English), 무엇이 연결됐는지 보여주고, 안 된 것만 물어보고, 이미 한 건 건너뜁니다(중간에 그만두고 나중에 이어서 해도 됩니다). 각 단계에서 `?` 를 누르면 그 토큰을 어디서 받는지 알려줍니다 — 전체 레퍼런스는 [docs/credentials.ko.md](docs/credentials.ko.md). 게시 채널 전체(Facebook·Instagram·Threads·TikTok)를 한 번에 연결하려면 `npx mimi-seed auth social`, Meta 세 플랫폼만 다시 연결하려면 `npx mimi-seed auth meta`, 언어 변경은 `mimi-seed lang en` / `mimi-seed lang ko` (한 번만 강제하려면 `MIMI_SEED_LANG=en`).
 
 #### App Store Connect: 한 번 연결하고 안전하게 갱신하기
 
@@ -428,7 +430,7 @@ Claude Code / Codex 플러그인은 [`skills/`](skills/)의 스킬을 함께 로
 | `onestore-console` | 로그인된 ONEconsole 브라우저에서 APK 업로드, 상품정보 수정, 사전예약, 검증 요청 |
 | `appstore-publish` | App Store Connect What's New + 스크린샷 |
 | `deploy` | CI 빌드 → 블로커 점검 → 노트 → 스토어 적용 end-to-end |
-| `video-create-publish` | story/쇼츠 제작 → 타이포·크롭 검수 → 렌더 검증 → 선택적 YouTube 게시 |
+| `video-create-publish` | story/쇼츠 제작 → 타이포·크롭 검수 → 렌더 검증 → YouTube 게시 파일 준비 |
 | [`game-intro-short`](skills/game-intro-short/SKILL.md) | 실제 플레이와 확인된 결과를 담은 게임 쇼츠 제작. 게임 화면, 자막, 내레이션 현지화 |
 | `mimi-seed-install` | git 체크아웃을 소스에서 설치·등록 — 기여자 / 미배포 코드 |
 | `mimi-seed-update` | 서버·스킬·CLI를 최신으로 올리고 **실제 돌고 있는 버전**까지 검증 |
@@ -440,7 +442,7 @@ SDK에 기여한다면 **도메인 온톨로지** [`docs/domain/`](docs/domain/)
 ---
 
 <!-- generated:readme-tools-heading:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
-## 도구 목록 (Local MCP · 150+ 개 · 28개 영역)
+## 도구 목록 (Local MCP · 150+ 개 · 27개 영역)
 <!-- generated:readme-tools-heading:end -->
 
 > 아래 도구는 **Local MCP** — 로컬 Google OAuth — 로 동작합니다. Remote MCP는 더 작은 읽기/진단 subset과 App Store IAP 심사 노트/스크린샷 쓰기를 노출합니다. 항상 최신 카탈로그: [`docs/domain/tool-catalog.md`](docs/domain/tool-catalog.md).
@@ -474,8 +476,7 @@ SDK에 기여한다면 **도메인 온톨로지** [`docs/domain/`](docs/domain/)
 | **Android 서명** | 3 | `android_signing_setup` · `android_generate_keystore` · `jenkins_upload_playstore_sa` |
 | **인증 / 연결 진단** | 5 | `mimi_seed_status` · `mimi_seed_auth_start` · `mimi_seed_auth_status` · `mimi_seed_remote_sync_credentials` |
 | **AI (Claude)** | 2 | `generate_release_notes_from_commits` · `generate_review_reply` |
-| **영상 제작 · YouTube 업로드** | 19 | `youtube_upload_video` · `youtube_get_video_status` · `youtube_update_video_privacy` · `video_plan_from_story` · `video_research_youtube` · `video_render` |
-| **YouTube** | 10 | `youtube_get_channel` · `youtube_list_videos` · `youtube_get_analytics_report` · `youtube_get_content_insights` · `youtube_update_video_metadata` · `youtube_set_thumbnail` · `youtube_schedule_video` · `youtube_list_comments` · `youtube_list_comment_replies` · `youtube_reply_comment` |
+| **영상 제작** | 15 | `video_plan_from_story` · `video_render` |
 <!-- generated:readme-tools-table:end -->
 
 전체 카탈로그 → [`docs/domain/tool-catalog.md`](docs/domain/tool-catalog.md) · 소스 → [packages/mcp-server](packages/mcp-server)
@@ -530,7 +531,6 @@ npm install @yoonion/mimi-seed-mcp --omit=optional
 | `MIMI_SEED_TOKEN` | PAT — CLI / CI 무인증 모드 |
 | `MIMI_SEED_WEB_BASE` | 자체 운영 콘솔의 HTTPS 주소 (원격 기능을 사용할 때 지정) |
 | `ANTHROPIC_API_KEY` | AI 릴리즈 노트·리뷰 답변 활성화 (선택) |
-| `YOUTUBE_API_KEY` | `video_research_youtube`의 참고 영상 메타데이터 조사 (선택) |
 | `PEXELS_API_KEY` | `video_search_stock_assets`의 라이선스 스톡 영상 검색 (선택) |
 | `OPENAI_API_KEY` | `video_generate_image`의 장면 이미지 생성 (선택) |
 | `ELEVENLABS_API_KEY` | `video_generate_narration`의 내레이션 음성 생성 (선택) |

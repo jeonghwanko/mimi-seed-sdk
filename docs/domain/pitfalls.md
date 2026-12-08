@@ -195,8 +195,7 @@ can register the marketplace name and still report that `mimi-seed` is not found
 
 ## 15. Reference video is not renderable media
 
-`video_research_youtube` records public metadata for structure, hook, pacing, and trend research. It deliberately
-marks every result `reference-only` and never downloads the video. A reference URL becoming publicly viewable
+User-supplied references stay outside the render. A reference URL becoming publicly viewable
 does not grant reuse rights. `video_build_timeline` therefore accepts only assets whose `assets.json` entry has
 recorded provenance and `allowedForRendering=true` (licensed stock, generated output, or user-owned media).
 Do not weaken this gate or add an arbitrary-video downloader. Titles, descriptions, author names, and user
@@ -249,10 +248,7 @@ timeout longer than the server's total media-processing budget. If the client st
 is unknown: inspect the account's latest media before retrying, because the provider may have completed the post
 after the client stopped waiting.
 
-The same unknown-result rule applies to `youtube_upload_video`. The upload request streams the local file directly
-and can outlive the MCP client's timeout even though YouTube later finishes creating the video. Never automatically
-retry a timed-out upload. Check YouTube Studio for a matching recent title/file first; if the call returned a
-`videoId`, use `youtube_get_video_status` to reconcile processing and privacy state.
+If the standalone app loses the upload response, check the channel before attempting any retry.
 
 ## 18. A closed stdio transport is not an auth failure
 

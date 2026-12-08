@@ -1,7 +1,4 @@
-import { resolveAccount, assertIdentity } from '#core/project-accounts.js';
 import type { ToolRegistrar } from '../lib/tool-registrar.js';
-import { ensureFreshAccessToken, getStoredTokens, youtubeUploadProfiles } from '../auth/google-auth.js';
-import { summarizeGrantedDomains } from '../auth/scopes.js';
 import { loadFacebookConfig } from '../facebook/config.js';
 import { inspectFacebookToken } from '../facebook/token-inspect.js';
 import { loadInstagramConfig } from '../instagram/config.js';
@@ -35,10 +32,6 @@ const S = catalog(
     tiktokRefreshExpired: (openId: string) => `❌ TikTok Business    — refresh token 만료 (${openId}) → mimi-seed auth tiktok`,
     tiktokAccessExpired: (openId: string) => `⚠️  TikTok Business    — 연결됨, 다음 호출에서 access token 자동 갱신 (${openId})`,
     tiktokOk: (openId: string) => `✅ TikTok Business    — Organic API 연결됨 (${openId})`,
-    youtubeUpload: '✅ YouTube           — 업로드 권한 연결됨 (social_publish 의 youtube 대상)',
-    youtubeProfiles: (list: string) => `✅ YouTube           — 업로드 권한 연결됨 (프로필 ${list})`,
-    youtubeMissing:
-      '❌ YouTube           — 업로드 권한 없음 → 메인 Mimi Seed 서버의 mimi_seed_auth_start(profile="youtube", domains=["youtube"])  (선택)',
     invalidHeader: '── ⚠️ 읽을 수 없는 설정 파일 ─────────────────────',
     invalidReason: (reason: string) => `   원인: ${reason}`,
     invalidFix: '   → 해당 연결을 다시 설정하면 파일을 새로 씁니다. 고치기 전 내용을 보존하려면 먼저 백업하세요.',
@@ -58,10 +51,6 @@ const S = catalog(
     tiktokRefreshExpired: (openId: string) => `❌ TikTok Business    — refresh token expired (${openId}) → mimi-seed auth tiktok`,
     tiktokAccessExpired: (openId: string) => `⚠️  TikTok Business    — connected; the access token refreshes automatically on the next call (${openId})`,
     tiktokOk: (openId: string) => `✅ TikTok Business    — Organic API connected (${openId})`,
-    youtubeUpload: '✅ YouTube           — upload permission connected (social_publish youtube target)',
-    youtubeProfiles: (list: string) => `✅ YouTube           — upload permission connected (profile ${list})`,
-    youtubeMissing:
-      '❌ YouTube           — no upload permission → mimi_seed_auth_start(profile="youtube", domains=["youtube"]) on the main Mimi Seed server  (optional)',
     invalidHeader: '── ⚠️ Unreadable config files ─────────────────────',
     invalidReason: (reason: string) => `   Cause: ${reason}`,
     invalidFix: '   → Setting up that connection again rewrites the file. To keep its current contents, back it up first.',
@@ -95,7 +84,7 @@ export function registerSocialStatusTools(server: ToolRegistrar) {
     'social_status',
     [
       '소셜 게시 초기 설정, 연결 확인 또는 인증 문제 진단에 사용합니다.',
-      'Facebook / Instagram / Threads / TikTok Business / YouTube(통합 게시 대상) 연결 상태를 한 번에 스캔해',
+      'Facebook / Instagram / Threads / TikTok Business 연결 상태를 한 번에 스캔해',
       '✅ / ❌ 리포트와 미설정 서비스마다 실행할 명령을 반환합니다.',
     ].join(' '),
     {},
@@ -164,27 +153,6 @@ export function registerSocialStatusTools(server: ToolRegistrar) {
       else if (tiktokFreshness.state === 'refresh_expired') lines.push(m.tiktokRefreshExpired(tiktok.openId));
       else if (tiktokFreshness.state === 'access_expired') lines.push(m.tiktokAccessExpired(tiktok.openId));
       else lines.push(m.tiktokOk(tiktok.openId));
-
-      // YouTube — social_publish 의 youtube 대상은 Google 로그인을 쓴다. 로그인 자체는 메인 서버가 한다.
-      try {
-        const selected = resolveAccount('youtube');
-        const oauth = selected ? await ensureFreshAccessToken(undefined, selected.profile) : await ensureFreshAccessToken();
-        const oauthOk = oauth.status === 'fresh' || oauth.status === 'refreshed';
-        const profiles = selected ? [] : youtubeUploadProfiles();
-        if (selected && oauthOk) assertIdentity('youtube', selected, oauth.tokens);
-        if (selected) {
-          lines.push(oauthOk && summarizeGrantedDomains(oauth.tokens.scope).granted.includes('youtube')
-            ? m.youtubeProfiles(selected.profile + ' / ' + selected.channelId) : m.youtubeMissing);
-        } else if (oauthOk && summarizeGrantedDomains(getStoredTokens()?.scope).granted.includes('youtube')) {
-          lines.push(m.youtubeUpload);
-        } else if (profiles.length > 0) {
-          lines.push(m.youtubeProfiles(profiles.map((p) => (p.channelTitle ? `${p.profile}: ${p.channelTitle}` : p.profile)).join(', ')));
-        } else {
-          lines.push(m.youtubeMissing);
-        }
-      } catch (error) {
-        lines.push('❌ YouTube           — ' + (error instanceof Error ? error.message : String(error)));
-      }
 
       // 로더는 "없음"과 "깨짐"을 둘 다 null 로 돌려주므로 위 줄들은 ❌ 미설정으로만 보인다 — 깨진 파일은 따로 밝힌다.
       const invalidFiles = findInvalidJsonFiles(path.join(os.homedir(), '.mimi-seed'));

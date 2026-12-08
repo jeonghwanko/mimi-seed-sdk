@@ -26,8 +26,7 @@ claude mcp add mimi-seed-social -s user -- npx -y @yoonion/mimi-seed-mcp@latest 
 
 In other clients, use the command `npx` with the arguments `-y @yoonion/mimi-seed-mcp@latest mimi-seed-social-mcp`.
 Its tools appear under that registration name (for example `mcp__mimi-seed-social__social_publish` in Claude Code).
-Check its connections with `social_status`. YouTube login and video production stay on the main server; the
-social server only uses the YouTube login for the `youtube` target of `social_publish`.
+Check its connections with `social_status`.
 
 **Its settings are separate.** `env` belongs to each registration, so the social server does not inherit the main
 server's. Set `MIMI_SEED_APPROVAL` (and its `MIMI_SEED_APPROVAL_TELEGRAM_*` variables) on the social server too —
@@ -45,7 +44,7 @@ npx mimi-seed auth meta
 npx mimi-seed auth status --all
 ```
 
-To also connect YouTube and TikTok in the same pass, run `npx mimi-seed auth social` instead. It skips
+To also connect TikTok in the same pass, run `npx mimi-seed auth social` instead. It skips
 anything already connected and reconnects expiring tokens.
 
 Or connect only what you use:
@@ -156,7 +155,7 @@ original content. TikTok is the exception: a resend there is always a new plan o
 To post identical content again on purpose, say so ("post it again"); the agent passes `repost`. Without that, a
 repeat request is skipped.
 
-YouTube needs a local video file and the channel ID; it uploads as private unless you ask otherwise. TikTok needs a
+TikTok needs a
 plan made first with `tiktok_business_plan_video_post`; TikTok never publishes a plan twice, so posting again (or
 resending after an unknown result) needs a new plan.
 

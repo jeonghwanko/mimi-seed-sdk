@@ -13,8 +13,8 @@ vi.mock('node:os', async (original) => {
 const api = vi.hoisted(() => {
   const state = {
     fbPhoto: vi.fn(), fbMulti: vi.fn(), igImage: vi.fn(), igCarousel: vi.fn(),
-    thText: vi.fn(), thCarousel: vi.fn(), thVideo: vi.fn(), ytUpload: vi.fn(), ttPublish: vi.fn(), ttPlan: vi.fn(), ttOpenId: 'tt-1' as string | null,
-    requireAuth: vi.fn(), tokens: vi.fn(), fbPage: vi.fn(), igAccount: vi.fn(), thAccount: vi.fn(), ytPrepare: vi.fn(), ttConfig: vi.fn(), connected: { facebook: true, instagram: true, threads: true } as Record<string, boolean>,
+    thText: vi.fn(), thCarousel: vi.fn(), thVideo: vi.fn(), ttPublish: vi.fn(), ttPlan: vi.fn(), ttOpenId: 'tt-1' as string | null,
+    fbPage: vi.fn(), igAccount: vi.fn(), thAccount: vi.fn(), ttConfig: vi.fn(), connected: { facebook: true, instagram: true, threads: true } as Record<string, boolean>,
     cfg: { accessToken: 'example', userId: '1', pageAccessToken: 'example', pageId: '1' },
     // A named profile resolves to its own account (pageId / userId = the profile name); no profile → account '1'.
     loader: (platform: string) => (options: { profile?: string } = {}) => {
@@ -31,12 +31,9 @@ vi.mock('../threads/config.js', () => ({ requireThreadsConfig: api.loader('threa
 vi.mock('../facebook/api.js', () => ({ postPhoto: api.fbPhoto, postMultiPhoto: api.fbMulti, getPage: api.fbPage }));
 vi.mock('../instagram/api.js', () => ({ postImage: api.igImage, postCarousel: api.igCarousel, getAccount: api.igAccount }));
 vi.mock('../threads/api.js', () => ({ postText: api.thText, postCarousel: api.thCarousel, postVideo: api.thVideo, getAccount: api.thAccount }));
-vi.mock('../helpers.js', () => ({ requireAuth: api.requireAuth }));
-vi.mock('../video/youtube-publish.js', () => ({ YOUTUBE_SCOPE: 'youtube-scope', uploadYouTubeVideo: api.ytUpload, prepareYouTubeUpload: api.ytPrepare }));
 vi.mock('../tiktok-business/auth.js', () => ({ ensureTikTokPublishConfig: api.ttConfig }));
 vi.mock('../tiktok-business/posting.js', () => ({ preflightPlannedVideo: api.ttPlan, publishPlannedVideo: api.ttPublish }));
 vi.mock('../tiktok-business/config.js', () => ({ loadTikTokBusinessConfig: () => (api.ttOpenId ? { openId: api.ttOpenId } : null) }));
-vi.mock('../auth/google-auth.js', () => ({ getStoredTokens: api.tokens }));
 // The real ledger, with writeRecord observable so a test can make one write fail.
 const ledger = vi.hoisted(() => ({ realWrite: null as null | ((...args: never[]) => void) }));
 vi.mock('../crosspost/ledger.js', async (original) => {
@@ -76,15 +73,12 @@ beforeEach(() => {
   for (const fn of [api.fbPhoto, api.fbMulti, api.igImage, api.igCarousel, api.thText, api.thCarousel, api.thVideo]) {
     fn.mockReset().mockResolvedValue({ id: 'post-1', permalink: 'https://example.com/p/1' });
   }
-  api.ytUpload.mockReset().mockResolvedValue({ videoId: 'vid1' });
   api.ttPublish.mockReset().mockResolvedValue({ publishId: 'pub1', state: 'pending' });
   // Each plan id belongs to its own TikTok account, so tests can tell accounts apart.
   api.ttPlan.mockReset().mockImplementation(() => ({ openId: 'tt-1', request: { post_info: { caption: 'planned caption' } } }));
   api.ttOpenId = 'tt-1';
-  api.requireAuth.mockReset().mockResolvedValue({});
-  api.tokens.mockReset().mockReturnValue({ refresh_token: 'r', scope: 'https://www.googleapis.com/auth/youtube.force-ssl' });
   vi.mocked(writeRecord).mockReset().mockImplementation(ledger.realWrite as typeof writeRecord);
-  for (const fn of [api.fbPage, api.igAccount, api.thAccount, api.ytPrepare, api.ttConfig]) fn.mockReset().mockResolvedValue({});
+  for (const fn of [api.fbPage, api.igAccount, api.thAccount, api.ttConfig]) fn.mockReset().mockResolvedValue({});
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -95,49 +89,46 @@ const problemsOf = (input: SocialPublishInput) =>
   Object.fromEntries(planPublish(input).posts.map((p) => [p.platform, p.problems]));
 
 describe('planPublish', () => {
-  it('checks the YouTube file locally before approval', () => {
-    const base = { targets: ['youtube'] as SocialPublishInput['targets'], text: 'T', youtube: { expectedChannelId: CHANNEL } };
-    expect(problemsOf({ ...base, videoFilePath: path.join(h.home, 'missing.mp4') }).youtube.join()).toMatch(/missing or empty/);
-    const gif = path.join(h.home, 'clip.gif');
-    writeFileSync(gif, 'x');
-    expect(problemsOf({ ...base, videoFilePath: gif }).youtube.join()).toMatch(/\.mp4, \.mov, or \.webm/);
-    expect(problemsOf({ ...base, videoFilePath: VIDEO }).youtube).toEqual([]);
+  it('rejects retired YouTube inputs before preflight, even with a forged approved plan', async () => {
+    const input: SocialPublishInput = { targets: ['facebook'], text: 'Launch', imageUrls: [IMG[0]] };
+    const plan = planPublish(input);
+    const mixed: SocialPublishInput = { ...input, targets: ['facebook', 'youtube'] };
+    expect(() => planPublish(mixed)).toThrow(/standalone/);
+    expect(() => recordMarksOnly({ ...input, markPosted: [{platform:'youtube', at:'old'}] })).toThrow(/standalone/);
+    await expect(executePublish(mixed, plan)).rejects.toThrow(/standalone/);
+    await expect(executePublish(input, { ...plan, posts: [...plan.posts, { ...plan.posts[0], platform:'youtube' }] })).rejects.toThrow(/standalone/);
+    expect(api.fbPage).not.toHaveBeenCalled();
+    expect(api.fbPhoto).not.toHaveBeenCalled();
   });
 
   it('validates each target against its own rules without any network call', () => {
     const problems = problemsOf({
-      targets: ['facebook', 'instagram', 'threads', 'youtube', 'tiktok'],
+      targets: ['facebook', 'instagram', 'threads', 'tiktok'],
       text: 'x'.repeat(600),
     });
     expect(problems.facebook.join()).toMatch(/needs images/);
     expect(problems.instagram.join()).toMatch(/needs images/);
     expect(problems.threads.join()).toMatch(/over 500 characters/);
-    expect(problems.youtube.join()).toMatch(/youtube options/);
-    expect(problems.youtube.join()).toMatch(/videoFilePath/);
     expect(problems.tiktok.join()).toMatch(/planId/);
-    for (const fn of [api.fbPhoto, api.igImage, api.thText, api.ytUpload, api.ttPublish]) expect(fn).not.toHaveBeenCalled();
+    for (const fn of [api.fbPhoto, api.igImage, api.thText, api.ttPublish]) expect(fn).not.toHaveBeenCalled();
   });
 
   it('accepts a valid cross-post and describes each action', () => {
     const plan = planPublish({
-      targets: ['instagram', 'threads', 'youtube', 'tiktok'],
+      targets: ['instagram', 'threads', 'tiktok'],
       text: 'Launch day\nWe shipped it.',
       imageUrls: IMG,
-      videoFilePath: VIDEO,
       threads: { text: 'short' },
-      youtube: { expectedChannelId: CHANNEL, privacyStatus: 'public' },
       tiktok: { planId: 'plan-1' },
     });
     expect(plan.ok).toBe(true);
     expect(plan.posts.map((p) => p.action)).toEqual([
       'instagram carousel (2 images)',
       'threads carousel (2 images)',
-      'youtube upload — privacy: public',
       'tiktok planned video — The caption comes from the TikTok plan (text is ignored).',
     ]);
     expect(plan.posts[1].text).toBe('short');
-    expect(plan.posts[2].text).toBe('Launch day\n\nLaunch day\nWe shipped it.'); // title = first line
-    expect(plan.posts[3].text).toBe('planned caption');
+    expect(plan.posts[2].text).toBe('planned caption');
   });
 
   it('reports an unconnected platform, a duplicate target, and Threads image+video', () => {
@@ -148,17 +139,6 @@ describe('planPublish', () => {
     expect(problems.instagram.join()).toMatch(/Not connected: instagram is not connected/);
     expect(problems.threads.join()).toMatch(/images and a video together/);
     expect(planPublish({ targets: ['threads', 'threads'], text: 'hi' }).posts[1].problems.join()).toMatch(/listed twice/);
-  });
-
-  it('YouTube: tag length, a missing login, and a login without upload permission block before anything posts', () => {
-    const base: SocialPublishInput = { targets: ['youtube'], text: 'T', videoFilePath: VIDEO, youtube: { expectedChannelId: CHANNEL } };
-    expect(problemsOf({ ...base, youtube: { expectedChannelId: CHANNEL, tags: Array.from({ length: 60 }, () => 'tagtagtag') } }).youtube.join())
-      .toMatch(/tags joined with commas are over 500/);
-    api.tokens.mockReturnValueOnce(null);
-    expect(problemsOf(base).youtube.join()).toMatch(/not signed in/);
-    api.tokens.mockReturnValueOnce({ refresh_token: 'r', scope: 'https://www.googleapis.com/auth/yt-analytics.readonly' });
-    expect(problemsOf(base).youtube.join()).toMatch(/lacks the YouTube upload permission/);
-    expect(problemsOf(base).youtube).toEqual([]);
   });
 
   it('TikTok: the same local checks as publishing (account, duplicate audit) run in the plan', () => {
@@ -307,12 +287,6 @@ describe('executePublish', () => {
     expect((await run(first))[0].status).toBe('unknown_outcome');
     const edited: SocialPublishInput = { targets: ['threads'], text: 'Launch day (edited)' };
     expect(planPublish(edited).posts[0].problems.join()).toMatch(/outcome is unknown — blocked even for different content/);
-    // A re-rendered video on a pending YouTube channel is blocked the same way.
-    api.ytUpload.mockImplementationOnce(failAfterPublishStart(timeout()));
-    const yt: SocialPublishInput = { targets: ['youtube'], text: 'Launch', videoFilePath: VIDEO, youtube: { expectedChannelId: CHANNEL } };
-    expect((await run(yt))[0].status).toBe('unknown_outcome');
-    writeFileSync(VIDEO, 'week two render, a different file');
-    expect(planPublish(yt).ok).toBe(false);
     // Another account is unaffected.
     expect((await run({ targets: ['threads'], text: 'Launch day (edited)', threads: { profile: 'other-account' } }))[0].status).toBe('posted');
     // After the person checked: resendUnknown sends the edited post and clears the account.
@@ -386,41 +360,14 @@ describe('executePublish', () => {
     expect(api.ttPublish).toHaveBeenLastCalledWith('plan-4', true, { onPublishStart: expect.any(Function) });
   });
 
-  it('YouTube: after the upload starts a lost response is unknown, a Google 4xx is a clean failure', async () => {
-    const input: SocialPublishInput = { targets: ['youtube'], text: 'Title line', videoFilePath: VIDEO, youtube: { expectedChannelId: CHANNEL } };
-    api.ytUpload.mockImplementationOnce(failAfterPublishStart(Object.assign(new Error('quota'), { cause: { response: { status: 403 } } })));
-    expect((await run(input))[0].status).toBe('failed');
-    api.ytUpload.mockImplementationOnce(failAfterPublishStart(new Error('response lost')));
-    expect((await run(input))[0].status).toBe('unknown_outcome');
-    expect(api.ytUpload).toHaveBeenCalledWith({}, expect.objectContaining({
-      title: 'Title line', privacyStatus: 'private', confirmVisible: false, expectedChannelId: CHANNEL,
-    }), expect.objectContaining({ onUploadStart: expect.any(Function) }), expect.anything());
-  });
-
-  it('YouTube: the preflight\'s auth and checks are reused, and a file that changed since is refused before upload', async () => {
-    const preparedUpload = { prepared: true };
-    api.ytPrepare.mockResolvedValueOnce(preparedUpload);
-    const input: SocialPublishInput = { targets: ['facebook', 'youtube'], text: 'T', imageUrls: [IMG[0]], videoFilePath: VIDEO, youtube: { expectedChannelId: CHANNEL } };
-    // Facebook posts first; meanwhile a render pipeline is still writing the video.
-    api.fbPhoto.mockImplementationOnce(async () => { writeFileSync(VIDEO, 'still being written, now longer'); return { id: 'f1' }; });
-    const outcomes = await run(input);
-    expect(outcomes[1]).toMatchObject({ platform: 'youtube', status: 'failed', error: expect.stringMatching(/video file changed after the pre-send check/) });
-    expect(api.ytUpload).not.toHaveBeenCalled();
-    expect(api.ytPrepare).toHaveBeenCalledTimes(1);
-    expect(api.requireAuth).toHaveBeenCalledTimes(1);
-    api.ytPrepare.mockResolvedValueOnce(preparedUpload);
-    expect((await run(input)).map((o) => o.status)).toEqual(['already_posted', 'posted']);
-    expect(api.ytUpload).toHaveBeenCalledWith({}, expect.anything(), expect.anything(), preparedUpload);
-  });
-
   it('a failing pre-send check on any target sends nothing anywhere', async () => {
-    api.ytPrepare.mockRejectedValueOnce(new Error('The video file has no video stream.'));
+    api.thAccount.mockRejectedValueOnce(new Error('expired'));
     const input: SocialPublishInput = {
-      targets: ['facebook', 'instagram', 'youtube'], text: 'Launch', imageUrls: [IMG[0]], videoFilePath: VIDEO, youtube: { expectedChannelId: CHANNEL },
+      targets: ['facebook', 'instagram', 'threads'], text: 'Launch', imageUrls: [IMG[0]],
     };
     const outcomes = await run(input);
     expect(outcomes.map((o) => o.status)).toEqual(['failed', 'failed', 'failed']);
-    expect(outcomes[2]).toMatchObject({ error: 'Pre-send check failed (youtube): The video file has no video stream.' });
+    expect(outcomes[2]).toMatchObject({ error: 'Pre-send check failed (threads): expired' });
     expect(api.fbPhoto).not.toHaveBeenCalled();
     expect((await run(input)).map((o) => o.status)).toEqual(['posted', 'posted', 'posted']);
   });
@@ -471,16 +418,6 @@ describe('executePublish', () => {
 describe('review 5 — remaining findings', () => {
   const run = async (input: SocialPublishInput) => executePublish(input, planPublish(input));
 
-  it('#4: the YouTube file is checked against the identity the post key was built from', async () => {
-    const input: SocialPublishInput = { targets: ['facebook', 'youtube'], text: 'T', imageUrls: [IMG[0]], videoFilePath: VIDEO, youtube: { expectedChannelId: CHANNEL } };
-    // The render is still writing while the preflights run.
-    api.ytPrepare.mockImplementationOnce(async () => { writeFileSync(VIDEO, 'v2, written during the preflight'); return {}; });
-    const outcomes = await run(input);
-    expect(outcomes[1]).toMatchObject({ status: 'failed', error: expect.stringMatching(/video file changed after the pre-send check/) });
-    expect(api.fbPhoto).not.toHaveBeenCalled(); // a preflight failure sends nothing
-    expect(api.ytUpload).not.toHaveBeenCalled();
-  });
-
   it('#5: if the account lock was taken over mid-run, that post is not sent', async () => {
     const input: SocialPublishInput = { targets: ['facebook', 'threads'], text: 'hi', imageUrls: [IMG[0]] };
     api.fbPhoto.mockImplementationOnce(async () => {
@@ -526,22 +463,6 @@ describe('review 5 — remaining findings', () => {
     const tt = await run({ targets: ['threads', 'tiktok'], text: 'x', tiktok: { planId: 'plan-a' } });
     expect(tt[1]).toMatchObject({ error: expect.stringMatching(/no video.publish scope/) });
     expect(api.thText).not.toHaveBeenCalled();
-  });
-
-  it('#9: a < or > in the YouTube title or a tag is caught in the plan', () => {
-    const base = { targets: ['youtube'] as SocialPublishInput['targets'], videoFilePath: VIDEO };
-    expect(problemsOf({ ...base, text: 'We <3 our users', youtube: { expectedChannelId: CHANNEL } }).youtube.join()).toMatch(/cannot contain < or >/);
-    expect(problemsOf({ ...base, text: 'T', youtube: { expectedChannelId: CHANNEL, tags: ['<3 launch'] } }).youtube.join()).toMatch(/cannot contain < or >/);
-  });
-
-  it('#9: a YouTube error before the upload (channel mismatch) or an auth failure is a clean, retryable failure', async () => {
-    const input: SocialPublishInput = { targets: ['youtube'], text: 'T', videoFilePath: VIDEO, youtube: { expectedChannelId: CHANNEL, privacyStatus: 'public' } };
-    api.ytUpload.mockRejectedValueOnce(new Error('YouTube channel mismatch'));
-    expect((await run(input))[0]).toMatchObject({ status: 'failed', error: 'YouTube channel mismatch' });
-    api.requireAuth.mockRejectedValueOnce(new Error('not signed in'));
-    expect((await run(input))[0]).toMatchObject({ status: 'failed', error: 'Pre-send check failed (youtube): not signed in' });
-    expect((await run(input))[0].status).toBe('posted');
-    expect(api.ytUpload).toHaveBeenLastCalledWith({}, expect.objectContaining({ privacyStatus: 'public', confirmVisible: true }), expect.anything(), expect.anything());
   });
 
   it('#9: TikTok publishes the approved plan', async () => {
@@ -648,9 +569,6 @@ describe('review 7', () => {
   });
 
   it('#2: an unresolved account adds no second, misleading problem', () => {
-    const problems = problemsOf({ targets: ['youtube'], text: 'T', videoFilePath: VIDEO });
-    expect(problems.youtube.join()).toMatch(/youtube options/);
-    expect(problems.youtube.join()).not.toMatch(/failed validation|Cannot tell which/);
     api.ttOpenId = null;
     expect(problemsOf({ targets: ['tiktok'], text: 'x', tiktok: { planId: 'p' } }).tiktok.join()).toMatch(/Cannot tell which tiktok account/);
   });
@@ -1069,24 +987,6 @@ describe('issue 147', () => {
       .toMatchObject({ kind: 'block', problem: expect.stringMatching(/make a new plan/) });
     // The advice works: a new plan with resendUnknown is sent.
     expect((await run({ ...tiktok, tiktok: { planId: 'plan-2' }, resendUnknown: [{ platform: 'tiktok', at }] }))[0].status).toBe('posted');
-  });
-
-  it('#5: markPosted frees a YouTube channel even after the render was moved', async () => {
-    const yt: SocialPublishInput = { targets: ['youtube'], text: 'T', videoFilePath: VIDEO, youtube: { expectedChannelId: CHANNEL } };
-    api.ytUpload.mockImplementationOnce(failAfterPublishStart(timeout()));
-    expect((await run(yt))[0].status).toBe('unknown_outcome');
-    const channel = accountKey('youtube', yt)!;
-    const at = readPending('youtube', channel)!.at;
-    rmSync(VIDEO); // the render is gone: the plan for this content can no longer pass
-    const marked = { ...yt, markPosted: [{ platform: 'youtube' as const, at }] };
-    expect(planPublish(marked).ok).toBe(false);
-    expect(recordMarksOnly(marked)).toEqual([{ platform: 'youtube', marked: at }]);
-    expect(readPending('youtube', channel)).toBeNull();
-    // The channel is free: a new render goes out.
-    const next = path.join(h.home, 'next.mp4');
-    writeFileSync(next, 'another video');
-    expect((await run({ ...yt, videoFilePath: next }))[0].status).toBe('posted');
-    expect(api.ytUpload).toHaveBeenCalledTimes(2);
   });
 
   it('#5: recordMarksOnly reports a platform it cannot mark instead of throwing', () => {

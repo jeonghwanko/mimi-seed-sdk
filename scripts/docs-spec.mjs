@@ -132,16 +132,8 @@ export const domains = {
   },
   video: {
     en: 'Video production',
-    ko: '영상 제작 · YouTube 업로드',
-    highlights: ['youtube_upload_video', 'youtube_get_video_status', 'youtube_update_video_privacy', 'video_plan_from_story', 'video_research_youtube', 'video_render'],
-  },
-  youtube: {
-    en: 'YouTube',
-    highlights: [
-      'youtube_get_channel', 'youtube_list_videos', 'youtube_get_analytics_report', 'youtube_get_content_insights',
-      'youtube_update_video_metadata', 'youtube_set_thumbnail', 'youtube_schedule_video', 'youtube_list_comments',
-      'youtube_list_comment_replies', 'youtube_reply_comment',
-    ],
+    ko: '영상 제작',
+    highlights: ['video_plan_from_story', 'video_render'],
   },
 };
 
@@ -177,16 +169,11 @@ export const catalog = {
       impl: 'video/*.ts',
       layout: [
         'R',
-        { label: 'research (saves under `research/`)', tools: ['video_research_youtube', 'video_search_stock_assets'] },
-        {
-          tools: ['youtube_upload_video', 'youtube_update_video_privacy'],
-          after: '— private 업로드·비공개 전환은 되돌릴 수 있어 W; 공개 경로는 `confirmVisible` 이 막는다',
-        },
+        { label: 'research (saves under `research/`)', tools: ['video_search_stock_assets'] },
         'W',
         'D',
       ],
     },
-    youtube: { impl: 'youtube/*.ts' },
     tiktok: { impl: 'tiktok-business/*.ts' },
     drive: { impl: 'drive/*.ts' },
   },
@@ -198,7 +185,7 @@ export const catalog = {
       rows: [
         ['admob'], ['iam'], ['billing'], ['bigquery'], ['ga4'], ['gsc'], ['naver', '— no public Search Advisor API: crawler-view check + IndexNow'], ['market', '— iOS public data only, no credential; `market_watch_app` only compares; `market_save_baseline` moves the baseline'],['googleads'], ['facebook', '— **social server**'], ['instagram', '— **social server**'],
         ['threads', '— **social server**; Meta Threads Graph API, **text-first** (IG 와 별개 계정·토큰)'],
-        ['crosspost', '— **social server**; one post to Facebook / Instagram / Threads / YouTube / TikTok through the per-platform functions'],
+        ['crosspost', '— **social server**; one post to Facebook / Instagram / Threads / TikTok through the per-platform functions'],
         ['social', '— **social server**; its connection status'],
       ],
     },
@@ -290,18 +277,12 @@ export const catalog = {
     mimi_seed_auth_start: 'local callback server + token write',
     mimi_seed_remote_sync_credentials: 'confirm-gated secret upload',
     // Video production
-    video_research_youtube: 'metadata/reference-only',
-    youtube_upload_video:
-      'profile로 계정 선택, expectedChannelId 필수·실제 채널 검증, 기본 private, public/unlisted는 명시 확인 필수',
-    youtube_update_video_privacy: 'public/unlisted는 명시 확인 필수',
     video_plan_from_story: 'Anthropic + local project',
     video_save_plan: 'agent-authored storyboard, no API key — free-path default',
     video_synthesize_research: 'metadata/user notes → bounded brief',
     video_download_stock_assets: 'Pexels, preview then confirm',
     video_generate_image: 'OpenAI, preview then confirm',
     video_render: 'local FFmpeg job, preview then confirm',
-    // YouTube
-    youtube_reply_comment: 'agent-authored supplied text; preview by default, explicit confirmation required for public posting',
     // TikTok Business
     tiktok_business_plan_video_post: 'local validation plan + SHA-256 dedup record',
     tiktok_business_get_publish_status: 'provider read + local audit update',
@@ -636,33 +617,10 @@ export const batches = [
   {
     goal: 'Story → researched video',
     tools: [
-      'video_save_plan', 'video_plan_from_story', 'video_research_youtube', 'video_search_stock_assets',
+      'video_save_plan', 'video_plan_from_story', 'video_search_stock_assets',
       'video_synthesize_research', 'video_download_stock_assets', 'video_generate_image', 'video_add_local_asset',
       'video_build_timeline', 'video_render', 'video_job_status', 'video_validate',
     ],
     fallbackFor: ['video'],
-  },
-  {
-    goal: 'YouTube upload / publish',
-    tools: [
-      'youtube_upload_video', 'youtube_get_video_status', 'youtube_update_video_privacy', 'youtube_update_video_metadata',
-      'youtube_set_thumbnail', 'youtube_schedule_video', 'mimi_seed_auth_start', 'mimi_seed_auth_status',
-    ],
-  },
-  {
-    goal: 'YouTube channel + analytics',
-    tools: ['youtube_get_channel', 'youtube_list_videos', 'youtube_get_analytics_report', 'mimi_seed_auth_start', 'mimi_seed_auth_status'],
-    fallbackFor: ['youtube'],
-  },
-  {
-    goal: 'YouTube comments',
-    tools: ['youtube_list_comments', 'youtube_list_comment_replies', 'youtube_reply_comment', 'mimi_seed_auth_start', 'mimi_seed_auth_status'],
-  },
-  {
-    goal: 'YouTube content insights',
-    tools: [
-      'youtube_get_content_insights', 'youtube_get_channel', 'youtube_list_videos', 'video_save_plan',
-      'mimi_seed_auth_start', 'mimi_seed_auth_status',
-    ],
   },
 ];

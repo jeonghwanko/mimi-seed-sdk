@@ -134,7 +134,7 @@ describe('prompts & resources (boot smoke test)', () => {
     }, { env: {} });
   });
 
-  it('다중 선택은 도구 이름을 합치고 YouTube 제작과 업로드를 각각 제공한다', async () => {
+  it('다중 선택은 도구 이름을 합치고 로컬 영상 제작만 제공한다', async () => {
     await withClient(async (client) => {
       async function selected(ids: string) {
         const { contents } = await client.readResource({ uri: `mimi-seed://tools/menu/${ids}` });
@@ -149,11 +149,10 @@ describe('prompts & resources (boot smoke test)', () => {
       expect(new Set(overview.tools).size).toBe(overview.tools.length);
       expect((await selected('ga4%2Cbigquery')).tools).toEqual(overview.tools);
       const production = await selected('video');
-      const publishing = await selected('youtube');
+      await expect(selected('youtube')).rejects.toThrow();
       expect(production.tools).toContain('video_render');
       expect(production.tools).not.toContain('youtube_upload_video');
-      expect(publishing.tools).toContain('youtube_upload_video');
-      expect(publishing.tools).not.toContain('video_render');
+      expect(production.tools).not.toContain('video_research_youtube');
       await expect(selected('ga4,missing')).rejects.toThrow();
     }, { env: {} });
   });

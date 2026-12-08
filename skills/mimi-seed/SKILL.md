@@ -40,7 +40,7 @@ ToolSearch(query="select:<tool>[,<tool>...]")
    - 원스토어 APK 업로드·상품정보·사전예약·검증 요청 → `onestore-console` 스킬과 로그인된 ONEconsole 브라우저
    - App Store 메타데이터/스크린샷/TestFlight → `appstore-publish` 스킬
    - CI 빌드→점검→노트→적용 풀 파이프라인 → `deploy` 스킬
-   - story 기반 영상/쇼츠 제작·YouTube 게시 → `video-create-publish` 스킬
+   - story 기반 영상/쇼츠 제작·YouTube 게시 파일 준비 → `video-create-publish` 스킬
    - Facebook 페이지·Instagram·Threads 연결·토큰 만료·Meta 앱 설정 → `meta-social-setup` 스킬
    - Firebase/AdMob/IAM/BigQuery → 해당 도메인 도구 직접
 3. 스토어 **쓰기 전** `*_check_submission_risks` 또는 `*_plan_release`로 블로커를 먼저 점검하고 사용자에게 체크리스트로 보고.

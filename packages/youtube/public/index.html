@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mimi Seed · YouTube</title>
+<link rel="icon" href="/mimi.svg"><link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header><div class="bar">
+  <div class="brand"><img src="/mimi.svg" alt="" width="36" height="36">Mimi Seed <span>YouTube</span></div>
+  <div class="account"><span id="channel">채널 미연결</span><button id="login" class="dark">채널 연결</button><button id="logout" hidden>연결 해제</button></div>
+</div></header>
+<main>
+<nav aria-label="작업 공간">
+<button data-tab="upload" aria-current="page">영상 업로드</button>
+<button data-tab="library">내 동영상</button>
+<button data-tab="analytics">성과 분석</button>
+<button data-tab="research">영상 검색</button>
+</nav>
+<div id="notice" role="status" hidden></div>
+<section id="upload">
+<div class="heading"><div><h1>영상 업로드</h1><p>내 컴퓨터에서 영상을 준비하고, 전송 전에 게시 내용을 검토하세요.</p></div>
+<button id="import"><svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v11zM12 10v6m-3-3 3 3 3-3"/></svg>초안 불러오기</button>
+<input id="package" type="file" accept=".json,video/mp4,video/webm,video/quicktime,image/jpeg,image/png" multiple hidden></div>
+<form id="compose" class="columns">
+<div class="stack">
+<div class="card">
+<div class="cardhead"><h2>영상 파일</h2><span class="sub">로컬 미리보기</span></div>
+<div id="drop">
+<svg class="film" viewBox="0 0 72 64" aria-hidden="true"><rect x="12" y="10" width="49" height="37" rx="7" fill="#bed3c2" transform="rotate(-12 36 28)"/><rect x="10" y="16" width="51" height="38" rx="7" fill="#fff" stroke="#246145" stroke-width="2"/><path d="M31 26v18l15-9z" fill="#246145"/></svg>
+<strong>영상을 여기로 끌어오세요</strong><p>MP4 · MOV · WebM</p>
+<button type="button" id="pick" class="dark">영상 선택</button>
+</div>
+<input type="file" id="file" accept="video/mp4,video/webm,video/quicktime" hidden>
+<video id="player" controls playsinline hidden></video>
+<div id="fileinfo" hidden><span id="filename"></span><button type="button" id="replace">변경</button></div>
+<div class="thumb"><img id="picture" alt="선택한 썸네일" hidden><div><strong>맞춤 썸네일</strong><p>업로드 완료 후 별도로 승인합니다.</p></div><button type="button" id="pickThumb">이미지 선택</button></div>
+<input id="thumbnail" type="file" accept="image/jpeg,image/png" hidden>
+</div>
+<div class="tip"><strong>게시 전 확인</strong><p>영상과 초안은 이 브라우저에서만 열립니다. 검토 화면에서 승인하면 YouTube로 직접 전송됩니다.</p></div>
+</div>
+<div class="stack">
+<div class="card">
+<h2>영상 정보</h2>
+<label>제목 <span id="count">0 / 100</span><input name="title" required maxlength="100" placeholder="영상 제목을 입력하세요"></label>
+<label>설명<textarea name="description" rows="4" maxlength="5000" placeholder="시청자에게 영상을 소개하세요"></textarea></label>
+<label>태그<input name="tags" maxlength="500" placeholder="쉼표로 구분해 입력하세요"></label>
+<details><summary>카테고리 및 언어</summary>
+<div class="pair"><label>카테고리 ID<input name="categoryId" type="number" min="1" value="24" required></label><label>제목 언어<input name="defaultLanguage" placeholder="ko"></label><label>음성 언어<input name="defaultAudioLanguage" placeholder="ko"></label></div></details>
+</div>
+<div class="card">
+<h2>게시 설정</h2>
+<div id="privacy"></div>
+<div class="pair"><label>아동용 콘텐츠<select name="kids" required><option value="">선택하세요</option><option value="no">아니요</option><option value="yes">예</option></select></label>
+<label>변경·합성 콘텐츠<select name="synthetic" required><option value="">선택하세요</option><option value="no">아니요</option><option value="yes">예</option></select></label></div>
+<label class="inline"><input type="checkbox" name="shortsOnly">쇼츠 규격 확인 · 세로 또는 정사각형, 180초 이하</label>
+<label class="inline"><input type="checkbox" name="notify">구독자에게 알림 보내기</label>
+</div>
+<div class="actions"><button type="button" id="save">초안 저장</button><button class="dark" id="review">업로드 검토 →</button></div>
+</div>
+</form>
+</section>
+<section id="library" hidden><div class="heading"><div><h1>내 동영상</h1><p>영상별 공개 상태, 제목, 썸네일과 댓글을 관리하세요.</p></div><button id="reload">새로고침</button></div><div id="videos" class="tiles"></div><div id="editor"></div></section>
+<section id="analytics" hidden><div class="heading"><div><h1>성과 분석</h1><p>이전 동일 기간과 비교하고 영상별 실적을 살펴보세요. 최근 데이터는 늦게 집계될 수 있습니다.</p></div></div>
+<form id="period" class="filters"><label>시작일<input type="date" name="start" required></label><label>종료일<input type="date" name="end" required></label><label>구분<select name="dimension"><option value="video">영상별</option><option value="day">날짜별</option></select></label><button class="dark">보고서 조회</button></form><div id="report"></div></section>
+<section id="research" hidden><div class="heading"><div><h1>영상 검색</h1><p>YouTube에서 참고할 영상을 찾아보세요. 결과는 이 화면에서만 볼 수 있습니다.</p></div></div>
+<form id="search" class="filters"><label>검색어<input name="q" required placeholder="키워드 입력"></label><label>정렬<select name="order"><option value="relevance">관련성</option><option value="viewCount">조회수</option><option value="date">최신순</option></select></label>
+<label>지역 코드<input name="region" placeholder="KR" pattern="[a-zA-Z]{2}" maxlength="2"></label><label>게시일 이후<input name="after" type="date"></label><label class="inline"><input type="checkbox" name="cc">CC 라이선스</label><button class="dark">검색</button></form><div class="tiles" id="results"></div></section>
+<footer>Mimi Seed YouTube <a href="https://studio.youtube.com/" target="_blank" rel="noreferrer">YouTube Studio ↗</a><button id="policy">데이터 이용 안내</button></footer>
+</main>
+<dialog id="auth"><h2>내 YouTube 채널 연결</h2>
+<p>독립된 Google 웹 클라이언트 ID가 필요합니다. Mimi Seed의 기존 로그인은 사용하지 않습니다.</p>
+<label>웹 애플리케이션 클라이언트 ID<input id="client" placeholder="….apps.googleusercontent.com" autocomplete="off"></label>
+<details><summary>처음 연결하는 방법</summary><p><a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noreferrer">Google Cloud</a>에서 YouTube Data API v3와 YouTube Analytics API를 사용 설정하세요. 웹 애플리케이션을 만들고 승인된 JavaScript 원본에 아래 주소를 등록하세요.</p><code id="origin"></code><p>클라이언트 보안 비밀번호는 입력하지 마세요.</p></details>
+<label class="inline"><input type="checkbox" checked disabled>채널·동영상·댓글 조회</label>
+<label class="inline"><input id="manage" type="checkbox">업로드·영상 수정·댓글 답글</label>
+<label class="inline"><input id="stats" type="checkbox">YouTube Analytics 보고서 조회</label>
+<p>연결 시 <a href="https://www.youtube.com/t/terms" target="_blank" rel="noreferrer">YouTube 약관</a>과 <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Google 개인정보처리방침</a>이 적용됩니다.</p>
+<p id="authError" role="alert"></p>
+<div class="actions"><button data-close>취소</button><button class="dark" id="connect">Google로 연결</button></div>
+</dialog>
+<dialog id="consent"><h2 id="action"></h2><p id="owner"></p><pre id="summary"></pre><div class="actions"><button data-close>취소</button><button id="approve" class="dark">승인하고 실행</button></div></dialog>
+<dialog id="info"><h2>데이터 이용 안내</h2><p>채널 연결 시 Google Identity Services를 사용합니다. YouTube API로 요청한 채널, 영상, 댓글 및 보고서는 화면에만 표시됩니다. 토큰은 탭의 메모리에만 보관하며 로컬 서버와 MCP에 전달하지 않습니다.</p><p>연결 해제로 이 탭의 세션을 지울 수 있습니다. Google에서 접근 권한까지 철회하려면 <a href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer">계정 권한 관리</a>를 이용하세요. 내려받은 초안은 직접 삭제하세요.</p><button data-close>닫기</button></dialog>
+<script async src="https://accounts.google.com/gsi/client"></script>
+</body></html>

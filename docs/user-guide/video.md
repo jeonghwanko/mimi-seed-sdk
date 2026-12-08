@@ -1,37 +1,17 @@
 # Video Production and YouTube Publishing
 
-Mimi Seed turns a written story into a local video project — storyboard, sourced assets, timeline, rendered
-MP4 — and can publish the result to your YouTube channel. Everything before publishing happens **on your
-machine**: FFmpeg does the rendering, and the project folder is the source of truth.
-
-Two boundaries decide most of what follows:
-
-- **Reference is not media.** YouTube research collects public metadata for structure, hook, and pacing only.
-  It is permanently marked reference-only and is never downloaded or rendered.
-- **Publishing is irreversible.** Uploads default to private; a public or unlisted video needs an explicit,
-  same-turn go-ahead.
+Use MCP to plan, render and validate the MP4. Keep reference material out of the render.
 
 ## Prerequisites
 
 | Capability | Needs |
 |---|---|
 | Storyboard, research synthesis | `ANTHROPIC_API_KEY` ([reference](../credentials.md#anthropic-api-key)) |
-| Reference research on YouTube | `YOUTUBE_API_KEY` |
 | Licensed stock search and download | `PEXELS_API_KEY` |
 | Generated scene images | `OPENAI_API_KEY` (paid — preview first) |
 | Narration | `ELEVENLABS_API_KEY` + FFmpeg (paid — preview first) |
 | Generated video clips | `FAL_KEY` (paid — preview first) |
 | Rendering and validation | FFmpeg + ffprobe on `PATH`, or `MIMI_SEED_FFMPEG_PATH` / `MIMI_SEED_FFPROBE_PATH` |
-| YouTube upload, status, privacy | Google sign-in **with the `youtube` scope** |
-
-Each key is optional on its own — you only need the ones for the steps you actually run. Add the YouTube scope
-without touching your other grants:
-
-```bash
-npx mimi-seed auth login --domains youtube
-```
-
-Re-authorizing is incremental: existing Firebase/Play/AdMob grants are kept.
 
 ## 1. Plan the video
 
@@ -52,7 +32,6 @@ the call to action, aspect ratio, and maximum duration.
 Research how similar app-feature Shorts are structured, then synthesize a direction brief.
 ```
 
-- `video_research_youtube` → `research/youtube.json`, every entry marked reference-only.
 - `video_search_stock_assets` → `research/pexels.json` (search only; downloading is a separate, confirmed step).
 - `video_synthesize_research` → `research/brief.json`, combining that metadata with any notes **you** made from
   actually watching something.
@@ -123,19 +102,9 @@ platform's own UI. Then watch the whole thing with sound.
 
 ## 7. Publish to YouTube
 
-```text
-Upload the finished file as private. Do not make it public.
-```
+Run `npm start --prefix packages/youtube` at the repository root to use the [standalone YouTube app](../../packages/youtube/README.md). Select files and approve each action in your browser.
 
-- `youtube_upload_video` defaults to **private**. `public` / `unlisted` additionally require `confirmVisible=true`
-  and your explicit authorization in the same turn.
-- Set `shortsOnly=true` for a Shorts submission, and declare realistic synthetic media accurately.
-- Poll `youtube_get_video_status` until processing finishes, then confirm the privacy state is what you asked
-  for. `youtube_update_video_privacy` changes it later under the same confirmation rule.
-
-**If the upload call times out, the result is unknown.** The file streams directly, so YouTube may finish after
-your client stops waiting. Check YouTube Studio for a matching recent title, or reconcile with
-`youtube_get_video_status` if a `videoId` came back. Never auto-retry — that is how duplicates happen.
+If a request times out, check your channel before retrying. Never retry automatically.
 
 ## Operations checklist
 
@@ -156,8 +125,6 @@ your client stops waiting. Check YouTube Studio for a matching recent title, or 
 | Render fails immediately | Read the returned log tail; most causes are a missing asset path or an unsupported source file |
 | Timeline rejects an asset | Its `assets.json` entry lacks provenance or is reference-only — re-add it with `video_add_local_asset` and the license basis |
 | Stock download refused | Only official Pexels media hosts are allowed, 100 MB per file and 5 files per call |
-| Upload returns an auth error | `npx mimi-seed auth login --domains youtube`, then retry the upload only after checking Studio |
-| Upload timed out | Check the channel first; reconcile with `youtube_get_video_status` before any retry |
 
 ## Related
 

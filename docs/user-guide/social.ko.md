@@ -26,8 +26,7 @@ claude mcp add mimi-seed-social -s user -- npx -y @yoonion/mimi-seed-mcp@latest 
 
 다른 클라이언트에서는 명령 `npx`, 인자 `-y @yoonion/mimi-seed-mcp@latest mimi-seed-social-mcp` 로 등록한다.
 도구 이름은 등록 이름을 따른다 (Claude Code 에서는 예: `mcp__mimi-seed-social__social_publish`). 연결 확인은
-`social_status` 로 한다. YouTube 로그인과 영상 제작은 메인 서버에 그대로 있다. 소셜 서버는 `social_publish` 의
-`youtube` 대상에만 그 로그인을 쓴다.
+`social_status` 로 한다.
 
 **설정은 따로다.** `env` 는 등록마다 따로라 소셜 서버는 메인 서버의 설정을 물려받지 않는다. `MIMI_SEED_APPROVAL`
 (과 `MIMI_SEED_APPROVAL_TELEGRAM_*` 변수)을 소셜 서버에도 넣는다 — 안 넣으면 기본값 `auto` 로 돌아, 봇의 공개 게시가
@@ -44,7 +43,7 @@ npx mimi-seed auth meta
 npx mimi-seed auth status --all
 ```
 
-YouTube와 TikTok까지 한 번에 연결하려면 대신 `npx mimi-seed auth social`을 실행한다. 이미 연결된 것은
+TikTok까지 한 번에 연결하려면 대신 `npx mimi-seed auth social`을 실행한다. 이미 연결된 것은
 건너뛰고, 만료가 임박한 토큰은 다시 연결한다.
 
 필요한 플랫폼만 연결할 수도 있다.
@@ -153,7 +152,7 @@ Facebook 멀티포토:
 같은 내용을 일부러 다시 올리려면 그렇게 말한다("한 번 더 올려줘"). 에이전트가 `repost`를 넘긴다. 그렇지 않으면
 같은 요청은 건너뛴다.
 
-YouTube는 로컬 영상 파일과 채널 ID가 필요하고, 따로 요청하지 않으면 비공개로 올라간다. TikTok은
+TikTok은
 `tiktok_business_plan_video_post`로 계획을 먼저 만들어야 한다. TikTok은 같은 계획을 두 번 게시하지 않으므로,
 다시 올리거나 결과를 모를 때 다시 보내려면 새 계획이 필요하다.
 

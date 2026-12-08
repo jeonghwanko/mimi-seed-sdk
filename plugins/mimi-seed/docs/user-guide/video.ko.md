@@ -1,36 +1,17 @@
 # 영상 제작과 YouTube 게시
 
-Mimi Seed는 글로 쓴 story를 로컬 영상 프로젝트(스토리보드 · 자산 · 타임라인 · 렌더된 MP4)로 만들고,
-결과물을 내 YouTube 채널에 게시할 수 있다. 게시 직전까지는 전부 **내 컴퓨터 안에서** 일어난다. 렌더는
-FFmpeg가 하고, 프로젝트 폴더가 단일 출처다.
-
-이후 내용의 대부분은 두 경계에서 나온다.
-
-- **레퍼런스는 소재가 아니다.** YouTube 리서치는 구조·훅·템포 파악용 공개 메타데이터만 모은다. 결과는
-  영구히 reference-only로 기록되며 다운로드하거나 렌더에 넣지 않는다.
-- **게시는 되돌릴 수 없다.** 업로드 기본값은 private이고, public/unlisted는 같은 턴의 명시적 승인이 있어야 한다.
+MCP로 기획부터 MP4 렌더링과 검수까지 진행합니다. 참고 자료는 렌더링에 사용하지 마세요.
 
 ## 사전 조건
 
 | 기능 | 필요한 것 |
 |---|---|
 | 스토리보드, 리서치 종합 | `ANTHROPIC_API_KEY` ([레퍼런스](../credentials.ko.md#anthropic-api-key)) |
-| YouTube 레퍼런스 리서치 | `YOUTUBE_API_KEY` |
 | 라이선스 스톡 검색·다운로드 | `PEXELS_API_KEY` |
 | 장면 이미지 생성 | `OPENAI_API_KEY` (유료 — 반드시 미리보기 먼저) |
 | 내레이션 | `ELEVENLABS_API_KEY` + FFmpeg (유료 — 반드시 미리보기 먼저) |
 | AI 영상 클립 | `FAL_KEY` (유료 — 반드시 미리보기 먼저) |
 | 렌더와 검증 | FFmpeg + ffprobe가 `PATH`에 있거나 `MIMI_SEED_FFMPEG_PATH` / `MIMI_SEED_FFPROBE_PATH` 지정 |
-| YouTube 업로드·상태·공개 변경 | **`youtube` 스코프**가 포함된 Google 로그인 |
-
-키는 각각 선택이다. 실제로 실행할 단계에 필요한 것만 있으면 된다. YouTube 스코프는 기존 권한을 건드리지
-않고 추가할 수 있다.
-
-```bash
-npx mimi-seed auth login --domains youtube
-```
-
-재인증은 증분 방식이라 기존 Firebase/Play/AdMob 권한은 그대로 유지된다.
 
 ## 1. 영상 기획
 
@@ -51,7 +32,6 @@ npx mimi-seed auth login --domains youtube
 비슷한 앱 기능 소개 Shorts가 어떤 구조인지 조사하고, 제작 방향 브리프로 종합해줘.
 ```
 
-- `video_research_youtube` → `research/youtube.json`, 모든 항목이 reference-only로 표시된다.
 - `video_search_stock_assets` → `research/pexels.json` (검색만. 다운로드는 별도 승인 단계다).
 - `video_synthesize_research` → `research/brief.json`. 저장된 메타데이터에 **사용자가 직접 보고 적은 메모**를
   합쳐 방향을 정리한다.
@@ -115,19 +95,9 @@ MCP 클라이언트 타임아웃을 넘긴 렌더는 **실패가 아니다.** �
 
 ## 7. YouTube 게시
 
-```text
-완성본을 private으로 업로드해줘. 공개로 바꾸지 마.
-```
+YouTube는 [별도 로컬 앱](../../packages/youtube/README.ko.md)에서 사용합니다. 저장소 루트에서 `npm start --prefix packages/youtube`를 실행하고 브라우저에서 직접 파일을 선택하고 승인하세요.
 
-- `youtube_upload_video`의 기본값은 **private**이다. `public` / `unlisted`는 `confirmVisible=true`와 같은 턴의
-  명시 승인이 함께 있어야 한다.
-- Shorts로 낼 때는 `shortsOnly=true`를 쓰고, 사실적인 합성 미디어는 정확히 고지한다.
-- `youtube_get_video_status`로 처리 완료를 확인한 뒤 공개 상태가 요청대로인지 검증한다. 나중에 바꿀 때는
-  `youtube_update_video_privacy`를 쓰며 확인 규칙은 동일하다.
-
-**업로드 호출이 타임아웃되면 결과는 알 수 없는 상태다.** 파일을 직접 스트리밍하므로 클라이언트가 기다리기를
-멈춘 뒤 YouTube가 완료할 수 있다. YouTube Studio에서 같은 제목의 최근 영상을 먼저 확인하고, `videoId`를
-받았다면 `youtube_get_video_status`로 대조한다. 자동 재시도는 하지 않는다 — 중복 업로드는 그렇게 생긴다.
+전송 결과가 불분명하면 내 동영상에서 먼저 확인하세요. 자동 재시도하지 마세요.
 
 ## 운영 체크리스트
 
@@ -148,8 +118,6 @@ MCP 클라이언트 타임아웃을 넘긴 렌더는 **실패가 아니다.** �
 | 렌더가 즉시 실패 | 반환된 로그 마지막 부분을 읽는다. 대부분 자산 경로 누락이나 지원하지 않는 원본 파일이다 |
 | 타임라인이 자산을 거부 | `assets.json` 항목에 출처가 없거나 reference-only다. 라이선스 근거와 함께 `video_add_local_asset`으로 다시 등록 |
 | 스톡 다운로드가 거부됨 | Pexels 공식 미디어 호스트만 허용되며 파일당 100MB, 호출당 5개 제한 |
-| 업로드에서 인증 오류 | `npx mimi-seed auth login --domains youtube` 실행 후, Studio를 확인하고 나서 재시도 |
-| 업로드 타임아웃 | 채널을 먼저 확인하고 `youtube_get_video_status`로 대조한 뒤에만 재시도 |
 
 ## 관련 문서
 

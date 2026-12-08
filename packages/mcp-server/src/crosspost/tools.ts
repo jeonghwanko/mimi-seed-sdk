@@ -1,12 +1,12 @@
 // social_publish — one post, several platforms.
 //
-// It composes the same functions the per-platform tools call (facebook/instagram/threads api, youtube upload, TikTok
+// It composes the same functions the per-platform tools call (facebook/instagram/threads api, TikTok
 // planned publish), so every platform keeps its own validation and error translation. What this layer adds:
 //   1. a plan: each target's action, text, and media, plus everything that would make that target fail, computed
 //      without any network call. The tool returns it as the dry-run preview;
 //   2. all-or-nothing validation: if any target has a problem, nothing is posted, so a typo never leaves you with
 //      the post on three platforms and missing from two;
-//   3. a preflight: every target's network-side checks (tokens, the YouTube channel and video stream, the TikTok
+//   3. a preflight: every target's network-side checks (tokens, the TikTok
 //      publish scope) run before anything is sent, so one platform cannot fail after others have posted;
 //   4. per-platform results and an at-most-once record per post (ledger.ts), so sending again finishes only what is
 //      left and never posts the same thing twice.
@@ -35,13 +35,11 @@
 //   Changing a platform's content (text, images, a re-rendered video, the title) makes a different post with its own
 //   record, so it is sent — unless that account is pending. Another Page or account is another post and account.
 //
-// Media rules mirror the per-platform tools: Meta fetches public HTTPS URLs; YouTube uploads a local file; TikTok
+// Media rules mirror the per-platform tools: Meta fetches public HTTPS URLs; TikTok
 // publishes a plan made by tiktok_business_plan_video_post (its own consent, settings, and duplicate checks).
 
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
-import path from 'node:path';
-import { assertIdentity, resolveAccount } from '#core/project-accounts.js';
 import { catalog } from '#core/lang.js';
 import { requireFacebookConfig } from '../facebook/config.js';
 import { requireInstagramConfig } from '../instagram/config.js';
@@ -49,18 +47,11 @@ import { requireThreadsConfig } from '../threads/config.js';
 import * as facebook from '../facebook/api.js';
 import * as instagram from '../instagram/api.js';
 import * as threads from '../threads/api.js';
-import { requireAuth } from '../helpers.js';
-import {
-  YOUTUBE_SCOPE, prepareYouTubeUpload, uploadYouTubeVideo, type PreparedYouTubeUpload, type UploadYouTubeVideoInput,
-} from '../video/youtube-publish.js';
 import { preflightPlannedVideo, publishPlannedVideo } from '../tiktok-business/posting.js';
 import { TikTokApiError } from '../tiktok-business/api.js';
 import { loadTikTokBusinessConfig } from '../tiktok-business/config.js';
 import { ensureTikTokPublishConfig } from '../tiktok-business/auth.js';
-import { extractHttpStatus } from '../lib/google-errors.js';
 import { metaErrorStatus } from '../lib/meta-auth.js';
-import { getStoredTokens } from '../auth/google-auth.js';
-import { summarizeGrantedDomains } from '../auth/scopes.js';
 import {
   acquireAccountLock, inProgressMessage, replacePendingIfOurs, isAccountLocked, readPending, readRecord, writePending, writeRecord,
   type AccountLock, type PendingRecord, type PostRecord, type SocialTarget,
@@ -142,15 +133,7 @@ const M = catalog(
     needsImages: (p: string, max: number) => `${p} 는 이미지가 필요합니다 (1~${max}장의 public HTTPS imageUrls). 텍스트·영상 게시는 지원하지 않습니다.`,
     tooManyImages: (max: number, n: number) => `이미지가 너무 많습니다 (${n}장, 최대 ${max}장).`,
     imageAndVideo: 'Threads 는 이미지와 영상을 한 게시물에 함께 올릴 수 없습니다. imageUrls 와 videoUrl 중 하나만 주세요.',
-    youtubeOptions: 'youtube 옵션(expectedChannelId 필수)이 필요합니다.',
-    youtubeFile: 'YouTube 는 로컬 영상 파일(videoFilePath)이 필요합니다.',
-    youtubeTitle: 'YouTube 제목이 비었거나 100자를 넘습니다. youtube.title 을 지정하세요.',
-    youtubeDescription: 'YouTube 설명이 5,000자를 넘습니다. youtube.description 을 지정하세요.',
-    youtubeTags: 'YouTube 태그를 쉼표로 이은 길이가 500자를 넘습니다.',
-    youtubeNotSignedIn: (profile?: string) =>
-      `YouTube 에 로그인돼 있지 않습니다${profile ? ` (프로필 ${profile})` : ''}. mimi-seed auth social 로 연결하세요.`,
-    youtubeNoUpload: (profile?: string) =>
-      `Google 로그인${profile ? ` (프로필 ${profile})` : ''}에 YouTube 업로드 권한이 없습니다. mimi-seed auth login${profile ? ` --profile ${profile}` : ''} --domains youtube 로 추가하세요.`,
+    retired: 'YouTube는 별도 로컬 앱에서만 사용할 수 있습니다.',
     tiktokPlan: 'TikTok 은 tiktok_business_plan_video_post 로 만든 planId 가 필요합니다 (tiktok.planId).',
     tiktokPlanInvalid: (msg: string) => `TikTok 계획을 쓸 수 없습니다: ${msg}`,
     previousUnknown: (p: string, at: string) =>
@@ -173,16 +156,11 @@ const M = catalog(
     pendingTakenOver: '(이 호출의 잠금이 오래 멈춘 사이 다른 호출이 이 계정에 게시를 시작해 계정 표시를 바꿨습니다. 이 결과는 계정 표시에 남지 않았으니 플랫폼에서 직접 확인하세요.)',
     postedUnrecorded: (p: string, at: string, reason: string) =>
       `게시됐지만 기록하지 못했습니다 (${reason}). 다음 호출에서 이 계정은 "결과 알 수 없음"으로 막힙니다. ${p} 에서 게시물을 확인한 뒤 markPosted: [{ "platform": "${p}", "at": "${at}" }] 를 넘기면 풀립니다.`,
-    privacy: (p: string) => `공개 상태: ${p}`,
-    youtubeAngle: 'YouTube 제목·설명·태그에는 < 와 > 를 쓸 수 없습니다.',
     preflightFailed: (p: string, msg: string) => `게시 전 확인 실패 (${p}): ${msg}`,
     notSentPreflight: (p: string) => `보내지 않음: ${p} 의 게시 전 확인이 실패해 어느 플랫폼에도 게시하지 않았습니다.`,
-    youtubeFileMissing: (f: string) => `영상 파일을 찾을 수 없거나 비어 있습니다: ${f}`,
-    youtubeFileType: 'YouTube 영상은 .mp4, .mov, .webm 만 올릴 수 있습니다.',
     markedPosted: (at: string) => `이전 게시(${at})는 확인 결과 올라가 있음 — 게시됨으로 기록`,
     planBlocked: '검증을 통과하지 못한 계획은 게시하지 않습니다.',
     notSentNoLedger: (reason: string) => `게시 기록을 쓸 수 없어 보내지 않았습니다 (${reason}). 기록 문제를 고친 뒤 다시 보내세요.`,
-    youtubeFileChanged: '사전 확인 뒤 영상 파일이 바뀌었습니다 (크기·수정 시각). 파일이 다 써진 뒤 다시 보내세요.',
     tiktokCaption: '캡션은 TikTok 계획에 저장된 값을 씁니다 (text 무시).',
   },
   {
@@ -193,15 +171,7 @@ const M = catalog(
     needsImages: (p: string, max: number) => `${p} needs images (1–${max} public HTTPS imageUrls). Text-only and video posts are not supported.`,
     tooManyImages: (max: number, n: number) => `Too many images (${n}, at most ${max}).`,
     imageAndVideo: 'Threads cannot post images and a video together. Pass either imageUrls or videoUrl.',
-    youtubeOptions: 'YouTube needs youtube options (expectedChannelId is required).',
-    youtubeFile: 'YouTube needs a local video file (videoFilePath).',
-    youtubeTitle: 'The YouTube title is empty or over 100 characters. Set youtube.title.',
-    youtubeDescription: 'The YouTube description is over 5,000 characters. Set youtube.description.',
-    youtubeTags: 'The YouTube tags joined with commas are over 500 characters.',
-    youtubeNotSignedIn: (profile?: string) =>
-      `YouTube is not signed in${profile ? ` (profile ${profile})` : ''}. Connect it with mimi-seed auth social.`,
-    youtubeNoUpload: (profile?: string) =>
-      `The Google login${profile ? ` (profile ${profile})` : ''} lacks the YouTube upload permission. Add it with mimi-seed auth login${profile ? ` --profile ${profile}` : ''} --domains youtube.`,
+    retired: 'YouTube is available only in the standalone app.',
     tiktokPlan: 'TikTok needs a planId made by tiktok_business_plan_video_post (tiktok.planId).',
     tiktokPlanInvalid: (msg: string) => `Cannot use the TikTok plan: ${msg}`,
     previousUnknown: (p: string, at: string) =>
@@ -224,16 +194,11 @@ const M = catalog(
     pendingTakenOver: '(While this call\'s lock was stalled, another call started publishing to this account and replaced its marker. This outcome is not on the marker: check the platform directly.)',
     postedUnrecorded: (p: string, at: string, reason: string) =>
       `Posted, but it could not be recorded (${reason}). The next call will find this account blocked as "outcome unknown". Check the post on ${p}, then pass markPosted: [{ "platform": "${p}", "at": "${at}" }] to clear it.`,
-    privacy: (p: string) => `privacy: ${p}`,
-    youtubeAngle: 'YouTube titles, descriptions, and tags cannot contain < or >.',
     preflightFailed: (p: string, msg: string) => `Pre-send check failed (${p}): ${msg}`,
     notSentPreflight: (p: string) => `Not sent: the pre-send check for ${p} failed, so nothing was posted anywhere.`,
-    youtubeFileMissing: (f: string) => `The video file is missing or empty: ${f}`,
-    youtubeFileType: 'YouTube uploads must be .mp4, .mov, or .webm.',
     markedPosted: (at: string) => `the earlier send (${at}) was checked and is live — recorded as posted`,
     planBlocked: 'A plan that failed validation is never published.',
     notSentNoLedger: (reason: string) => `Not sent: the publish record cannot be written (${reason}). Fix it, then send again.`,
-    youtubeFileChanged: 'The video file changed after the pre-send check (size or modification time). Send again once it is fully written.',
     tiktokCaption: 'The caption comes from the TikTok plan (text is ignored).',
   },
 );
@@ -321,7 +286,7 @@ function isAmbiguous(error: unknown): boolean {
 /**
  * Runs one platform's publishing call and classifies a failure by **whether the publishing request had been sent**.
  * Each platform function calls onPublishStart right before the request that makes the post visible (Meta's publish
- * step, YouTube's upload, TikTok's publish). Before it, any failure — a timeout, a dropped
+ * step, TikTok's publish). Before it, any failure — a timeout, a dropped
  * connection, a rejected container — published nothing and is a clean `failed`. After it, only a definite rejection
  * (`definite(error)`) proves nothing was published; anything else (a 5xx, a timeout, a lost response, a write that
  * failed after success) is ambiguous and recorded `unknown`, so it is never resent.
@@ -343,15 +308,6 @@ const metaRejected = (error: unknown) => {
 };
 /** TikTok's known failures are rethrown as-is; its unknown outcomes are wrapped or flagged. */
 const tiktokRejected = (error: unknown) => error instanceof TikTokApiError && !error.outcomeUnknown;
-/**
- * Google answered the upload with a 4xx (quotaExceeded, uploadLimitExceeded, invalidTitle, …): it refused it, so no
- * video was created. friendlyGoogleError keeps the original error as `cause`, which carries the status.
- */
-const youtubeRejected = (error: unknown) => {
-  const status = extractHttpStatus(error) ?? extractHttpStatus((error as { cause?: unknown } | null)?.cause);
-  return status !== undefined && status >= 400 && status < 500;
-};
-
 /**
  * Replaces (or, for null, clears) this send's own account marker — compare-and-set, so a marker another call wrote
  * meanwhile is never erased. Returns a note to report instead of throwing (callers keep their own error), or null.
@@ -429,54 +385,16 @@ function fileIdentity(file: string): { size: number; mtimeMs: number } | { missi
   }
 }
 
-function fileSize(file: string): number {
-  try {
-    const stat = fs.statSync(file);
-    return stat.isFile() ? stat.size : 0;
-  } catch {
-    // A path that cannot be stat'ed is reported as missing (size 0); the plan then blocks the publish.
-    return 0;
-  }
-}
-
 function youtubeTitle(input: SocialPublishInput): string {
   return input.youtube?.title ?? input.text.split('\n').map((l) => l.trim()).find(Boolean) ?? '';
 }
 
-function planYouTube(input: SocialPublishInput): PlannedPost {
-  const yt = input.youtube;
-  const problems: string[] = [];
-  if (!yt) problems.push(M().youtubeOptions);
-  if (!input.videoFilePath) {
-    problems.push(M().youtubeFile);
-  } else {
-    // Local checks only — the same ones the upload makes first — so a typo is caught before approval.
-    if (fileSize(input.videoFilePath) <= 0) problems.push(M().youtubeFileMissing(input.videoFilePath));
-    if (!['.mp4', '.mov', '.webm'].includes(path.extname(input.videoFilePath).toLowerCase())) problems.push(M().youtubeFileType);
+// Keep historical ledger keys readable, but reject retired inputs before any account or file lookup.
+function rejectRetired(input: SocialPublishInput): void {
+  if (input.targets.includes('youtube') || input.youtube !== undefined || input.videoFilePath !== undefined ||
+      [input.markPosted, input.repost, input.resendUnknown].some(list => list?.some(entry => entry.platform === 'youtube'))) {
+    throw new Error(M().retired);
   }
-  const title = youtubeTitle(input);
-  if (!title.trim() || title.length > 100) problems.push(M().youtubeTitle);
-  const description = yt?.description ?? input.text;
-  if (description.length > 5_000) problems.push(M().youtubeDescription);
-  // Same rule as the upload's tag check, so YouTube cannot fail after the other platforms have posted.
-  if ((yt?.tags ?? []).join(',').length > 500) problems.push(M().youtubeTags);
-  if (/[<>]/.test(title) || /[<>]/.test(description) || (yt?.tags ?? []).some((tag) => /[<>]/.test(tag))) problems.push(M().youtubeAngle);
-  if (yt) {
-    // The stored grant only (no network): a missing login or a grant without the upload permission would fail later.
-    const account = resolveAccount('youtube', { profile: yt.profile, channelId: yt.expectedChannelId });
-    const tokens = getStoredTokens(account?.profile ?? yt.profile);
-    if (account && tokens) assertIdentity('youtube', account, tokens);
-    if (!tokens?.refresh_token) problems.push(M().youtubeNotSignedIn(yt.profile));
-    else if (tokens.scope && !summarizeGrantedDomains(tokens.scope).granted.includes('youtube')) problems.push(M().youtubeNoUpload(yt.profile));
-  }
-  const privacy = yt?.privacyStatus ?? 'private';
-  return {
-    platform: 'youtube',
-    action: `youtube upload — ${M().privacy(privacy)}`,
-    text: `${title}\n\n${description}`,
-    media: input.videoFilePath ? [input.videoFilePath] : [],
-    problems,
-  };
 }
 
 function planTikTok(input: SocialPublishInput): PlannedPost {
@@ -571,10 +489,11 @@ function applyMarks(platform: SocialTarget, key: string, record: PostRecord | nu
 
 /** No network: config files, the TikTok plan file, and the post and account records are all local. */
 export function planPublish(input: SocialPublishInput): PublishPlan {
+  rejectRetired(input);
   const seen = new Set<SocialTarget>();
   const posts = input.targets.map((platform): PlannedPost => {
-    const post = platform === 'youtube' ? planYouTube(input)
-      : platform === 'tiktok' ? planTikTok(input)
+    if (platform === 'youtube') throw new Error(M().retired);
+    const post = platform === 'tiktok' ? planTikTok(input)
         : planMeta(platform, input);
     const duplicate = seen.has(platform);
     seen.add(platform);
@@ -653,40 +572,10 @@ function effectivePending(platform: SocialTarget, account: string): PendingRecor
   return settled ? null : pending;
 }
 
-function youtubeUploadInput(input: SocialPublishInput): UploadYouTubeVideoInput {
-  const yt = input.youtube!;
-  const privacyStatus = yt.privacyStatus ?? 'private';
-  return {
-    expectedChannelId: yt.expectedChannelId,
-    filePath: input.videoFilePath!,
-    title: youtubeTitle(input),
-    description: yt.description ?? input.text,
-    tags: yt.tags,
-    privacyStatus,
-    madeForKids: yt.madeForKids ?? false,
-    containsSyntheticMedia: yt.containsSyntheticMedia,
-    // The person approved this exact plan (privacy shown in it) through social_publish's confirm gate.
-    confirmVisible: privacyStatus !== 'private',
-  };
-}
-
-/** What a preflight learned that the send can reuse instead of repeating (YouTube's auth and checked upload). */
-interface Prepared {
-  /** The video file's identity, captured once per call: the YouTube post key and every later check use it. */
-  videoFile: ReturnType<typeof fileIdentity> | null;
-  youtube?: {
-    auth: Awaited<ReturnType<typeof requireAuth>>;
-    upload: PreparedYouTubeUpload;
-    /** The file as it was checked; the upload refuses a file that changed since (a render still writing it). */
-    file: ReturnType<typeof fileIdentity> | null;
-  };
-}
-
 /**
- * The network-side checks each platform's publish makes before sending: a live token (Meta), the sign-in, channel
- * and video stream (YouTube), the publish scope and the plan (TikTok). Run for every target before sending to any.
+ * Check every target before sending to any of them.
  */
-async function preflight(platform: SocialTarget, input: SocialPublishInput, prepared: Prepared): Promise<void> {
+async function preflight(platform: SocialTarget, input: SocialPublishInput): Promise<void> {
   switch (platform) {
     case 'facebook':
       await facebook.getPage(requireFacebookConfig({ profile: input.facebook?.profile }));
@@ -697,14 +586,7 @@ async function preflight(platform: SocialTarget, input: SocialPublishInput, prep
     case 'threads':
       await threads.getAccount(requireThreadsConfig({ profile: input.threads?.profile }));
       return;
-    case 'youtube': {
-      const auth = await requireAuth(YOUTUBE_SCOPE, input.youtube?.profile);
-      const upload = await prepareYouTubeUpload(auth, youtubeUploadInput(input));
-      // The file must still be the one the post's key was built from (captured once, before any check).
-      if (JSON.stringify(fileIdentity(input.videoFilePath!)) !== JSON.stringify(prepared.videoFile)) throw new Error(M().youtubeFileChanged);
-      prepared.youtube = { auth, upload, file: prepared.videoFile };
-      return;
-    }
+    case 'youtube': throw new Error(M().retired);
     case 'tiktok':
       await ensureTikTokPublishConfig();
       preflightPlannedVideo(input.tiktok!.planId);
@@ -712,7 +594,7 @@ async function preflight(platform: SocialTarget, input: SocialPublishInput, prep
   }
 }
 
-async function send(platform: SocialTarget, input: SocialPublishInput, post: PlannedPost, prepared: Prepared): Promise<{ id?: string; url?: string }> {
+async function send(platform: SocialTarget, input: SocialPublishInput, post: PlannedPost): Promise<{ id?: string; url?: string }> {
   const text = post.text ?? '';
   const images = input.imageUrls ?? [];
   switch (platform) {
@@ -739,20 +621,7 @@ async function send(platform: SocialTarget, input: SocialPublishInput, post: Pla
           : threads.postText(cfg, text, images[0], { onPublishStart })), metaRejected);
       return { id: r.id, url: r.permalink };
     }
-    case 'youtube': {
-      const auth = prepared.youtube?.auth ?? await requireAuth(YOUTUBE_SCOPE, input.youtube!.profile);
-      // Other platforms may have taken minutes. A file still being written would upload bytes nobody checked, and its
-      // fingerprint (in targetKey) would no longer match: refuse before the upload starts, which is a clean failure.
-      if (prepared.youtube && JSON.stringify(fileIdentity(input.videoFilePath!)) !== JSON.stringify(prepared.youtube.file)) {
-        throw new Error(M().youtubeFileChanged);
-      }
-      // After the upload starts, only a 4xx proves no video was created.
-      const r = await tracked(
-        (onUploadStart) => uploadYouTubeVideo(auth, youtubeUploadInput(input), { onUploadStart }, prepared.youtube?.upload),
-        youtubeRejected,
-      );
-      return { id: r.videoId ?? undefined, url: r.videoId ? `https://www.youtube.com/watch?v=${r.videoId}` : undefined };
-    }
+    case 'youtube': throw new Error(M().retired);
     case 'tiktok': {
       const r = await tracked((onPublishStart) => publishPlannedVideo(input.tiktok!.planId, true, { onPublishStart }), tiktokRejected);
       return { id: r.publishId };
@@ -815,6 +684,7 @@ export interface MarkOutcome {
  * channel blocked for good.
  */
 export function recordMarksOnly(input: SocialPublishInput): MarkOutcome[] {
+  rejectRetired(input);
   const marks = input.markPosted ?? [];
   const outcomes: MarkOutcome[] = [];
   for (const platform of new Set(marks.map((m) => m.platform))) {
@@ -848,16 +718,16 @@ export function recordMarksOnly(input: SocialPublishInput): MarkOutcome[] {
  *      a suspend, may have let another call in); mark the account pending; send; record the outcome.
  */
 export async function executePublish(input: SocialPublishInput, plan: PublishPlan): Promise<PublishOutcome[]> {
-  // The tool checks this too; refusing here keeps a future caller from posting a plan that failed validation.
+  rejectRetired(input);
+  if (plan.posts.some(post => post.platform === 'youtube')) throw new Error(M().retired);
   if (!plan.ok) throw new Error(M().planBlocked);
   const opts = options(input);
-  const prepared: Prepared = { videoFile: input.videoFilePath ? fileIdentity(input.videoFilePath) : null };
   const locks: AccountLock[] = [];
   try {
-    persistMarks(input, prepared.videoFile);
+    persistMarks(input, null);
     const decisions = plan.posts.map((post) => {
       const { platform } = post;
-      const key = targetKey(platform, input, prepared.videoFile);
+      const key = targetKey(platform, input, null);
       if (key === null) throw new Error(M().planBlocked); // the plan already blocks these
       const { decision: preliminary, account, locked } = resolveDecision(platform, key, readRecord(platform, key), input);
       // Blocked because a send to this account is still running: say so, rather than "outcome unknown".
@@ -880,7 +750,7 @@ export async function executePublish(input: SocialPublishInput, plan: PublishPla
     for (const { post, decision } of decisions) {
       if (decision.kind !== 'send') continue;
       try {
-        await preflight(post.platform, input, prepared);
+        await preflight(post.platform, input);
       } catch (error) {
         const reason = M().preflightFailed(post.platform, errorText(error));
         return decisions.map(({ post: p, decision: d }) => (d.kind === 'skip'
@@ -948,7 +818,7 @@ export async function executePublish(input: SocialPublishInput, plan: PublishPla
 
       let sent: { id?: string; url?: string };
       try {
-        sent = await send(platform, input, post, prepared);
+        sent = await send(platform, input, post);
       } catch (error) {
         const ambiguous = isAmbiguous(error);
         // Record and marker share the send's start time, whatever is written when: that is the one `at` a person

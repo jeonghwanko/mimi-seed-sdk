@@ -35,7 +35,7 @@ Most people need two or three of these. Find your goal, connect only what it lis
 | Query Crashlytics / analytics exports | [Google OAuth](#google-oauth), or [BigQuery SA](#bigquery) if OAuth keeps getting blocked |
 | Upload / replace files in **Google Drive** | [Drive service account](#drive) for existing or shared folders; [Google OAuth](#google-oauth) for folders mimi-seed creates |
 | Report on ad campaigns | [Google Ads](#google-ads) |
-| Post launch announcements — `mimi-seed auth social` connects all of them in one pass | [YouTube](#google-oauth) (`youtube` profile) · [Facebook](#facebook) · [Instagram](#instagram) · [Threads](#threads) · [TikTok Business](#tiktok-business) |
+| Post launch announcements — `mimi-seed auth social` connects all of them in one pass | [Facebook](#facebook) · [Instagram](#instagram) · [Threads](#threads) · [TikTok Business](#tiktok-business) |
 | AI-written release notes / review replies | [`ANTHROPIC_API_KEY`](#anthropic-api-key) *(optional — it degrades gracefully)* |
 | Research and produce a story-based video | [`ANTHROPIC_API_KEY`](#anthropic-api-key) + [video API keys](#video-api-keys) for only the providers you use |
 | Use the hosted dashboard / remote MCP | [Mimi Seed account](#cloud-pat) |
@@ -49,20 +49,18 @@ and BigQuery all ride on the same OAuth token. Start there.
 
 ## Google OAuth
 
-**Unlocks:** `firebase_*`, `admob_*`, `playstore_*`, `googleads_*`, `gsc_*`, `ga4_*`, `iam_*`, `bigquery_*`, `youtube_*`, `drive_*` (requested with `--domains drive`; only files and folders mimi-seed creates)
+**Unlocks:** `firebase_*`, `admob_*`, `playstore_*`, `googleads_*`, `gsc_*`, `ga4_*`, `iam_*`, `bigquery_*`, `drive_*` (requested with `--domains drive`; only files and folders mimi-seed creates)
 
 For Search Console analysis, sign in with `mimi-seed auth login --domains gsc_readonly`. The existing `gsc` grant also covers reads and is required for sitemap submission. Use a named Google login profile to choose which account the GSC tools use.
 
-**YouTube posting:** `mimi-seed auth social` (or `mimi-seed setup`) connects YouTube to a separate `youtube` Google profile, so the channel's account can differ from the one you use for Play and Firebase. It reuses the OAuth client from your default login. Pass `profile: "youtube"` to the `youtube_*` tools. To do it by hand: `mimi-seed auth login --profile youtube --domains youtube`.
-
-For channel, video and comment reads, use `mimi-seed auth login --domains youtube_readonly`. YouTube Analytics reports use the separate `youtube_analytics` grant. Channel, video-list, and comment reads can use that grant or the existing publishing `youtube` grant; video management writes and comment replies use `youtube`.
+Run `npm start --prefix packages/youtube` at the repository root to use the [standalone YouTube app](../packages/youtube/README.md). Select files and approve each action in your browser.
 
 For first sign-in, create a **Desktop app** OAuth client in Google Cloud and set `MIMI_SEED_GOOGLE_CLIENT_ID` and `MIMI_SEED_GOOGLE_CLIENT_SECRET` in the CLI or MCP server environment. A returning profile reuses its saved client, and a new named profile reuses the default login's client.
 
 Your own client runs API calls against **its** Google Cloud project, so set that project up once:
 
 1. **OAuth consent screen** — user type *External* (or *Internal* in a Workspace org), and add your own Google account under *Test users* while the app is in *Testing*.
-2. **Enable the APIs** for the services you use (*APIs & Services → Library*): Firebase Management, AdMob, Google Play Android Developer, Google Play Developer Reporting, Search Console, Google Analytics Admin + Data, Identity and Access Management, BigQuery, YouTube Data, YouTube Analytics, Google Drive, Google Ads. A disabled API fails the first call with `SERVICE_DISABLED`; enable it and retry.
+2. **Enable the APIs** for the services you use (*APIs & Services → Library*): Firebase Management, AdMob, Google Play Android Developer, Google Play Developer Reporting, Search Console, Google Analytics Admin + Data, Identity and Access Management, BigQuery, Google Drive, Google Ads. A disabled API fails the first call with `SERVICE_DISABLED`; enable it and retry.
 3. **Testing mode lasts a week.** Google expires refresh tokens of an *External* app in *Testing* after 7 days, so you would sign in again weekly. Publishing the app (*In production*) removes that limit; for your own use you can stay unverified and click through the warning.
 
 ```bash
@@ -84,31 +82,26 @@ A browser opens; approve; the token lands in `~/.mimi-seed/tokens.json`.
 
 <a id="app-store-connect"></a>
 
-### Project accounts for Play Console and YouTube
+### Project accounts for Play Console
 
-Run these commands at the project root. Replace the example package and channel IDs. If one Google account owns several channels, sign in once per channel using a different profile and select the matching channel during login.
+Run at the project root with your app package name.
 
 ```bash
 mimi-seed init --local
 mimi-seed auth login --profile work --domains playstore
 mimi-seed connect playconsole --profile work --package com.example.app --as releases
-mimi-seed auth login --profile channel-a --domains youtube --channel UCaaaaaaaaaaaaaaaaaaaaaa
-mimi-seed auth login --profile channel-b --domains youtube --channel UCbbbbbbbbbbbbbbbbbbbbbb
 mimi-seed accounts
-mimi-seed connect youtube --profile channel-a --as tutorials
 mimi-seed status --local
 ```
 
 ```json
 {
   "googleProfiles": {
-    "playstore": { "profile": "releases", "packageName": "com.example.app" },
-    "youtube": { "profile": "tutorials", "channelId": "UCaaaaaaaaaaaaaaaaaaaaaa" }
+    "playstore": { "profile": "releases", "packageName": "com.example.app" }
   }
 }
 ```
 
-In another project, run `mimi-seed init --local` there, then `mimi-seed connect youtube --profile channel-b --as news`. Each project selects one active binding per service. Channel IDs distinguish even identically named channels under one email.
 
 - `connect` updates the nearest ancestor `.mimi-seed.json` or creates it in the current directory. Lookup stops at the Git root or home directory. A nested `init` preserves existing bindings. Use a regular manifest file. Start local MCP in the project directory too. The project stores only aliases and target IDs. Teammates connect the same aliases to their own local profiles.
 - `~/.mimi-seed/accounts.json` keeps aliases, login profiles, emails and channel metadata locally. Credentials remain in the Google profile store. Keep local files private.
@@ -518,7 +511,7 @@ $env:ANTHROPIC_API_KEY = "sk-ant-..."      # PowerShell
 
 ## Video API keys and FFmpeg
 
-**Unlocks:** YouTube reference metadata (`video_research_youtube`), Pexels stock search
+**Unlocks:** Pexels stock search
 (`video_search_stock_assets`), OpenAI scene-image generation (`video_generate_image`), ElevenLabs narration
 (`video_list_voices`, `video_generate_narration`), and AI video clips through fal (`video_generate_clip`,
 `video_clip_status`). Each capability is optional; local/user-owned assets and FFmpeg rendering do not require these API keys.
@@ -526,7 +519,6 @@ $env:ANTHROPIC_API_KEY = "sk-ant-..."      # PowerShell
 Set only the providers you plan to use. Keys are read from the environment and are never stored in the project:
 
 ```bash
-export YOUTUBE_API_KEY=<youtube-data-api-key>
 export PEXELS_API_KEY=<pexels-api-key>
 export OPENAI_API_KEY=<openai-api-key>
 export ELEVENLABS_API_KEY=<elevenlabs-api-key>

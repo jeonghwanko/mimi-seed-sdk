@@ -56,6 +56,7 @@ jobs:
         run: node --test website/sdk-usage/worker.test.mjs
       # every scripts/*.test.mjs, through the same root script that the root `npm test` runs
       - run: npm run test:scripts
+      - run: npm test --prefix packages/youtube
       - run: bash scripts/publish-if-new.test.sh
 
   # 테스트 전용 — 이 잡은 절대 publish 하지 않는다 (publish 잡이 따로 있다).

@@ -18,6 +18,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Run `npm start --prefix packages/youtube` for the standalone browser app. Use its own Google web client and review every upload, edit, thumbnail, schedule or reply.
+
+### Changed
+
+- MCP video production now hands off local files. YouTube is unavailable through both MCP servers, including `social_publish`. Existing Google profiles remain on disk.
+
+### Tool changes
+
+- Removed `youtube_upload_video`, `youtube_get_video_status`, `youtube_update_video_privacy`, `video_research_youtube`, `youtube_get_channel`, `youtube_list_videos`, `youtube_get_analytics_report`, `youtube_update_video_metadata`, `youtube_set_thumbnail`, `youtube_schedule_video`, `youtube_list_comments`, `youtube_list_comment_replies`, `youtube_reply_comment` and `youtube_get_content_insights`.
+
 ## [0.36.0] - 2026-12-09
 
 ### Changed
