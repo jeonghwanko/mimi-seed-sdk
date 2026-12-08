@@ -2,6 +2,10 @@
 
 [English](README.md)
 
+```sh
+npx @yoonion/mimi-seed-youtube
+```
+
 Node.js 22 이상과 최신 브라우저에서 실행하는 독립 로컬 앱입니다. 저장소 루트에서 `npm start --prefix packages/youtube`를 실행하세요. 전역 설치는 `npm install -g ./packages/youtube`로 하고 이후 `mimi-seed-youtube`로 엽니다. `--no-open`은 주소만 출력하고 `--port=47832`는 포트를 변경합니다. Ctrl+C로 종료합니다.
 
 1. 별도 Google Cloud 프로젝트에서 YouTube Data API v3를 활성화합니다. 분석이 필요하면 YouTube Analytics API도 켭니다. OAuth 동의 화면을 설정하고 테스트 모드에서는 본인 계정을 테스트 사용자로 추가합니다.
