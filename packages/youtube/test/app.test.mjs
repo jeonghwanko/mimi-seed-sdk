@@ -206,3 +206,14 @@ test('English covers template labels, app messages and API validation without ch
   assert.throws(() => connect('invalid', []), /클라이언트 ID/);
   assert.equal(translate('비공개'), '비공개');
 });
+
+test('an existing validation error can be redisplayed in either language without repeating the operation', ctx => {
+  ctx.after(() => setLanguage('ko'));
+  let failure;
+  try { draft({title:''}); } catch (error) { failure = error; }
+  assert.match(failure.message, /제목/);
+  setLanguage('en');
+  assert.match(failure.render(), /Check the title/);
+  setLanguage('ko');
+  assert.equal(failure.render(), failure.message);
+});

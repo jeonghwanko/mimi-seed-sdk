@@ -1,4 +1,4 @@
-import { initLanguage, label, language, t } from './i18n.js';
+import { initLanguage, label, language, localizedError, t } from './i18n.js';
 import { checkShorts, revision, connect, draft, scopes, visibility } from './youtube.js';
 
 const $ = id => document.getElementById(id);
@@ -94,7 +94,7 @@ async function run(fn) {
       await result;
       if ($('notice').textContent === t('처리 중입니다. 창을 닫지 마세요.')) notice();
     }
-  } catch (err) { notice(err.message,true); }
+  } catch (err) { notice(err.render ?? err.message,true); }
   finally {
     busy = false;
     document.querySelector('main').inert = false;
@@ -175,7 +175,7 @@ function requireSession(scope) {
     if (scope === scopes.manage) $('manage').checked = true;
     if (scope === scopes.analytics) $('stats').checked = true;
     openLogin();
-    throw Error(t('필요한 권한으로 채널을 연결한 뒤 다시 시도하세요.'));
+    throw localizedError(() => t('필요한 권한으로 채널을 연결한 뒤 다시 시도하세요.'));
   }
 }
 function review(title, text, execute) {
@@ -193,7 +193,7 @@ $('approve').onclick = event => {
   $('consent').close();
   run(async () => {
     try { await execute(); }
-    catch (err) { throw Error(err.message + t(' · 자동 재시도하지 않았습니다. 다시 실행하기 전에 YouTube Studio에서 결과를 확인하세요.')); }
+    catch (err) { throw localizedError(() => (err.render?.() ?? err.message) + t(' · 자동 재시도하지 않았습니다. 다시 실행하기 전에 YouTube Studio에서 결과를 확인하세요.')); }
   });
 };
 function emptyLibrary() {
@@ -213,14 +213,14 @@ for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => run((
 function count() { $('count').textContent=fields.title.value.length + ' / 100'; }
 fields.title.oninput = count;
 function setImage(f) {
-  if (f && (!['image/jpeg','image/png'].includes(f.type) || !f.size || f.size > 2097152)) throw Error(t('2MB 이하 JPG 또는 PNG를 선택하세요.'));
+  if (f && (!['image/jpeg','image/png'].includes(f.type) || !f.size || f.size > 2097152)) throw localizedError(() => t('2MB 이하 JPG 또는 PNG를 선택하세요.'));
   if (imageUrl) URL.revokeObjectURL(imageUrl);
   image=f; $('picture').hidden=!f; $('picture').removeAttribute('src');
   if (f) $('picture').src=imageUrl=URL.createObjectURL(f);
   $('pickThumb').textContent=f ? t('이미지 변경') : t('이미지 선택');
 }
 function setFile(f) {
-  if (!f?.size || !/^video\/(mp4|webm|quicktime)$/.test(f.type)) throw Error(t('MP4, MOV 또는 WebM 파일을 선택하세요.'));
+  if (!f?.size || !/^video\/(mp4|webm|quicktime)$/.test(f.type)) throw localizedError(() => t('MP4, MOV 또는 WebM 파일을 선택하세요.'));
   if (videoUrl) {
     URL.revokeObjectURL(videoUrl);
     form.reset();
@@ -237,19 +237,19 @@ async function load(files) {
   const list = Array.from(files);
   const single = re => {
     const matches = list.filter(f=>re.test(f.name));
-    if (matches.length>1) throw Error(t('각 종류별로 파일을 하나씩 선택하세요.'));
+    if (matches.length>1) throw localizedError(() => t('각 종류별로 파일을 하나씩 선택하세요.'));
     return matches[0];
   };
   const movie=single(/\.(mp4|mov|webm)$/i), thumb=single(/\.(jpg|jpeg|png)$/i), json=single(/\.json$/i);
-  if (!movie && !thumb && !json) throw Error(t('영상, 썸네일 또는 metadata.json을 선택하세요.'));
+  if (!movie && !thumb && !json) throw localizedError(() => t('영상, 썸네일 또는 metadata.json을 선택하세요.'));
   let data;
   if (json) {
-    if (json.size>100000) throw Error(t('초안 파일이 너무 큽니다.'));
-    try { data=JSON.parse(await json.text()); } catch { throw Error(t('올바른 JSON 초안이 아닙니다.')); }
+    if (json.size>100000) throw localizedError(() => t('초안 파일이 너무 큽니다.'));
+    try { data=JSON.parse(await json.text()); } catch { throw localizedError(() => t('올바른 JSON 초안이 아닙니다.')); }
     data=draft(data);
   }
   if (thumb && (!['image/jpeg','image/png'].includes(thumb.type) || !thumb.size || thumb.size > 2097152))
-    throw Error(t('2MB 이하 JPG 또는 PNG를 선택하세요.'));
+    throw localizedError(() => t('2MB 이하 JPG 또는 PNG를 선택하세요.'));
   if (movie) setFile(movie);
   if (thumb || (movie && data)) setImage(thumb);
   if (data) {
@@ -287,7 +287,7 @@ $('save').onclick=()=>run(()=>{
 form.onsubmit=e=>{
   e.preventDefault();
   run(()=>{
-    if (!file) throw Error(t('먼저 영상을 선택하세요.'));
+    if (!file) throw localizedError(() => t('먼저 영상을 선택하세요.'));
     if (fields.shortsOnly.checked) checkShorts($('player'));
     const movie=file, thumb=image;
     const metadata={snippet:{...snippet(fields),categoryId:fields.categoryId.value,
@@ -297,7 +297,7 @@ form.onsubmit=e=>{
     const notify=fields.notify.checked;
     requireSession(scopes.manage);
     const key=[channel.id,movie.name,movie.size,movie.lastModified].join('/');
-    if (sent.has(key)) throw Error(t('이 탭에서 이미 전송한 파일입니다. 내 동영상에서 업로드 결과를 먼저 확인하세요.'));
+    if (sent.has(key)) throw localizedError(() => t('이 탭에서 이미 전송한 파일입니다. 내 동영상에서 업로드 결과를 먼저 확인하세요.'));
     review(t('영상 업로드 승인'),[movie.name,metadata.snippet.title,metadata.snippet.description,
       t('태그 · ')+metadata.snippet.tags.join(', '),t('공개 범위 · ')+dateLabel(metadata.status),
       t('아동용 · ')+fields.kids.selectedOptions[0].text,t('합성 콘텐츠 · ')+fields.synthetic.selectedOptions[0].text,
@@ -306,7 +306,7 @@ form.onsubmit=e=>{
       thumb ? t('썸네일은 별도로 승인합니다.') : ''].join('\n'),async()=>{
         const result=await session.upload(movie,metadata,notify);
         sent.add(key);
-        if (!result.id) throw Error(t('영상 ID를 확인할 수 없습니다.'));
+        if (!result.id) throw localizedError(() => t('영상 ID를 확인할 수 없습니다.'));
         $('library').hidden=false; $('upload').hidden=true;
         $('editor').replaceChildren(el('p',() => t('업로드 완료 · ')+result.id));
         tab('library');
@@ -362,7 +362,7 @@ async function editVideo(id, thumb) {
   const privacyField=privacy(left,v.status);
   left.append(button(() => t('공개 설정 검토'),()=>{
     const status=privacyField.read();
-    review(t('공개 설정 변경'),id+' · '+title+'\n'+dateLabel(v.status)+' → '+dateLabel(status),()=>update(()=>session.edit(id,{status},revision(v)),t('공개 설정을 변경했습니다.')));
+    review(t('공개 설정 변경'),id+' · '+title+'\n'+dateLabel(v.status)+' → '+dateLabel(status),()=>update(()=>session.edit(id,{status},revision(v)),() => t('공개 설정을 변경했습니다.')));
   }));
   const picker=field(left,() => t('맞춤 썸네일 · JPG, PNG'),'file');
   picker.accept='image/jpeg,image/png';
@@ -376,7 +376,7 @@ async function editVideo(id, thumb) {
   picker.onchange=()=>showThumb(picker.files[0]);
   showThumb(thumb);
   left.append(preview,button(() => t('썸네일 검토'),()=>{
-    if (!thumb) throw Error(t('썸네일을 선택하세요.'));
+    if (!thumb) throw localizedError(() => t('썸네일을 선택하세요.'));
     const selected=thumb;
     review(t('썸네일 변경'),id+' · '+title+'\n'+selected.name,async()=>{
       await session.thumbnail(id,selected);
@@ -391,7 +391,7 @@ async function editVideo(id, thumb) {
   actions.append(button(() => t('변경 내용 검토'),()=>{
     const changes=snippet(inputs);
     review(t('영상 정보 변경'),[id,title+' → '+changes.title,changes.description,t('태그 · ')+changes.tags.join(', ')].join('\n'),
-      ()=>update(()=>session.edit(id,{snippet:changes},revision(v)),t('영상 정보를 수정했습니다.')));
+      ()=>update(()=>session.edit(id,{snippet:changes},revision(v)),() => t('영상 정보를 수정했습니다.')));
   },'dark'));
   right.append(actions);
   cols.append(left,right);
@@ -413,7 +413,7 @@ async function threads(parent,id,threadId='',page='') {
       const input=field(box,() => t('내 답글'),'textarea');
       box.append(button(() => t('답글 검토'),()=>{
         const text=input.value.trim();
-        if (!text) throw Error(t('답글을 입력하세요.'));
+        if (!text) throw localizedError(() => t('답글을 입력하세요.'));
         review(t('공개 답글 게시'),id+' · '+comment.id+'\n'+comment.snippet.authorDisplayName+' · '+comment.snippet.textDisplay+t('\n\n내 답글\n')+text,async()=>{
           await session.reply(id,comment.id,text,comment.snippet.textDisplay);input.value='';notice(() => t('답글을 게시했습니다.'));
           await threads(replies,id,comment.id);

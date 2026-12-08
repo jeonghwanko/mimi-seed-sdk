@@ -228,6 +228,11 @@ export function t(source) {
   return language === 'en' && Object.hasOwn(english, source) ? english[source] : source;
 }
 
+// Keep the message usable as a normal Error and re-render only app-owned copy.
+export function localizedError(render) {
+  return Object.assign(new Error(render()), { render });
+}
+
 // Only bind the initial template and explicitly marked application labels.
 // User content, file names and YouTube responses never pass through the catalog.
 const labels = new WeakMap();
