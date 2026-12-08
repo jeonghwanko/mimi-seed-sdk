@@ -9,7 +9,7 @@
 <body>
 <header><div class="bar">
   <div class="brand"><img src="/mimi.svg" alt="" width="36" height="36">Mimi Seed <span>YouTube</span></div>
-  <div class="account"><span id="channel">채널 미연결</span><button id="login" class="dark">채널 연결</button><button id="logout" hidden>연결 해제</button></div>
+  <div class="account"><select id="language" aria-label="언어"><option value="ko" lang="ko">한국어</option><option value="en" lang="en">English</option></select><span id="channel">채널 미연결</span><button id="login" class="dark">채널 연결</button><button id="logout" hidden>연결 해제</button></div>
 </div></header>
 <main>
 <nav aria-label="작업 공간">
@@ -52,6 +52,7 @@
 <div class="card">
 <h2>게시 설정</h2>
 <div id="privacy"></div>
+<p id="visibilityHint" role="status"></p>
 <div class="pair"><label>아동용 콘텐츠<select name="kids" required><option value="">선택하세요</option><option value="no">아니요</option><option value="yes">예</option></select></label>
 <label>변경·합성 콘텐츠<select name="synthetic" required><option value="">선택하세요</option><option value="no">아니요</option><option value="yes">예</option></select></label></div>
 <label class="inline"><input type="checkbox" name="shortsOnly">쇼츠 규격 확인 · 세로 또는 정사각형, 180초 이하</label>
@@ -70,11 +71,22 @@
 <footer>Mimi Seed YouTube <a href="https://studio.youtube.com/" target="_blank" rel="noreferrer">YouTube Studio ↗</a><button id="policy">데이터 이용 안내</button></footer>
 </main>
 <dialog id="auth"><h2>내 YouTube 채널 연결</h2>
-<p>독립된 Google 웹 클라이언트 ID가 필요합니다. Mimi Seed의 기존 로그인은 사용하지 않습니다.</p>
-<label>웹 애플리케이션 클라이언트 ID<input id="client" placeholder="….apps.googleusercontent.com" autocomplete="off"></label>
-<details><summary>처음 연결하는 방법</summary><p><a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noreferrer">Google Cloud</a>에서 YouTube Data API v3와 YouTube Analytics API를 사용 설정하세요. 웹 애플리케이션을 만들고 승인된 JavaScript 원본에 아래 주소를 등록하세요.</p><code id="origin"></code><p>클라이언트 보안 비밀번호는 입력하지 마세요.</p></details>
+<p>채널을 소유한 Google 계정으로 로그인하세요. 브랜드 채널이라면 계정 선택 후 채널 이름도 확인하세요.</p>
+<details id="setup"><summary>처음 연결하시나요? Google Cloud 설정 안내</summary>
+<ol>
+<li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noreferrer">전용 프로젝트 만들기</a> 또는 기존 전용 프로젝트를 선택하세요. 아래 단계에서 같은 프로젝트를 사용하세요.</li>
+<li><a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noreferrer">YouTube Data API v3</a>를 켜세요. 성과 분석을 쓸 때만 <a href="https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com" target="_blank" rel="noreferrer">YouTube Analytics API</a>도 켜세요.</li>
+<li><a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noreferrer">Google 인증 플랫폼</a>에서 앱 이름과 연락처를 설정하세요. 개인 테스트는 외부 · 테스트 중으로 두고 <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noreferrer">대상 → 테스트 사용자</a>에 채널 소유자의 이메일을 추가하세요. 프로젝트 관리자와 다를 수 있습니다.</li>
+<li><a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noreferrer">클라이언트 만들기</a>에서 <strong>웹 애플리케이션</strong>을 고르고 아래 주소를 <strong>승인된 JavaScript 원본</strong>에 등록하세요. 리디렉션 URI는 비워 두세요.</li>
+</ol>
+<div class="originRow"><code id="origin"></code><button type="button" id="copyOrigin">원본 복사</button></div>
+<div id="copyResult" role="status"></div>
+</details>
+<label>웹 애플리케이션 클라이언트 ID<input id="client" spellcheck="false" autocapitalize="none" placeholder="….apps.googleusercontent.com" autocomplete="off"></label>
+<small>클라이언트 ID만 붙여넣으세요. 보안 비밀번호와 JSON 파일은 필요하지 않습니다.</small>
 <label class="inline"><input type="checkbox" checked disabled>채널·동영상·댓글 조회</label>
 <label class="inline"><input id="manage" type="checkbox">업로드·영상 수정·댓글 답글</label>
+<small id="manageHint" hidden>Google 관리 권한에는 동영상, 평가, 댓글, 자막의 조회·수정·삭제가 포함됩니다. 앱은 변경할 때마다 승인을 받습니다.</small>
 <label class="inline"><input id="stats" type="checkbox">YouTube Analytics 보고서 조회</label>
 <p>연결 시 <a href="https://www.youtube.com/t/terms" target="_blank" rel="noreferrer">YouTube 약관</a>과 <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Google 개인정보처리방침</a>이 적용됩니다.</p>
 <p id="authError" role="alert"></p>

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { preferredLanguage, setLanguage, t as translate } from '../public/i18n.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -17,7 +19,7 @@ test('loopback serves only static assets, rejects writes, cross-origin requests 
   await once(server,'listening');
   t.after(()=>server.close());
   const url='http://127.0.0.1:'+server.address().port;
-  for (const path of ['/','/app.js','/youtube.js','/style.css','/mimi.svg']) {
+  for (const path of ['/','/app.js','/i18n.js','/youtube.js','/style.css','/mimi.svg']) {
     const response=await fetch(url+path);
     assert.equal(response.status,200);
     assert.match(response.headers.get('content-security-policy'), /frame-ancestors 'none'/);
@@ -139,4 +141,68 @@ test('changed video or comment requires a new review and no outgoing write',asyn
 test('metadata limits apply to UTF-8 bytes and invalid delimiters',()=>{
   assert.throws(()=>draft({title:'Video',description:'가'.repeat(1700)}));
   assert.throws(()=>draft({title:'<Video>'}));
+});
+
+test('no channel explains how to select the owner and a brand channel without attempting a write',async()=>{
+  const {api,calls}=mock();
+  const missing=client('example',3600,[scopes.manage],async (_url,opts)=>{
+    assert.equal(opts.method,'GET');
+    return Response.json({items:[]});
+  });
+  await assert.rejects(missing.channel(),/채널 소유 계정.*테스트 사용자.*브랜드 채널/);
+  assert.equal((await api.channel()).id,'example');
+  assert.equal(calls.length,1);
+});
+
+test('disabled API messages identify the project service and retain other API errors',async()=>{
+  const disabled=(reason)=>Response.json({error:{message:'provider error',details:[{reason}]}},{status:403});
+  const api=client('example',3600,[scopes.read,scopes.analytics],async url=>
+    url.includes('/channels?') ? Response.json({items:[{id:'example'}]}) : disabled('SERVICE_DISABLED'));
+  await api.channel();
+  await assert.rejects(api.report('2026-01-01','2026-01-02'),/YouTube Analytics API/);
+  await assert.rejects(api.search('example','date'),/YouTube Data API v3/);
+  const other=client('example',3600,[scopes.read],async()=>disabled('QUOTA_EXCEEDED'));
+  await assert.rejects(other.channel(),/provider error/);
+});
+
+test('OAuth denial, blocked popup and cancellation offer distinct recovery steps',async t=>{
+  const original=globalThis.google;
+  t.after(()=>{if(original===undefined) delete globalThis.google; else globalThis.google=original;});
+  const id='example.apps.googleusercontent.com';
+  for(const [error,expected] of [['access_denied',/테스트 사용자/],['popup_failed_to_open',/팝업이 차단/],
+      ['popup_closed',/취소/],['constructor',/취소/],['origin_mismatch',/JavaScript 원본/],['invalid_client',/클라이언트 ID/]]){
+    globalThis.google={accounts:{oauth2:{initTokenClient:options=>({requestAccessToken(){
+      if(error.startsWith('popup_')) options.error_callback({type:error});
+      else options.callback({error});
+    }})}}};
+    await assert.rejects(connect(id,[scopes.read]),expected);
+  }
+});
+
+test('saved language overrides browser locale and unsupported languages default to English', () => {
+  assert.equal(preferredLanguage('ko-KR'), 'ko');
+  assert.equal(preferredLanguage('en-US', 'ko'), 'ko');
+  assert.equal(preferredLanguage('ko', 'en'), 'en');
+  assert.equal(preferredLanguage('ko', 'invalid'), 'ko');
+  assert.equal(preferredLanguage('fr'), 'en');
+});
+
+test('English covers template labels, app messages and API validation without changing draft values', ctx => {
+  ctx.after(() => setLanguage('ko'));
+  setLanguage('en');
+  const source = file => readFileSync(new URL('../public/' + file, import.meta.url), 'utf8');
+  const html = source('index.html');
+  const texts = [...html.matchAll(/>([^<>]+)</g), ...html.matchAll(/(?:aria-label|placeholder|alt)="([^"]+)"/g)]
+    .map(match => match[1].trim()).filter(text => text !== '한국어');
+  for (const file of ['app.js', 'youtube.js']) {
+    for (const [,message] of source(file).matchAll(/'([^'\n]*)'/g)) texts.push(message.replaceAll('\\n','\n'));
+  }
+  for (const text of texts.filter(s => /[가-힣]/.test(s))) assert.doesNotMatch(translate(text), /[가-힣]/, text);
+  assert.equal(translate('비공개'), 'Private');
+  assert.throws(() => connect('invalid', []), /web application OAuth client ID/);
+  assert.throws(() => visibility('scheduled', 'invalid'), /one minute/);
+  assert.equal(draft({ title:'채널 연결' }).title, '채널 연결');
+  setLanguage('ko');
+  assert.throws(() => connect('invalid', []), /클라이언트 ID/);
+  assert.equal(translate('비공개'), '비공개');
 });

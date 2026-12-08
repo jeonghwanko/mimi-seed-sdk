@@ -97,3 +97,21 @@ nav{gap:22px}.heading{align-items:start;margin:22px 0 18px}.heading p{font-size:
 h1{font-size:24px}.card,.filters{padding:18px}.tip{display:none}.thumb{gap:6px}footer{gap:10px}
 }
 @media(max-width:480px){.bar{flex-wrap:wrap;padding-block:12px}.account:has(.on){width:100%;justify-content:space-between}#channel{max-width:62vw}.heading{flex-wrap:wrap}nav{gap:16px}.brand span{margin-left:3px}footer a{margin:0}}
+
+#auth{width:min(94vw,560px)}
+#auth small,#visibilityHint{display:block;color:var(--muted);font-size:13px;margin-top:7px}
+#auth small[hidden]{display:none}
+#authError:empty,#copyResult:empty{display:none}
+#authError{padding:10px 12px;border-radius:8px;overflow-wrap:anywhere}
+#setup{background:#f2f6f1;padding:13px 15px;border-radius:12px;font-size:14px}
+#setup ol{padding-left:21px;color:#263f32}
+#setup li+li{margin-top:10px}
+#setup li::marker{font-weight:700;color:var(--green)}
+#setup a{text-decoration:underline;text-underline-offset:3px}
+.originRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.originRow code{flex:1 1 180px;background:white;padding:10px;user-select:all}
+#copyResult{margin-top:8px;font-size:13px}
+
+#language{width:auto;margin:0;padding:8px}
+.account{flex-wrap:wrap}
+@media(max-width:760px){.bar{flex-wrap:wrap;padding-block:12px}.account{gap:8px}#channel{max-width:42vw}}

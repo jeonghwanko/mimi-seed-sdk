@@ -1,6 +1,6 @@
 {
   "name": "@yoonion/mimi-seed-youtube",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local, browser-only YouTube video publishing and channel management for Mimi Seed",
   "type": "module",
   "bin": {
