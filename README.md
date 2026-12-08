@@ -31,7 +31,9 @@ Mimi Seed uses **what actually shipped in a version** to guide release, marketin
 2. **Match the release.** Match the Git tag and commits to a build number, then distribute that build through a Google Play track or iOS TestFlight.
 3. **Update the stores.** Use that version’s commits and release record to draft update news, refresh store images and prepare the review submission.
 4. **Create the campaign.** Turn the user-visible changes into promotional copy and video material.
-5. **Publish and support.** Post the announcement to Facebook, Instagram, Threads, YouTube and TikTok in one approved call, which never posts the same thing twice unless you ask for a repost. When drafting a store review reply, check the reported issue against the version containing the fix.
+5. **Publish and support.** Post the announcement to Facebook, Instagram, Threads and TikTok in one approved call, which never posts the same thing twice unless you ask for a repost. When drafting a store review reply, check the reported issue against the version containing the fix.
+
+Run `npm start --prefix packages/youtube` at the repository root to use the [standalone YouTube app](packages/youtube/README.md). Select files and approve each action in your browser.
 
 ```
 "Is my app ready to ship?"
@@ -168,7 +170,7 @@ npx mimi-seed setup   # accounts: one guided wizard for stores · CI · social
 
 You don't need every account on day one — most people need **two or three**. One Google sign-in covers Firebase, AdMob, Play, Google Ads, Search Console, GA4, IAM, and BigQuery; the same wizard also connects App Store Connect, a Play service account, Jenkins, GitHub/GitLab CI, and Facebook / Instagram / Threads whenever you need them → [What do you actually need?](docs/credentials.md#what-you-need)
 
-On first run `setup` asks for your language (Enter keeps your system locale: Korean for a Korean locale, otherwise English), then shows what's connected, asks only about what isn't, and skips anything you've already done (so you can quit and resume). At each step press `?` to see exactly where to get that token — the full reference is [docs/credentials.md](docs/credentials.md). Connect every posting channel (YouTube, Facebook, Instagram, Threads, TikTok) in one pass with `npx mimi-seed auth social`, or just the three Meta platforms with `npx mimi-seed auth meta`; switch language with `mimi-seed lang en` / `mimi-seed lang ko` (or `MIMI_SEED_LANG=en` for one command).
+On first run `setup` asks for your language (Enter keeps your system locale: Korean for a Korean locale, otherwise English), then shows what's connected, asks only about what isn't, and skips anything you've already done (so you can quit and resume). At each step press `?` to see exactly where to get that token — the full reference is [docs/credentials.md](docs/credentials.md). Connect every posting channel (Facebook, Instagram, Threads, TikTok) in one pass with `npx mimi-seed auth social`, or just the three Meta platforms with `npx mimi-seed auth meta`; switch language with `mimi-seed lang en` / `mimi-seed lang ko` (or `MIMI_SEED_LANG=en` for one command).
 
 #### App Store Connect: connect once, update safely
 
@@ -427,7 +429,7 @@ Bundled skills (auto-loaded by the Claude Code / Codex plugin from [`skills/`](s
 | `onestore-console` | APK upload, listing edits, pre-registration and review submission through a signed-in ONEconsole browser |
 | `appstore-publish` | App Store Connect What's New + screenshots |
 | `deploy` | End-to-end: CI build → blocker check → notes → apply |
-| `video-create-publish` | Story/Shorts production → typography and crop review → render validation → optional YouTube publish |
+| `video-create-publish` | Story/Shorts production → typography and crop review → render validation → manual YouTube handoff |
 | [`game-intro-short`](skills/game-intro-short/SKILL.md) | Game Shorts from real gameplay, with verified results and language-matched footage, captions, and narration |
 | `mimi-seed-install` | Install & register from a git checkout — contributors / unpublished code |
 | `mimi-seed-update` | Update to the latest server / skills / CLI — and verify the *running* version |
@@ -443,7 +445,7 @@ full tool catalog, the auth/credential model, and known pitfalls — start at
 ---
 
 <!-- generated:readme-tools-heading:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
-## Local MCP Tool List (150+ tools · 28 domains)
+## Local MCP Tool List (150+ tools · 27 domains)
 <!-- generated:readme-tools-heading:end -->
 
 > These run via the **Local MCP** — Google OAuth on your machine. The Remote MCP exposes a smaller read/diagnostic subset plus App Store IAP review-note/review-screenshot writes. Always-current catalog: [`docs/domain/tool-catalog.md`](docs/domain/tool-catalog.md). Every tool carries MCP annotations (read-only / destructive / open-world), and destructive tools (submit, delete, public posts, …) return a dry-run preview unless called with `confirm: true`.
@@ -477,8 +479,7 @@ full tool catalog, the auth/credential model, and known pitfalls — start at
 | **Android signing** | 3 | `android_signing_setup` · `android_generate_keystore` · `jenkins_upload_playstore_sa` |
 | **Auth** | 5 | `mimi_seed_status` · `mimi_seed_auth_start` · `mimi_seed_auth_status` · `mimi_seed_remote_sync_credentials` |
 | **AI** | 2 | `generate_release_notes_from_commits` · `generate_review_reply` |
-| **Video production** | 19 | `youtube_upload_video` · `youtube_get_video_status` · `youtube_update_video_privacy` · `video_plan_from_story` · `video_research_youtube` · `video_render` |
-| **YouTube** | 10 | `youtube_get_channel` · `youtube_list_videos` · `youtube_get_analytics_report` · `youtube_get_content_insights` · `youtube_update_video_metadata` · `youtube_set_thumbnail` · `youtube_schedule_video` · `youtube_list_comments` · `youtube_list_comment_replies` · `youtube_reply_comment` |
+| **Video production** | 15 | `video_plan_from_story` · `video_render` |
 <!-- generated:readme-tools-table:end -->
 
 Full catalog → [`docs/domain/tool-catalog.md`](docs/domain/tool-catalog.md) · source → [packages/mcp-server](packages/mcp-server)
@@ -533,7 +534,6 @@ To enable AI after a slim install, run `npm install --include=optional` in the s
 | `MIMI_SEED_TOKEN` | PAT for CLI / CI headless mode |
 | `MIMI_SEED_WEB_BASE` | HTTPS origin of your team-operated console for remote workflows |
 | `ANTHROPIC_API_KEY` | Enable AI release notes and review replies (optional) |
-| `YOUTUBE_API_KEY` | Reference-video metadata research for `video_research_youtube` (optional) |
 | `PEXELS_API_KEY` | Licensed stock-video search for `video_search_stock_assets` (optional) |
 | `OPENAI_API_KEY` | Generated scene images for `video_generate_image` (optional) |
 | `ELEVENLABS_API_KEY` | Narration for `video_generate_narration` (optional) |

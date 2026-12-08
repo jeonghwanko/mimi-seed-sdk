@@ -10,8 +10,6 @@ import { listAllTools } from './helpers.js';
  * ("실행됨") 로 남는다. 레지스트라 가드가 감싸는 파괴적 도구(ownGate 아님)는 가드가 직접 표시하므로 빠진다.
  */
 const PREVIEW_NOT_DECLARED: Record<string, string> = {
-  youtube_upload_video: 'confirmVisible 은 공개/일부 공개만 막는다 — 없어도 비공개로 업로드된다',
-  youtube_update_video_privacy: 'confirmVisible 은 공개/일부 공개 전환만 막는다 — 비공개 전환은 바로 실행된다',
   tiktok_business_publish_video: 'confirmPublish 없이 부르면 예외를 던진다 — 기록은 threw',
 };
 

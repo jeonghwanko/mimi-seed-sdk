@@ -9,5 +9,5 @@
     "paths": {}
   },
   "include": ["src/**/*"],
-  "exclude": ["src/__tests__/**", "**/*.test.ts"]
+  "exclude": ["src/__tests__/**", "src/youtube/**", "src/video/youtube-publish.ts", "**/*.test.ts"]
 }

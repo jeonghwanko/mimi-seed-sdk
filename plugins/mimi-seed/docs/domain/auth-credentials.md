@@ -83,8 +83,7 @@ All under `~/.mimi-seed/` (legacy `~/.preseed/` is still read as a fallback):
   `403` (this is *not* a permissions gap — see [[external-apis]] and [[pitfalls]]).
 - **AI tools** (`generate_release_notes_from_commits`, `generate_review_reply`) and video storyboard generation
   read `ANTHROPIC_API_KEY` from the **environment**, not from `~/.mimi-seed/`.
-- Video production uses optional environment credentials per capability: `YOUTUBE_API_KEY` for reference
-  metadata research, `PEXELS_API_KEY` for stock search, `OPENAI_API_KEY` for generated images,
+- Video production uses optional environment credentials per capability: `PEXELS_API_KEY` for stock search, `OPENAI_API_KEY` for generated images,
   `ELEVENLABS_API_KEY` for narration, and `FAL_KEY` for generated video clips (`video/narration.ts`,
   `video/clips.ts` — each key is sent only to its own API host). Rendering
   itself is local and needs FFmpeg on `PATH` or `MIMI_SEED_FFMPEG_PATH`.
@@ -93,18 +92,13 @@ All under `~/.mimi-seed/` (legacy `~/.preseed/` is still read as a fallback):
 
 The Google OAuth login no longer forces the full scope list. The SSOT for the **auth-domain → scope**
 mapping is `mcp-server/src/auth/scopes.ts` (`AUTH_DOMAINS`: `firebase`, `gcp`, `admob`, `playstore`,
-`googleads`, `gsc`, `gsc_readonly`, `ga4`, `youtube`, `youtube_readonly`, `youtube_analytics`, `drive`) — least-privilege consent for the OAuth verification "minimum scopes" requirement:
+`googleads`, `gsc`, `gsc_readonly`, `ga4`, `drive`) — least-privilege consent for the OAuth verification "minimum scopes" requirement:
 
 - `mimi-seed-auth --domains ga4,googleads` (CLI) and `mimi_seed_auth_start(domains=[…])` (MCP) request only
   the selected domains' scopes; omitting the option requests everything (old behavior).
 - Search Console reads accept either `gsc_readonly` or the existing `gsc` grant. Sitemap submission requires
   `gsc`. A request that includes both domains uses the broader Search Console scope once.
-- The `youtube` domain unlocks video upload, processing/status reads, privacy changes, video management writes, and comment replies without introducing
-  a second credential store.
-- The `youtube_readonly` domain requests `youtube.readonly` for channel, video-list and comment reads.
-- The `youtube_analytics` domain adds `youtube.readonly` and `yt-analytics.readonly` for Analytics
-  reports. Channel and video-list reads also accept the existing publishing `youtube` grant; the
-  analytics report requires `youtube_analytics`.
+- YouTube domains are legacy grant labels only. CLI and MCP reject new grants.
 - Requests are sent with `include_granted_scopes=true`, so a re-login **adds** the new scopes on top of the
   existing grant instead of replacing it. `tokens.json` stores the cumulative granted `scope` string.
   That holds only for the **same** Google account: choosing a different account in the chooser replaces the
@@ -193,13 +187,9 @@ second call with `confirm=true`.
 - ❌ Never add real issuer/key IDs, SA emails (`*@*.iam.gserviceaccount.com`), or project IDs to docs or
   fixtures. Use placeholders: `<packageName>`, `com.example.app`, `<service-account>@<project>.iam.gserviceaccount.com`.
 
-## Named Google / YouTube channels
+## Named Google profiles
 
-`mimi_seed_auth_start({profile:"travel", domains:["youtube"], expectedChannelId:"UCxxxxxxxxxxxxxxxxxxxxxx"})`
-starts an isolated login. Select the intended Google account **and personal/Brand channel** in Google's
-consent flow. A channel ID alone cannot route `videos.insert`: normal uploads belong to the OAuth channel.
-We verify `channels.list(mine=true)` before saving and again before uploading. Zero, multiple, or mismatched
-channels fail closed. Do not silently switch to the default account.
+The standalone YouTube app uses its own web OAuth client. It never reads stored Google profiles.
 
 Named grants live in `google-profiles/<profile>.json` (lowercase letters/digits/underscore/hyphen, 1–64 chars).
 `auth/google-auth.ts` is the sole writer: OAuth client credentials, tokens, and verified channel metadata
@@ -210,32 +200,5 @@ stored scope. Refresh preserves channel metadata and refuses a stale grant after
 The one thing a profile *borrows* is the OAuth **client** at login start: `loginOAuthClient(profile)` uses the
 profile's own saved client, else the default login's `credentials.json` client (same desktop app, another
 account), else the environment variables. The client the login used is then saved into the profile. Tokens are never borrowed.
-
-YouTube is connected through a named profile on purpose. `--domains youtube` on the *default* login replaces
-`tokens.json` with whichever account signs in, so a channel owned by another Google account would silently
-disconnect Play and Firebase. `mimi-seed auth social` and `mimi-seed setup` therefore use the `youtube` profile
-(`mimi-seed auth login --profile youtube --domains youtube`). The CLI's YouTube detector and
-`mimi_seed_status` (`youtubeUploadProfiles()`) count an upload grant on the default login or on any profile.
-
-`mimi_seed_auth_status({profile:"travel"})` returns live channel verification, safe saved-profile metadata,
-and the current server's latest login attempt status. A failed attempt can coexist with an older valid grant;
-do not mistake that grant for a successful new login. No token/client secret appears in the profile list.
-
-CLI equivalents (the main CLI forwards these arguments):
-
-```sh
-mimi-seed auth login --profile travel --domains youtube --channel UCxxxxxxxxxxxxxxxxxxxxxx
-mimi-seed auth status --profile travel
-mimi-seed auth logout --profile travel
-```
-
-For channel and video-list reads, select `youtube_readonly`. For Analytics reports, request `domains:["youtube_analytics"]` (or
-`--domains youtube_analytics`). The optional `profile` and `expectedChannelId` select and verify the
-channel without adding publishing scopes.
-
-`youtube_upload_video` now **requires** `expectedChannelId` for both default and named logins; pass `profile`
-to select the grant. Status and privacy tools accept the same profile. This intentional input-contract
-change prevents accidental uploads to a previously authenticated account. Upload/status results include
-channel identity. The channel check is not an upload and does not consume upload quota.
 
 - Instagram browser login through a broker follows the same broker security boundary in `instagram/browser-login.ts`, using Instagram-specific routes and app credentials. The validated provider expiry is persisted by `instagram/setup.ts`; failure preserves the existing account.

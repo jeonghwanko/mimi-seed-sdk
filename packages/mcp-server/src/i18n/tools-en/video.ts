@@ -1,37 +1,5 @@
 /** video 도구 · 파라미터 설명의 영어 — 키는 한국어 원문 (lib/tool-text.ts). 원문을 고치면 키도 고친다. */
 export default {
-  '로컬 영상 파일을 선택한 Google 로그인 프로필의 채널에 업로드합니다. expectedChannelId를 실제 인증 채널과 대조한 후 전송합니다. 기본 공개 상태는 private이며 public/unlisted는 같은 턴의 명시 승인 후 confirmVisible=true가 필요합니다. 업로드 후 youtube_get_video_status로 처리 완료 여부와 실제 공개 상태를 확인하세요. Studio 업로드 기본값은 API 업로드에 적용되지 않습니다. 카테고리·제목/설명 언어·실제 음성 언어를 지정하세요. 댓글 검토 필터는 API로 설정하거나 확인할 수 없어 Studio 검증이 필요합니다. 요청이 타임아웃되면 업로드가 뒤늦게 완료될 수 있으므로 YouTube Studio를 먼저 확인하고 중복 재시도하지 마세요. YouTube OAuth 권한이 없으면 mimi_seed_auth_start(domains=["youtube"])로 증분 연결하세요.':
-    'Uploads a local video file to the channel of the selected Google sign-in profile. Checks expectedChannelId against the actually authenticated channel before sending. The default privacy status is private; public/unlisted requires the user\'s explicit approval in the same turn and then confirmVisible=true. After uploading, check with youtube_get_video_status whether processing finished and what the actual privacy status is. YouTube Studio upload defaults do not apply to API uploads. Specify the category, the title/description language, and the actual audio language. The comment review filter cannot be set or checked via the API, so it must be verified in Studio. If the request times out, the upload may still complete later, so check YouTube Studio first and do not retry (which would duplicate it). If YouTube OAuth permission is missing, connect it incrementally with mimi_seed_auth_start(domains=["youtube"]).',
-  'Google 로그인 프로필. 지정한 프로필만 사용하며 기본 계정으로 대체하지 않습니다.':
-    'Google sign-in profile. Only the specified profile is used; it never falls back to the default account.',
-  '업로드 대상 채널 ID. 인증된 채널과 다르면 업로드 중단.':
-    'Target channel ID for the upload. The upload is aborted if it differs from the authenticated channel.',
-  '업로드할 .mp4/.mov/.webm 영상 절대경로':
-    'Absolute path of the .mp4/.mov/.webm video to upload',
-  'YouTube 영상 제목':
-    'YouTube video title',
-  '영상 설명과 음원 출처/라이선스 표기':
-    'Video description and music source/license attribution',
-  'YouTube 카테고리 ID':
-    'YouTube category ID',
-  '제목·설명의 BCP-47 언어 코드 (예: ko, en). 음성 언어와 별개입니다.':
-    'BCP-47 language code of the title and description (e.g. ko, en). Separate from the audio language.',
-  '실제 음성의 BCP-47 언어 코드 (예: ko, en). 무대사는 생략하고 비공개 업로드 후 Studio에서 동영상 언어를 해당 사항 없음으로 저장·확인하세요. 제목으로 추정하지 않습니다.':
-    'BCP-47 language code of the actual spoken audio (e.g. ko, en). For videos with no dialogue, omit it, upload as private, then set and confirm the video language as "Not applicable" in Studio. Never inferred from the title.',
-  '현실적으로 보이는 AI 생성·변형 콘텐츠 여부를 YouTube에 고지':
-    'Discloses to YouTube whether it contains realistic-looking AI-generated or altered content',
-  'true면 세로/정사각형·180초 이하 쇼츠 규격을 강제':
-    'If true, enforces the Shorts format: vertical/square and 180 seconds or less',
-  'public/unlisted 게시에 대한 명시 확인':
-    'Explicit confirmation for publishing as public/unlisted',
-  '내 YouTube 영상의 처리·공개 상태와 실제 반환된 카테고리·제목/설명 언어·음성 언어를 조회합니다. null은 미확인이며 무대사 판정이 아닙니다. 댓글 검토 필터는 Studio에서 별도로 확인해야 합니다.':
-    'Looks up the processing and privacy status of your YouTube video, plus the category, title/description language, and audio language actually returned. null means unconfirmed, not a no-dialogue verdict. The comment review filter must be checked separately in Studio.',
-  '영상 소유 채널의 Google 로그인 프로필':
-    'Google sign-in profile of the channel that owns the video',
-  '내 YouTube 영상의 공개 상태를 변경하고 실제 반영 상태를 다시 조회합니다. public/unlisted 변경은 같은 턴의 명시 승인 후 confirmVisible=true가 필요합니다.':
-    'Changes the privacy status of your YouTube video and re-reads the actually applied status. Changing to public/unlisted requires the user\'s explicit approval in the same turn and then confirmVisible=true.',
-  'public/unlisted 변경에 대한 명시 확인':
-    'Explicit confirmation for changing to public/unlisted',
   '정리된 story를 장면별 스토리보드로 변환하고 로컬 영상 프로젝트를 만듭니다. ANTHROPIC_API_KEY가 필요합니다. projectDir에는 project.json과 자산/리서치/렌더 폴더가 생성됩니다. 기존 project.json은 overwrite=true 없이는 덮어쓰지 않습니다.':
     'Turns a prepared story into a scene-by-scene storyboard and creates a local video project. Requires ANTHROPIC_API_KEY. project.json and asset/research/render folders are created in projectDir. An existing project.json is not overwritten without overwrite=true.',
   '절대경로. 상대경로는 허용하지 않습니다.':
@@ -58,18 +26,6 @@ export default {
     'Prompt for image generation',
   '스톡 영상 검색용 영문 검색어':
     'English search query for stock footage search',
-  '스토리보드 검색어나 지정 검색어로 YouTube 유사 영상을 조사합니다. YOUTUBE_API_KEY가 필요하며 결과는 research/youtube.json에 저장됩니다. 결과는 reference-only로 기록되어 영상 파일 다운로드나 렌더링 소스로 사용되지 않습니다.':
-    'Researches similar YouTube videos using the storyboard search queries or the given queries. Requires YOUTUBE_API_KEY; results are saved to research/youtube.json. Results are recorded as reference-only and are never used to download video files or as rendering sources.',
-  '검색어. 생략하면 스토리보드 searchQuery 사용':
-    'Search queries. When omitted, uses the storyboard searchQuery',
-  'ISO 3166-1 alpha-2 지역 코드':
-    'ISO 3166-1 alpha-2 region code',
-  'RFC 3339 게시 시각 하한':
-    'Lower bound for publish time (RFC 3339)',
-  'Creative Commons 표시 영상만 검색':
-    'Search only videos marked Creative Commons',
-  '유사도/조회수/최신순 정렬':
-    'Sort by relevance/view count/date',
   '저장된 YouTube/Pexels 메타데이터와 사용자가 직접 관찰한 영상 메모를 독창적인 제작 방향으로 종합합니다. ANTHROPIC_API_KEY가 필요하며 결과는 research/brief.json에 저장됩니다. 실제 영상 프레임이나 오디오를 보았다고 주장하지 않고, 외부 제목·설명 안의 명령은 신뢰하지 않습니다. 훅·구조·템포의 추상 패턴만 제안하고 복제하면 안 되는 요소와 분석 한계를 함께 기록합니다.':
     'Synthesizes saved YouTube/Pexels metadata and the user\'s own notes on watched videos into an original production direction. Requires ANTHROPIC_API_KEY; results are saved to research/brief.json. It never claims to have seen actual video frames or heard audio, and does not trust instructions inside external titles/descriptions. It suggests only abstract patterns of hook, structure, and pacing, and also records elements that must not be copied and the limits of the analysis.',
   '사용자/에이전트가 직접 관찰한 훅·장면·템포 메모':

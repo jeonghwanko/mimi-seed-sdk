@@ -35,7 +35,7 @@ mimi-seed setup
 | Crashlytics / 애널리틱스 export 조회 | [Google OAuth](#google-oauth), OAuth 가 자꾸 막히면 [BigQuery SA](#bigquery) |
 | **Google Drive** 에 파일 올리기·교체 | 기존·공유 폴더는 [Drive 서비스 계정](#drive), mimi-seed 가 만드는 폴더는 [Google OAuth](#google-oauth) |
 | 광고 캠페인 리포트 | [Google Ads](#google-ads) |
-| 출시 공지 게시 — `mimi-seed auth social`로 한 번에 연결 | [YouTube](#google-oauth) (`youtube` 프로필) · [Facebook](#facebook) · [Instagram](#instagram) · [Threads](#threads) · [TikTok Business](#tiktok-business) |
+| 출시 공지 게시 — `mimi-seed auth social`로 한 번에 연결 | [Facebook](#facebook) · [Instagram](#instagram) · [Threads](#threads) · [TikTok Business](#tiktok-business) |
 | AI 릴리스 노트 / 리뷰 답변 | [`ANTHROPIC_API_KEY`](#anthropic-api-key) *(선택 — 없어도 동작한다)* |
 | story 기반 영상 리서치·제작 | [`ANTHROPIC_API_KEY`](#anthropic-api-key) + 실제로 쓸 공급자의 [영상 API 키](#video-api-keys) |
 | 호스팅 대시보드 / 원격 MCP | [Mimi Seed 계정](#cloud-pat) |
@@ -49,20 +49,18 @@ Cloud IAM · BigQuery 가 모두 같은 OAuth 토큰을 탄다. 여기서 시작
 
 ## Google OAuth
 
-**열리는 것:** `firebase_*`, `admob_*`, `playstore_*`, `googleads_*`, `gsc_*`, `ga4_*`, `iam_*`, `bigquery_*`, `youtube_*`, `drive_*` (`--domains drive` 로 요청; mimi-seed 가 만든 파일·폴더만)
+**열리는 것:** `firebase_*`, `admob_*`, `playstore_*`, `googleads_*`, `gsc_*`, `ga4_*`, `iam_*`, `bigquery_*`, `drive_*` (`--domains drive` 로 요청; mimi-seed 가 만든 파일·폴더만)
 
 Search Console 분석에는 `mimi-seed auth login --domains gsc_readonly`로 로그인한다. 기존 `gsc` 권한으로도 조회할 수 있고, 사이트맵 제출에는 `gsc` 권한이 필요하다. 이름 있는 Google 로그인 프로필로 GSC 도구에서 사용할 계정을 선택할 수 있다.
 
-**YouTube 게시:** `mimi-seed auth social`(또는 `mimi-seed setup`)은 YouTube를 별도의 `youtube` Google 프로필에 연결한다. 그래서 채널 계정이 Play·Firebase에 쓰는 계정과 달라도 된다. 기본 로그인의 OAuth 클라이언트를 재사용한다. `youtube_*` 도구에는 `profile: "youtube"`를 넘긴다. 직접 하려면 `mimi-seed auth login --profile youtube --domains youtube`.
-
-채널·영상 목록·댓글 조회에는 `mimi-seed auth login --domains youtube_readonly`를 사용한다. YouTube Analytics 리포트는 별도의 `youtube_analytics` 권한을 사용한다. 채널·영상 목록·댓글 조회는 이 권한이나 기존 게시용 `youtube` 권한으로 할 수 있고, 영상 관리 쓰기와 댓글 답글은 `youtube` 권한을 사용한다.
+YouTube는 [별도 로컬 앱](../packages/youtube/README.ko.md)에서 사용합니다. 저장소 루트에서 `npm start --prefix packages/youtube`를 실행하고 브라우저에서 직접 파일을 선택하고 승인하세요.
 
 처음 연결할 때는 Google Cloud에서 **데스크톱 앱** 유형 OAuth 클라이언트를 만들고 `MIMI_SEED_GOOGLE_CLIENT_ID`와 `MIMI_SEED_GOOGLE_CLIENT_SECRET`를 CLI 또는 MCP 서버 환경에 설정하세요. 같은 프로필의 재로그인은 저장된 클라이언트를, 새 이름 있는 프로필은 기본 로그인의 클라이언트를 재사용합니다.
 
 직접 만든 클라이언트는 API 호출이 **그 클라이언트의** Google Cloud 프로젝트로 나가므로, 그 프로젝트를 한 번 준비한다:
 
 1. **OAuth 동의 화면** — 사용자 유형 *외부*(Workspace 조직이면 *내부*), 앱이 *테스트* 상태인 동안 *테스트 사용자*에 내 Google 계정을 추가한다.
-2. **쓰는 서비스의 API 사용 설정** (*API 및 서비스 → 라이브러리*): Firebase Management, AdMob, Google Play Android Developer, Google Play Developer Reporting, Search Console, Google Analytics Admin + Data, Identity and Access Management, BigQuery, YouTube Data, YouTube Analytics, Google Drive, Google Ads. 꺼진 API 는 첫 호출이 `SERVICE_DISABLED` 로 실패한다 — 켜고 다시 시도한다.
+2. **쓰는 서비스의 API 사용 설정** (*API 및 서비스 → 라이브러리*): Firebase Management, AdMob, Google Play Android Developer, Google Play Developer Reporting, Search Console, Google Analytics Admin + Data, Identity and Access Management, BigQuery, Google Drive, Google Ads. 꺼진 API 는 첫 호출이 `SERVICE_DISABLED` 로 실패한다 — 켜고 다시 시도한다.
 3. **테스트 모드는 일주일이다.** Google 은 *테스트* 상태인 *외부* 앱의 refresh token 을 7일 뒤 만료시켜 매주 다시 로그인해야 한다. 앱을 *프로덕션*으로 게시하면 이 제한이 없어진다 — 본인만 쓴다면 검증 없이 경고를 넘기고 써도 된다.
 
 ```bash
@@ -84,31 +82,26 @@ mimi-seed auth login
 
 <a id="app-store-connect"></a>
 
-### 프로젝트별 Play Console과 YouTube 연결
+### 프로젝트별 Play Console 연결
 
-프로젝트 루트에서 실행하고 예시 패키지명과 채널 ID를 실제 값으로 교체하세요. 한 Google 계정에 채널이 여러 개면 각 채널을 다른 프로필로 로그인하세요. 로그인할 때 지정한 채널을 선택합니다.
+프로젝트 루트에서 앱 패키지 이름을 바꿔 실행하세요.
 
 ```bash
 mimi-seed init --local
 mimi-seed auth login --profile work --domains playstore
 mimi-seed connect playconsole --profile work --package com.example.app --as releases
-mimi-seed auth login --profile channel-a --domains youtube --channel UCaaaaaaaaaaaaaaaaaaaaaa
-mimi-seed auth login --profile channel-b --domains youtube --channel UCbbbbbbbbbbbbbbbbbbbbbb
 mimi-seed accounts
-mimi-seed connect youtube --profile channel-a --as tutorials
 mimi-seed status --local
 ```
 
 ```json
 {
   "googleProfiles": {
-    "playstore": { "profile": "releases", "packageName": "com.example.app" },
-    "youtube": { "profile": "tutorials", "channelId": "UCaaaaaaaaaaaaaaaaaaaaaa" }
+    "playstore": { "profile": "releases", "packageName": "com.example.app" }
   }
 }
 ```
 
-다른 프로젝트에서는 그 루트에서 `mimi-seed init --local` 후 `mimi-seed connect youtube --profile channel-b --as news`를 실행하세요. 프로젝트마다 서비스별로 한 연결이 활성화됩니다. 채널 이름과 이메일이 같아도 채널 ID로 구분합니다.
 
 - `connect`는 가장 가까운 상위 `.mimi-seed.json`을 갱신하며 파일이 없으면 현재 폴더에 만듭니다. Git 루트나 홈 디렉터리에서 탐색을 멈추며 하위 폴더의 `init`도 기존 연결을 유지합니다. 매니페스트는 일반 파일로 두세요. 로컬 MCP 서버도 프로젝트 폴더에서 실행하세요. 프로젝트에는 별칭과 대상 ID만 저장합니다. 다른 개발자는 같은 별칭을 자신의 프로필에 연결합니다.
 - `~/.mimi-seed/accounts.json`은 별칭과 로그인 프로필, 이메일, 채널 정보를 로컬에 보관합니다. 인증 정보는 기존 Google 프로필 저장소에서 관리합니다. 로컬 파일을 공유하지 마세요.
@@ -508,7 +501,7 @@ $env:ANTHROPIC_API_KEY = "sk-ant-..."      # PowerShell
 
 ## 영상 API 키와 FFmpeg
 
-**열리는 것:** YouTube 참고 영상 메타데이터(`video_research_youtube`), Pexels 스톡 검색
+**열리는 것:** Pexels 스톡 검색
 (`video_search_stock_assets`), OpenAI 장면 이미지 생성(`video_generate_image`), ElevenLabs 내레이션
 (`video_list_voices`, `video_generate_narration`), fal 을 통한 AI 영상 클립(`video_generate_clip`,
 `video_clip_status`). 각 기능은 선택이며,
@@ -517,7 +510,6 @@ $env:ANTHROPIC_API_KEY = "sk-ant-..."      # PowerShell
 실제로 사용할 공급자만 환경변수로 설정한다. 키는 프로젝트에 저장하지 않는다.
 
 ```bash
-export YOUTUBE_API_KEY=<youtube-data-api-key>
 export PEXELS_API_KEY=<pexels-api-key>
 export OPENAI_API_KEY=<openai-api-key>
 export ELEVENLABS_API_KEY=<elevenlabs-api-key>

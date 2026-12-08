@@ -1,4 +1,4 @@
 interface:
-  display_name: "영상 제작·YouTube 게시"
-  short_description: "피사체·타이포·모션을 검수해 고품질 영상을 제작·게시"
-  default_prompt: "Use $video-create-publish to produce a polished vertical short and publish it to YouTube with Mimi Seed."
+  display_name: "영상 제작과 게시 파일 준비"
+  short_description: "쇼츠를 제작하고 검수한 뒤 로컬 파일로 전달합니다."
+  default_prompt: "Use $video-create-publish to produce and validate a vertical short and prepare files for manual publishing."

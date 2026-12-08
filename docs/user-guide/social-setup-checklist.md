@@ -2,7 +2,7 @@
 
 > Posting tools are a separate MCP server — register it once: [Register the social server](social.md#0-register-the-social-server).
 
-One page for the first-time setup of the posting channels: YouTube, Facebook, Instagram, Threads, and TikTok.
+One page for the first-time setup of the posting channels: Facebook, Instagram, Threads, and TikTok.
 Set up only the ones you will post to. Each step links to the full instructions in the
 [credential reference](../credentials.md).
 
@@ -17,16 +17,6 @@ The setup has three parts:
 ### Common
 
 - [ ] Mimi Seed is installed and runs ([Getting started](getting-started.md)).
-- [ ] **Google sign-in works** (`npx mimi-seed auth login`). YouTube reuses this sign-in's OAuth client, so do it
-      first even if you only want YouTube (or set `MIMI_SEED_GOOGLE_CLIENT_ID` and `MIMI_SEED_GOOGLE_CLIENT_SECRET`).
-
-### YouTube — [details](../credentials.md#google-oauth)
-
-- [ ] In your Google Cloud project, **YouTube Data API v3** is enabled.
-- [ ] You know which Google account owns the channel. It may differ from the account you use for Play and Firebase;
-      Mimi Seed keeps it in a separate `youtube` profile.
-- [ ] **That** account is listed under **OAuth consent screen → Test users**.
-
 ### Facebook — [details](../credentials.md#facebook)
 
 - [ ] You have a Meta developer app ([developers.facebook.com](https://developers.facebook.com/apps)).
@@ -75,7 +65,7 @@ TikTok is the only platform here that needs an **app review**, so start it first
 npx mimi-seed auth social
 ```
 
-Run it in a terminal (in Git Bash, add `--interactive`). It goes through YouTube, Facebook, Instagram, Threads, and
+Run it in a terminal (in Git Bash, add `--interactive`). It goes through Facebook, Instagram, Threads, and
 TikTok in turn, and skips anything already connected. At each platform:
 
 | Key | Does |
@@ -102,7 +92,6 @@ Each platform you connected shows `✓`. Then ask your agent: "Show the connecte
 |---|---|---|
 | Facebook | Page token: no expiry date, but revoked by a password change or a removed permission | `social_status` asks Meta (debug_token); reconnect with `npx mimi-seed auth facebook` if it says invalid |
 | Instagram, Threads | Tokens after about 60 days | Refresh in place before then (`instagram_refresh_token` for `IGAA…`, `threads_refresh_token`); `npx mimi-seed setup` flags them 7 days ahead |
-| YouTube | Sign-in after 7 days while the Google app is in **Testing** | Set the consent screen to **In production** to remove the limit |
 | TikTok | The refresh token after one year | Run `npx mimi-seed auth tiktok` with a new `auth_code` |
 
 ## If you get stuck

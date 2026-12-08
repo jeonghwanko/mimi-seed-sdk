@@ -2,7 +2,7 @@
 
 > 게시 도구는 별도 MCP 서버다 — 한 번 등록한다: [소셜 서버 등록](social.ko.md#0-소셜-서버-등록).
 
-게시 채널(YouTube, Facebook, Instagram, Threads, TikTok)을 처음 연결할 때 필요한 것을 한 장에 모았다.
+게시 채널(Facebook, Instagram, Threads, TikTok)을 처음 연결할 때 필요한 것을 한 장에 모았다.
 실제로 게시할 플랫폼만 설정하면 된다. 각 단계의 자세한 방법은 [계정 연결 레퍼런스](../credentials.ko.md)에 있다.
 
 설정은 세 부분이다:
@@ -16,16 +16,6 @@
 ### 공통
 
 - [ ] Mimi Seed 가 설치돼 실행된다 ([시작하기](getting-started.ko.md)).
-- [ ] **Google 로그인이 된다** (`npx mimi-seed auth login`). YouTube 는 이 로그인의 OAuth 클라이언트를 재사용하므로,
-      YouTube 만 쓰더라도 먼저 해 둔다 (또는 `MIMI_SEED_GOOGLE_CLIENT_ID`·`MIMI_SEED_GOOGLE_CLIENT_SECRET` 를 설정).
-
-### YouTube — [자세히](../credentials.ko.md#google-oauth)
-
-- [ ] Google Cloud 프로젝트에서 **YouTube Data API v3** 가 사용 설정돼 있다.
-- [ ] 채널을 가진 Google 계정이 어느 것인지 안다. Play·Firebase 에 쓰는 계정과 달라도 된다 — Mimi Seed 는 별도의
-      `youtube` 프로필에 저장한다.
-- [ ] **그 계정**이 **OAuth 동의 화면 → 테스트 사용자**에 들어 있다.
-
 ### Facebook — [자세히](../credentials.ko.md#facebook)
 
 - [ ] Meta 개발자 앱이 있다 ([developers.facebook.com](https://developers.facebook.com/apps)).
@@ -71,7 +61,7 @@
 npx mimi-seed auth social
 ```
 
-터미널에서 실행한다 (Git Bash 에서는 `--interactive` 를 붙인다). YouTube, Facebook, Instagram, Threads, TikTok 을
+터미널에서 실행한다 (Git Bash 에서는 `--interactive` 를 붙인다). Facebook, Instagram, Threads, TikTok 을
 차례로 진행하고, 이미 연결된 것은 건너뛴다. 플랫폼마다:
 
 | 키 | 동작 |
@@ -99,7 +89,6 @@ npx mimi-seed auth status --all
 |---|---|---|
 | Facebook | Page 토큰: 만료일 없음. 단 비밀번호 변경·권한 회수로 무효가 된다 | `social_status` 가 Meta 에 묻는다 (debug_token). 무효면 `npx mimi-seed auth facebook` |
 | Instagram, Threads | 토큰이 약 60일 후 | 그 전에 그대로 갱신 (`IGAA…` 는 `instagram_refresh_token`, `threads_refresh_token`). `npx mimi-seed setup` 이 7일 전부터 알려준다 |
-| YouTube | Google 앱이 **테스트** 상태면 로그인이 7일 후 | 동의 화면을 **프로덕션**으로 바꾸면 제한이 없어진다 |
 | TikTok | refresh token 이 1년 후 | 새 `auth_code` 로 `npx mimi-seed auth tiktok` |
 
 ## 막혔을 때

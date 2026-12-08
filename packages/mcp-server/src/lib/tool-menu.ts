@@ -12,7 +12,7 @@ export interface ToolMenuArea {
 }
 
 const menuOrder = [
-  'ga4', 'bigquery', 'playstore', 'appstore', 'onestore', 'video', 'youtube', 'firebase', 'googleads',
+  'ga4', 'bigquery', 'playstore', 'appstore', 'onestore', 'video', 'firebase', 'googleads',
   'admob', 'drive', 'gsc', 'naver', 'market', 'instagram', 'threads', 'facebook', 'tiktok', 'crosspost', 'social',
   'ci', 'jenkins', 'checks', 'android', 'iam', 'billing', 'ai', 'auth',
 ];
@@ -22,8 +22,7 @@ const labels: Record<string, Record<MenuLanguage, string>> = {
   playstore: { ko: 'Mobile Store · Google Play', en: 'Mobile Store · Google Play' },
   appstore: { ko: 'Mobile Store · Apple App Store', en: 'Mobile Store · Apple App Store' },
   onestore: { ko: 'Mobile Store · 원스토어', en: 'Mobile Store · ONE store' },
-  video: { ko: 'YouTube · 영상 제작', en: 'YouTube · Video production' },
-  youtube: { ko: 'YouTube · 업로드·채널 운영', en: 'YouTube · Upload and channel management' },
+  video: { ko: '영상 제작', en: 'Video production' },
   naver: { ko: '네이버 서치어드바이저', en: 'Naver Search Advisor' },
   market: { ko: 'Mobile Store · 경쟁 앱 관찰 (App Store 공개 데이터)', en: 'Mobile Store · Competitor apps (App Store public data)' },
   crosspost: { ko: '소셜 통합 게시', en: 'Cross-post to several social platforms' },
@@ -43,9 +42,7 @@ export function buildToolMenu(
   for (const [owner, domain] of Object.entries(manifest.domains)) {
     for (const name of domain.tools) {
       if (!selection.isToolEnabled(name) || Object.hasOwn(manifest.deprecated ?? {}, name)) continue;
-      // 영상 제작 쪽에 등록된 YouTube 업로드 도구도 메뉴에서는 채널 운영에 넣는다.
-      const area = owner === 'video' && name.startsWith('youtube_') ? 'youtube' : owner;
-      const areas = new Set([area, ...(manifest.alsoInToolsets?.[name] ?? [])]);
+      const areas = new Set([owner, ...(manifest.alsoInToolsets?.[name] ?? [])]);
       for (const id of areas) {
         const tools = toolsByArea.get(id) ?? [];
         tools.push(name);

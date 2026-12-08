@@ -17,7 +17,7 @@
   `packages/mcp-server/tool-manifest.json`, test-enforced) — Play Store, App Store Connect, Firebase,
   AdMob, Google Cloud IAM, BigQuery, GA4, Search Console, Naver Search Advisor, App Store public data (competitor apps), Google Ads, CI (GitHub/GitLab), Jenkins (credentials,
   jobs, and build triggers),
-  Facebook, Instagram, Threads, Android signing, video production (incl. YouTube publishing), AI, Auth, and
+  Facebook, Instagram, Threads, Android signing, video production, AI, Auth, and
   Checks. (Prose docs use the "150+" floor; only the manifest and the blocks generated from it — [[tool-catalog]]
   and the README tool tables — carry exact counts.)
 - It drives Google / Apple APIs **directly** using local credentials under `~/.mimi-seed/`. It manages

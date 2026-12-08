@@ -20,7 +20,7 @@ npx mimi-seed auth bigquery
 npx mimi-seed auth jenkins
 npx mimi-seed auth ci
 npx mimi-seed auth googleads
-npx mimi-seed auth social      # YouTube + Facebook + Instagram + Threads + TikTok
+npx mimi-seed auth social      # Facebook + Instagram + Threads + TikTok
 npx mimi-seed auth meta        # Facebook + Instagram + Threads
 ```
 
@@ -36,7 +36,7 @@ The exact vendor-console steps and prerequisites live in the [credential referen
 | App Store Connect and TestFlight | App Store Connect API key |
 | CI build | GitHub/GitLab CI or Jenkins |
 | AI release notes and review drafts | `ANTHROPIC_API_KEY` |
-| Story-based video production | `ANTHROPIC_API_KEY` plus only the provider keys used: `YOUTUBE_API_KEY`, `PEXELS_API_KEY`, `OPENAI_API_KEY`, `ELEVENLABS_API_KEY`, `FAL_KEY`; FFmpeg for rendering |
+| Story-based video production | `ANTHROPIC_API_KEY` plus only the provider keys used: `PEXELS_API_KEY`, `OPENAI_API_KEY`, `ELEVENLABS_API_KEY`, `FAL_KEY`; FFmpeg for rendering |
 | Social publishing | Only the Facebook/Instagram/Threads accounts you use |
 
 ## App Store Connect details

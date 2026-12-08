@@ -1,7 +1,7 @@
 # Tool catalog
 
 <!-- generated:catalog-total:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
-**286 tools across 28 domains** — per-domain counts below.
+**272 tools across 27 domains** — per-domain counts below.
 <!-- generated:catalog-total:end -->
 
 > The MCP server's "entities". One row per domain → register file → tools, with **W** (write) and **D**
@@ -53,9 +53,8 @@
 | Android signing | `registers/android.ts` | 3 |
 | Auth | `registers/auth.ts` | 5 |
 | AI | `registers/ai.ts` | 2 |
-| Video production | `registers/video.ts` | 19 |
-| YouTube | `registers/youtube.ts` | 10 |
-| **Total** | **28 modules** | **286** |
+| Video production | `registers/video.ts` | 15 |
+| **Total** | **27 modules** | **272** |
 <!-- generated:catalog-counts:end -->
 
 <!-- generated:catalog-domain:playstore:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
@@ -164,7 +163,7 @@
 | Facebook (`facebook.ts`) — **social server** | `facebook_list_pages` · `facebook_get_page` · `facebook_current_config` · **W** `facebook_save_config` · **D** `facebook_post_photo` (public) · **D** `facebook_post_multi_photo` (public) |
 | Instagram (`instagram.ts`) — **social server** | `instagram_get_account` · **W** `instagram_save_config` · **W** `instagram_refresh_token` · **D** `instagram_post_image` (public) · **D** `instagram_post_carousel` (public) |
 | Threads (`threads.ts`) — **social server**; Meta Threads Graph API, **text-first** (IG 와 별개 계정·토큰) | `threads_get_account` · `threads_current_config` · **W** `threads_save_config` · **W** `threads_refresh_token` · **D** `threads_post` (public; text or image) · **D** `threads_post_video` (public; public video URL) · **D** `threads_post_carousel` (public; 2–20) |
-| Cross-post (`crosspost.ts`) — **social server**; one post to Facebook / Instagram / Threads / YouTube / TikTok through the per-platform functions | **D** `social_publish` (dry-run plan by default; nothing posts if any target has a problem; every pre-send check runs before anything is sent; the same post (platform + account + content) is never posted twice unless named in repost; an unknown outcome blocks that account until resendUnknown) |
+| Cross-post (`crosspost.ts`) — **social server**; one post to Facebook / Instagram / Threads / TikTok through the per-platform functions | **D** `social_publish` (dry-run plan by default; nothing posts if any target has a problem; every pre-send check runs before anything is sent; the same post (platform + account + content) is never posted twice unless named in repost; an unknown outcome blocks that account until resendUnknown) |
 | Social status (`social.ts`) — **social server**; its connection status | `social_status` |
 <!-- generated:catalog-table:cloud:end -->
 
@@ -189,15 +188,10 @@
 <!-- generated:catalog-table:cross:end -->
 
 <!-- generated:catalog-domain:video:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
-## Video production — `registers/video.ts` (19) · impl `video/*.ts`
+## Video production — `registers/video.ts` (15) · impl `video/*.ts`
 
-- Read: `youtube_get_video_status` · `video_job_status` · `video_validate` · `video_list_voices`
-- **W** research (saves under `research/`): `video_research_youtube` (metadata/reference-only) ·
-  `video_search_stock_assets`
-- **W**
-  `youtube_upload_video` (profile로 계정 선택, expectedChannelId 필수·실제 채널 검증, 기본 private, public/unlisted는 명시 확인 필수) ·
-  `youtube_update_video_privacy` (public/unlisted는 명시 확인 필수)
-  — private 업로드·비공개 전환은 되돌릴 수 있어 W; 공개 경로는 `confirmVisible` 이 막는다
+- Read: `video_job_status` · `video_validate` · `video_list_voices`
+- **W** research (saves under `research/`): `video_search_stock_assets`
 - **W** `video_plan_from_story` (Anthropic + local project) ·
   `video_save_plan` (agent-authored storyboard, no API key — free-path default) ·
   `video_synthesize_research` (metadata/user notes → bounded brief) ·
@@ -206,25 +200,10 @@
   `video_render` (local FFmpeg job, preview then confirm) · `video_generate_narration` · `video_generate_clip` ·
   `video_clip_status`
 <!-- generated:catalog-domain:video:end -->
-- YouTube results are permanently marked `reference-only`; only assets with recorded provenance and
+- Reference material stays outside the render, only assets with recorded provenance and
   `allowedForRendering=true` can enter a timeline.
 
-<!-- generated:catalog-domain:youtube:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
-## YouTube — `registers/youtube.ts` (10) · impl `youtube/*.ts`
-
-- Read: `youtube_get_channel` · `youtube_list_videos` · `youtube_get_analytics_report` · `youtube_list_comments` ·
-  `youtube_list_comment_replies` · `youtube_get_content_insights`
-- **W** `youtube_update_video_metadata` · `youtube_set_thumbnail` · `youtube_schedule_video`
-- **D**
-  `youtube_reply_comment` (agent-authored supplied text; preview by default, explicit confirmation required for public posting)
-<!-- generated:catalog-domain:youtube:end -->
-- `youtube_get_content_insights` is a bounded current-vs-previous-period evidence brief with a ranked
-  metadata sample; it does not call an AI API or generate a storyboard.
-- All YouTube writes preview by default and require explicit confirmation before the provider write.
-- Analytics reports use the separate `youtube_analytics` OAuth domain (`youtube.readonly` and
-  `yt-analytics.readonly`); channel and video-list reads accept `youtube_readonly` and the publishing `youtube` grant.
-  The tools accept an optional named `profile` and channel expectation for multi-channel accounts;
-  they do not grant or alter publishing access.
+YouTube account operations live in the standalone local web app under `packages/youtube`. Neither MCP server offers a YouTube connector.
 
 <!-- generated:catalog-domain:tiktok:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
 ## TikTok Business — `registers/tiktok.ts` (7) · impl `tiktok-business/*.ts`

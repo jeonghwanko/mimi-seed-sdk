@@ -132,7 +132,6 @@ const OVERRIDES: Record<string, Record<string, unknown>> = {
   jenkins_upload_keystore: { keystore_base64: 'eA==' },
   appstore_delete_preview: { previewId: 'x' },
   playstore_upload_data_safety: { csv: 'Question ID,Response ID,Response value,Answer requirement,Human-friendly question label' },
-  youtube_reply_comment: { expectedChannelId: `UC${'a'.repeat(22)}` },
   facebook_post_multi_photo: { imageUrls: ['https://example.com/a.png', 'https://example.com/b.png'] },
   instagram_post_carousel: { imageUrls: ['https://example.com/a.png', 'https://example.com/b.png'] },
   threads_post_carousel: { imageUrls: ['https://example.com/a.png', 'https://example.com/b.png'] },
@@ -143,7 +142,7 @@ const OVERRIDES: Record<string, Record<string, unknown>> = {
  * 자체 confirm 류 파라미터로 스스로 preview 를 내는 도구 → 기대 문구.
  * `needs-read` 는 preview 가 현재 상태를 읽기 API 로 보여주려는 도구다. 테스트에는 자격증명이 없으므로
  * 인증 단계에서 멈춘 것(= 쓰기 없음)을 확인한다 — 쓰기 여부는 위 기록기가 따로 판정한다.
- * 이들의 preview 본문은 각 도메인 테스트(appstore-release, appstore-submit-for-review, youtube-* …)가 다룬다.
+ * 이들의 preview 본문은 각 도메인 테스트(appstore-release, appstore-submit-for-review …)가 다룬다.
  */
 const SELF_GUARDED: Record<string, RegExp | 'needs-read'> = {
   appstore_submit_for_review: 'needs-read',
@@ -165,7 +164,6 @@ const SELF_GUARDED: Record<string, RegExp | 'needs-read'> = {
   jenkins_upload_keystore: /Jenkins 설정이 없습니다/,
   // 빈 HOME 에는 올릴 SA 파일이 없어 Jenkins 에 닿기 전에 멈춘다. 교체 경로는 jenkins-credentials.test.ts.
   jenkins_upload_playstore_sa: /서비스 계정 JSON이 없습니다/,
-  youtube_reply_comment: 'needs-read',
 };
 const NEEDS_AUTH = /인증|UNAUTHENTICATED|mimi-seed-auth/i;
 

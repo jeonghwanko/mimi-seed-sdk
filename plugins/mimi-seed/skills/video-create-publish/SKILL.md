@@ -1,6 +1,6 @@
 ---
 name: video-create-publish
-description: Create, render, validate, and optionally publish polished short-form videos and YouTube Shorts with Mimi Seed. Use for story-to-video production, vertical social videos, carousel-to-video adaptations, visual-quality revisions, or YouTube upload/status work. Prefer Runway web video generation with existing subscription credits, with Grok web subscription as the fallback; use an agent-authored storyboard and local rendering.
+description: Plan, render, and validate short-form videos and prepare local files for manual YouTube publishing.
 ---
 
 # Video Create Publish
@@ -10,10 +10,10 @@ Produce an intentional video rather than a slideshow of generated cards. Preserv
 ## Workflow
 
 1. Identify whether the request covers production, upload, or publication.
-   - Treat public or unlisted upload as irreversible.
-   - If schemas are deferred, load only the current step's tools. Start production with `video_save_plan`. Use `youtube_get_content_insights` when planning from channel performance and load upload or visibility tools at their respective steps.
-   - When using content insights, compare the current and equal-length preceding period, separate facts from hypotheses, and choose one experiment with evidence IDs and a measurable success metric. Treat insufficient data as a blocker to naming a winner; do not infer CTR or retention, and compare upload ages before interpreting view differences.
-   - Save the agent-authored hook/storyboard with `video_save_plan`, recording the evidence rationale in the story or a sidecar production note. The insights read has no AI API cost and does not generate a storyboard.
+   - Keep channel access and publication in the user’s hands.
+   - Load only the current step’s tools. Start production with `video_save_plan`.
+   - When the user supplies observations, distinguish facts from hypotheses.
+   - Save the agent-authored hook/storyboard with `video_save_plan`, recording the evidence rationale in the story or a sidecar production note.
 
 2. Create the editorial and shot plan — subscription-only by default.
    - Default to the zero-API-cost path: author the storyboard yourself (you are the subscription-billed model) and save it with `video_save_plan`. Call `video_plan_from_story` only when the user explicitly wants it and `ANTHROPIC_API_KEY` is configured — it bills a metered API key.
@@ -55,18 +55,11 @@ Produce an intentional video rather than a slideshow of generated cards. Preserv
    - Require H.264/yuv420p video, usable audio, intended aspect ratio, duration, and no validation issues.
    - Review the whole video with sound. A valid codec is not a visual-quality pass.
 
-7. Upload only with authority.
-   - Default YouTube uploads to private. Use public/unlisted plus `confirmVisible=true` only after same-turn explicit authorization.
-   - Apply any channel-specific upload policy. Studio upload defaults apply only to browser uploads, so explicitly choose the category and title/description language for API uploads. Select the spoken language from the reviewed soundtrack, independently of the title: an English title does not prove English speech, and BGM/game sound effects do not establish a spoken language.
-   - Use the language fields exposed by the running `youtube_upload_video` tool's input schema. If they are unavailable, set them in Studio after a private upload. For a video without speech, omit the API audio language and explicitly save **Not applicable** under Studio's video language. An absent API value is not proof of this selection.
-   - When a channel requires a comment moderation filter, upload privately, then use YouTube Studio to set and verify the per-video filter. The Data API does not expose this setting; moderating existing comments does not configure future-comment filtering. Do not invent an API parameter or treat upload defaults as verification.
-   - Before authorized publication or scheduling, reopen the saved video's Studio details and verify video language, title/description language, category, and the requested comments setting. Record observed values and the video ID in the local production note. If Studio verification is unavailable or a value differs, keep the video private and report what remains pending. This is an agent workflow gate, not a server-side publication lock.
-   - Set `shortsOnly=true` for a Shorts request and declare realistic synthetic media accurately.
-   - After upload, poll `youtube_get_video_status` until processing succeeds and verify the returned metadata and final privacy state. Missing language/category fields remain unverified; never substitute the requested values for provider readback.
+7. Hand off the reviewed files.
+   - Prepare the MP4, optional thumbnail and metadata.json locally. The user opens the standalone Mimi Seed YouTube app, selects the files, checks the channel and approves each change there. Never automate the app or request a token.
+   - Use JSON with schemaVersion 1, title, description and an array of tags. Ask the user to review visibility, audience, synthetic content and language settings.
 
 ## Failure rules
 
 - Stop before rendering if a human crop has not been visually reviewed or asset provenance is missing.
-- Stop before upload on expired YouTube auth, an unresolved validation issue, or a mismatched channel.
-- If upload times out, reconcile with channel state before retrying; never create a duplicate automatically.
 - Do not call a static-card sequence “finished video” unless the user explicitly requested a slideshow.

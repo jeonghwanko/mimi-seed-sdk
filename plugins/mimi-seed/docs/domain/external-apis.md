@@ -21,12 +21,11 @@
 | Naver Search Advisor | **No public Search Advisor API** — only the IndexNow endpoint (`searchadvisor.naver.com/indexnow`, key-file auth) plus plain GETs of the target site (page, `robots.txt`) as the Yeti crawler. Sitemap/RSS submission and reports stay console-only | `fetchWithTimeout`; no `~/.mimi-seed/` credential |
 | App Store public data (`market_*`) | Public iTunes endpoints only: Search (`itunes.apple.com/search`), Lookup (`/lookup`), and the customer-reviews feed (`/<country>/rss/customerreviews/page=<n>/id=<appId>/sortby=mostrecent/json`, 50 per page, at most 10 pages). No App Store Connect call — other developers' apps are out of its reach. A one-entry feed comes back as an object, not an array. Google Play has no public equivalent, so it is not covered | `fetchWithTimeout`; no credential |
 | Google Ads | Google Ads reporting | `googleapis` / REST per `googleads_save_config` |
-| YouTube | YouTube Data API v3 (channel/video reads, upload, metadata, thumbnails, scheduling, privacy, comments/replies) + YouTube Analytics API v2 (reports) | `@googleapis/youtube` + `@googleapis/youtubeanalytics` (via `googleapis-lite`) + local file streams |
 | App Store Connect | ASC REST API | `fetch` + **`jose`** JWT (ES256, minted per request) |
 | Facebook / Instagram / Threads | Meta Graph APIs | `fetch`; shared expiry/error recovery in `lib/meta-auth.ts` |
 | TikTok Business | API for Business v1.3 Organic API (`/tt_user/*`, `/business/*`) | `fetchWithTimeout`; short-term token refresh + POST unknown-outcome audit |
 | AI tools | Anthropic Messages API | `@anthropic-ai/sdk` (needs `ANTHROPIC_API_KEY`) |
-| Video production | Anthropic storyboard + YouTube Data API + Pexels API + OpenAI Image API + ElevenLabs TTS (`video/narration.ts`) or the Windows built-in voice through Windows PowerShell's System.Speech (`video/windows-voice.ts`, no network) + fal queue API (`video/clips.ts`) + local FFmpeg/ffprobe | `@anthropic-ai/sdk` + `fetch` + `child_process` |
+| Video production | Anthropic storyboard + Pexels API + OpenAI Image API + ElevenLabs TTS (`video/narration.ts`) or the Windows built-in voice through Windows PowerShell's System.Speech (`video/windows-voice.ts`, no network) + fal queue API (`video/clips.ts`) + local FFmpeg/ffprobe | `@anthropic-ai/sdk` + `fetch` + `child_process` |
 
 Dependency ranges live in `mcp-server/package.json` (the SSOT — read it rather than trusting a number here):
 today the Google clients are individual `@googleapis/*` packages (see that file; `googleapis-common` ^9, Node 22+), `@modelcontextprotocol/sdk ^1.30`, `jose ^6`, `@onesub/providers ^0.5`,
@@ -37,17 +36,12 @@ A zod major bump therefore changes `tools/list` for every client: diff its outpu
 
 ## YouTube upload settings
 
-`src/video/youtube-publish.ts` sends explicit language metadata and returns the provider's saved category and
-language fields. `src/youtube/tools.ts` preserves both language fields when editing a title, description, or tags.
-For parameter definitions see `src/registers/video.ts`.
-
+Only the standalone browser app calls YouTube for publishing. See `packages/youtube/public/youtube.js`.
 [Studio upload defaults](https://support.google.com/youtube/answer/2660027) do not apply to API uploads.
 The [video resource](https://developers.google.com/youtube/v3/docs/videos) distinguishes title/description
 language from audio language, but does not expose per-video comment moderation preferences. Upload/status
 results therefore require Studio verification of that preference; they never claim the filter is applied.
-Missing audio language does not prove a no-speech selection. The publication workflow in
-`skills/video-create-publish/SKILL.md` handles no-speech and comment settings through Studio while private,
-before publication or scheduling. This workflow is not a server-side lock on visibility changes.
+Missing audio language does not prove a no-speech selection. Users should verify language and moderation in YouTube Studio before publication.
 
 ## Auth gate before a call — `src/helpers.ts`
 

@@ -68,8 +68,7 @@ const ALLOW: Readonly<Record<string, ReadonlyArray<readonly [literal: string, re
   ],
   'lib/tool-menu.ts': [
     ["'Mobile Store · 원스토어'", 'lang 인자로 고르는 메뉴의 ko 문구 — en 짝이 같은 객체에 있다'],
-    ["'YouTube · 영상 제작'", 'lang 인자로 고르는 메뉴의 ko 문구 — en 짝이 같은 객체에 있다'],
-    ["'YouTube · 업로드·채널 운영'", 'lang 인자로 고르는 메뉴의 ko 문구 — en 짝이 같은 객체에 있다'],
+    ["'영상 제작'", 'lang 인자로 고르는 메뉴의 ko 문구 — en 짝이 같은 객체에 있다'],
     ["'네이버 서치어드바이저'", 'lang 인자로 고르는 메뉴의 ko 문구 — en 짝이 같은 객체에 있다'],
     ["'Mobile Store · 경쟁 앱 관찰 (App Store 공개 데이터)'", 'lang 인자로 고르는 메뉴의 ko 문구 — en 짝이 같은 객체에 있다'],
     ["'소셜 통합 게시'", 'lang 인자로 고르는 메뉴의 ko 문구 — en 짝이 같은 객체에 있다'],

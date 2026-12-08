@@ -270,7 +270,7 @@ describe('도구 호출 — 깨진 파일을 밝히는 진단·상태 도구', (
         scope: 'https://www.googleapis.com/auth/youtube.force-ssl', youtubeChannel: { id: 'UC' + 'a'.repeat(22), title: 'Example A' } },
     }));
     const text = await call('mimi_seed_status');
-    expect(text).toContain('✅ YouTube           — 업로드 권한 연결됨 (프로필 youtube: Example A) — youtube_* 도구에 profile="youtube"');
+    expect(text).toContain('✅ YouTube           — 업로드 권한 연결됨 (프로필 youtube: Example A)');
   });
 
   it('깨진 파일이 없으면 섹션도 없다', async () => {

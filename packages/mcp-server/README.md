@@ -154,7 +154,7 @@ export ANTHROPIC_API_KEY=sk-ant-...
 ---
 
 <!-- generated:readme-tools-heading:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
-## 제공 도구 (150+ 개 · 28개 영역)
+## 제공 도구 (150+ 개 · 27개 영역)
 <!-- generated:readme-tools-heading:end -->
 
 <!-- generated:readme-tools-table:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
@@ -186,8 +186,7 @@ export ANTHROPIC_API_KEY=sk-ant-...
 | Android 서명 | 3 | `android_signing_setup` / `android_generate_keystore` / `jenkins_upload_playstore_sa` |
 | 인증 / 연결 진단 | 5 | `mimi_seed_status` / `mimi_seed_auth_start` / `mimi_seed_auth_status` / `mimi_seed_remote_sync_credentials` |
 | AI (Claude) | 2 | `generate_release_notes_from_commits` / `generate_review_reply` |
-| 영상 제작 · YouTube 업로드 | 19 | `youtube_upload_video` / `youtube_get_video_status` / `youtube_update_video_privacy` / `video_plan_from_story` / `video_research_youtube` / `video_render` |
-| YouTube | 10 | `youtube_get_channel` / `youtube_list_videos` / `youtube_get_analytics_report` / `youtube_get_content_insights` / `youtube_update_video_metadata` / `youtube_set_thumbnail` / `youtube_schedule_video` / `youtube_list_comments` / `youtube_list_comment_replies` / `youtube_reply_comment` |
+| 영상 제작 | 15 | `video_plan_from_story` / `video_render` |
 <!-- generated:readme-tools-table:end -->
 
 > 인앱 결제(IAP·구독) 도구는 위 Play Store·App Store 카운트에 포함됩니다 — `appstore_create_inapp_purchase` · `appstore_update_product_review_note` · `appstore_upload_product_review_screenshot` 등.
@@ -318,7 +317,6 @@ Claude가 연쇄 호출:
 | 변수 | 설명 |
 |------|------|
 | `ANTHROPIC_API_KEY` | AI 릴리즈 노트 생성 / 리뷰 답변 활성화 (선택) |
-| `YOUTUBE_API_KEY` | 참고 영상 메타데이터 조사 (선택) |
 | `PEXELS_API_KEY` | Pexels 스톡 영상 검색 (선택) |
 | `OPENAI_API_KEY` | 장면 이미지 생성 (선택) |
 | `ELEVENLABS_API_KEY` | 내레이션 음성 생성 (선택) |

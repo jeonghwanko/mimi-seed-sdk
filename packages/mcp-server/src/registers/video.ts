@@ -1,5 +1,3 @@
-import { GOOGLE_PROFILE_ID } from '../auth/google-auth.js';
-import { YOUTUBE_CHANNEL_ID } from '../auth/youtube-channel.js';
 import type { ToolRegistrar } from '../lib/tool-registrar.js';
 import { z } from 'zod';
 import {
@@ -13,20 +11,12 @@ import {
 import {
   downloadStockAssets,
   generateImage,
-  researchYouTube,
   searchStock,
 } from '../video/providers.js';
 import { getRenderJob, startRender, validateVideo } from '../video/render.js';
 import { generateNarration, listVoices, NARRATION_ENGINES, planNarration, TTS_MODEL_ID } from '../video/narration.js';
 import { FAL_MODEL, getClipStatus, previewClips, submitClips } from '../video/clips.js';
 import { synthesizeResearch } from '../video/research.js';
-import { requireAuth } from '../helpers.js';
-import {
-  YOUTUBE_SCOPE,
-  getYouTubeVideoStatus,
-  updateYouTubeVideoPrivacy,
-  uploadYouTubeVideo,
-} from '../video/youtube-publish.js';
 import { jsonResult } from '../lib/mcp-response.js';
 import { catalog } from '#core/lang.js';
 import { previewWhen, unconfirmed } from '../lib/audit-log.js';
@@ -43,70 +33,6 @@ const httpUrl = z.string().url().refine((value) => {
 }, { error: () => M().httpOnly });
 
 export function registerVideoTools(server: ToolRegistrar) {
-  server.tool(
-    'youtube_upload_video',
-    [
-      '로컬 영상 파일을 선택한 Google 로그인 프로필의 채널에 업로드합니다. expectedChannelId를 실제 인증 채널과 대조한 후 전송합니다.',
-      '기본 공개 상태는 private이며 public/unlisted는 같은 턴의 명시 승인 후 confirmVisible=true가 필요합니다.',
-      '업로드 후 youtube_get_video_status로 처리 완료 여부와 실제 공개 상태를 확인하세요.',
-      'Studio 업로드 기본값은 API 업로드에 적용되지 않습니다. 카테고리·제목/설명 언어·실제 음성 언어를 지정하세요. 댓글 검토 필터는 API로 설정하거나 확인할 수 없어 Studio 검증이 필요합니다.',
-      '요청이 타임아웃되면 업로드가 뒤늦게 완료될 수 있으므로 YouTube Studio를 먼저 확인하고 중복 재시도하지 마세요.',
-      'YouTube OAuth 권한이 없으면 mimi_seed_auth_start(domains=["youtube"])로 증분 연결하세요.',
-    ].join(' '),
-    {
-      profile: z.string().regex(GOOGLE_PROFILE_ID).optional().describe('Google 로그인 프로필. 지정한 프로필만 사용하며 기본 계정으로 대체하지 않습니다.'),
-      expectedChannelId: z.string().regex(YOUTUBE_CHANNEL_ID).describe('업로드 대상 채널 ID. 인증된 채널과 다르면 업로드 중단.'),
-      filePath: absolutePath.describe('업로드할 .mp4/.mov/.webm 영상 절대경로'),
-      title: z.string().min(1).max(100).describe('YouTube 영상 제목'),
-      description: z.string().max(5_000).optional().describe('영상 설명과 음원 출처/라이선스 표기'),
-      tags: z.array(z.string().min(1).max(500)).max(100).optional(),
-      categoryId: z.string().regex(/^\d+$/).default('24').describe('YouTube 카테고리 ID'),
-      defaultLanguage: z.string().min(2).max(35).optional().describe('제목·설명의 BCP-47 언어 코드 (예: ko, en). 음성 언어와 별개입니다.'),
-      defaultAudioLanguage: z.string().min(2).max(35).optional().describe('실제 음성의 BCP-47 언어 코드 (예: ko, en). 무대사는 생략하고 비공개 업로드 후 Studio에서 동영상 언어를 해당 사항 없음으로 저장·확인하세요. 제목으로 추정하지 않습니다.'),
-      privacyStatus: z.enum(['private', 'unlisted', 'public']).default('private'),
-      madeForKids: z.boolean().default(false),
-      containsSyntheticMedia: z.boolean().optional().describe('현실적으로 보이는 AI 생성·변형 콘텐츠 여부를 YouTube에 고지'),
-      notifySubscribers: z.boolean().default(false),
-      shortsOnly: z.boolean().default(false).describe('true면 세로/정사각형·180초 이하 쇼츠 규격을 강제'),
-      confirmVisible: z.boolean().default(false).describe('public/unlisted 게시에 대한 명시 확인'),
-    },
-    async (input) => {
-      const auth = await requireAuth(YOUTUBE_SCOPE, input.profile);
-      return jsonResult(await uploadYouTubeVideo(auth, input));
-    },
-  );
-
-  server.tool(
-    'youtube_get_video_status',
-    '내 YouTube 영상의 처리·공개 상태와 실제 반환된 카테고리·제목/설명 언어·음성 언어를 조회합니다. null은 미확인이며 무대사 판정이 아닙니다. 댓글 검토 필터는 Studio에서 별도로 확인해야 합니다.',
-    {
-      profile: z.string().regex(GOOGLE_PROFILE_ID).optional().describe('영상 소유 채널의 Google 로그인 프로필'),
-      videoId: z.string().min(1).max(64).describe('YouTube video ID'),
-    },
-    async ({ videoId, profile }) => {
-      const auth = await requireAuth(YOUTUBE_SCOPE, profile);
-      return jsonResult(await getYouTubeVideoStatus(auth, videoId));
-    },
-  );
-
-  server.tool(
-    'youtube_update_video_privacy',
-    [
-      '내 YouTube 영상의 공개 상태를 변경하고 실제 반영 상태를 다시 조회합니다.',
-      'public/unlisted 변경은 같은 턴의 명시 승인 후 confirmVisible=true가 필요합니다.',
-    ].join(' '),
-    {
-      profile: z.string().regex(GOOGLE_PROFILE_ID).optional().describe('영상 소유 채널의 Google 로그인 프로필'),
-      videoId: z.string().min(1).max(64).describe('YouTube video ID'),
-      privacyStatus: z.enum(['private', 'unlisted', 'public']),
-      confirmVisible: z.boolean().default(false).describe('public/unlisted 변경에 대한 명시 확인'),
-    },
-    async (input) => {
-      const auth = await requireAuth(YOUTUBE_SCOPE, input.profile);
-      return jsonResult(await updateYouTubeVideoPrivacy(auth, input));
-    },
-  );
-
   server.tool(
     'video_plan_from_story',
     [
@@ -154,25 +80,6 @@ export function registerVideoTools(server: ToolRegistrar) {
       overwrite: z.boolean().default(false).describe('기존 메타데이터를 .history에 보관하고 새 프로젝트로 덮어쓸지 여부'),
     },
     async (input) => jsonResult(savePlan(input)),
-  );
-
-  server.tool(
-    'video_research_youtube',
-    [
-      '스토리보드 검색어나 지정 검색어로 YouTube 유사 영상을 조사합니다.',
-      'YOUTUBE_API_KEY가 필요하며 결과는 research/youtube.json에 저장됩니다.',
-      '결과는 reference-only로 기록되어 영상 파일 다운로드나 렌더링 소스로 사용되지 않습니다.',
-    ].join(' '),
-    {
-      projectDir: absolutePath,
-      queries: z.array(z.string().min(1).max(1_000)).min(1).max(5).optional().describe('검색어. 생략하면 스토리보드 searchQuery 사용'),
-      maxResultsPerQuery: z.number().int().min(1).max(10).default(5),
-      regionCode: z.string().length(2).optional().describe('ISO 3166-1 alpha-2 지역 코드'),
-      publishedAfter: z.string().datetime().optional().describe('RFC 3339 게시 시각 하한'),
-      creativeCommonsOnly: z.boolean().default(false).describe('Creative Commons 표시 영상만 검색'),
-      order: z.enum(['relevance', 'viewCount', 'date']).default('relevance').describe('유사도/조회수/최신순 정렬'),
-    },
-    async (input) => jsonResult(await researchYouTube(input)),
   );
 
   server.tool(
