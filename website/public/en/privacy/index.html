@@ -17,7 +17,7 @@
   <a class="skip" href="#main">Skip to content</a>
   <header class="wrap"><a class="brand" href="/en/"><img src="/mimi.svg" alt="" width="40" height="40">Mimi Seed</a></header>
   <main id="main" tabindex="-1" class="legal wrap">
-<h1>Privacy Policy</h1><p>Last updated: November 28, 2026</p>
+<h1>Privacy Policy</h1><p>Last updated: December 9, 2026</p>
 <p>This English translation is provided for convenience. If it differs from the <a href="/privacy/" hreflang="ko" lang="ko">Korean version</a>, the Korean version prevails.</p>
 <p>Mimi Seed is a hobby project run by an individual under the name Lucas Foundation. Through its CLI and MCP clients such as Claude Code and Codex, you can manage your own app store and cloud resources. The app name on the Google consent screen is mimi-seed-sdk. This policy explains what data the service accesses through your linked Google account, how that data is used, stored and protected, and how data stored in the previous web console is handled.</p>
 
@@ -32,10 +32,10 @@
 <li><b>Search Console (webmasters)</b> — sites, sitemaps and search analytics</li>
 <li><b>Google Analytics (analytics.edit, analytics.readonly)</b> — reading and configuring GA4 properties and data streams, and aggregate performance reports</li>
 <li><b>BigQuery</b> — querying datasets you specify (optional). The local SDK uses a service account or your Google Cloud permissions.</li>
-<li><b>YouTube / YouTube Analytics (optional local SDK feature)</b> — depending on the permissions you grant, reading channels, videos and performance, uploading and managing videos, and replying to comments</li>
 <li>Basic account profile (email, name, profile image) — to identify the signed-in account</li>
 <li>Google Drive (drive.file) — storing and managing release materials in files and folders created through the app</li>
-</ul></div></section>
+</ul>
+<p>The current Google OAuth verification request excludes YouTube and YouTube Analytics. Creating a video locally requires no YouTube account access. Older SDK versions may have requested access to channel data, videos, comments and analytics or permission to upload and manage videos and reply to comments. This change does not revoke earlier grants. You can remove them in <a href="https://myaccount.google.com/permissions">Google Account permissions</a>.</p></div></section>
 <section>
 <h2>2. How we use the data</h2>
 <div><p>Data we access is used only to provide the features you request: writing and checking store metadata, generating release notes, checking screenshot specifications, reading build and release status, replying to reviews, reading statistics and similar tasks. The service does not use this data for advertising and does not process it for any purpose unrelated to providing features to you.</p>

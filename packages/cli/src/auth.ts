@@ -33,7 +33,7 @@ ${kleur.bold("플랫폼별 자격증명:")}
   ${kleur.cyan("mimi-seed auth drive")}      Google Drive 서비스 계정 (공유 폴더·공유 드라이브 업로드)
 
 ${kleur.bold("빌드 / 마케팅:")}
-  ${kleur.cyan("mimi-seed auth social")}     YouTube · Facebook · Instagram · Threads · TikTok 한 번에 (연결된 건 건너뜀)
+  ${kleur.cyan("mimi-seed auth social")}     Facebook · Instagram · Threads · TikTok 한 번에 (연결된 건 건너뜀)
   ${kleur.cyan("mimi-seed auth meta")}       Facebook · Instagram · Threads 한 번에
   ${kleur.cyan("mimi-seed auth jenkins")}    Jenkins 연결 (jenkins.json)
   ${kleur.cyan("mimi-seed auth ci")}         GitHub Actions / GitLab CI (ci.json)
@@ -77,7 +77,7 @@ ${kleur.bold("Per-platform credentials:")}
   ${kleur.cyan("mimi-seed auth drive")}      Google Drive service account (uploads to shared folders / drives)
 
 ${kleur.bold("Build / marketing:")}
-  ${kleur.cyan("mimi-seed auth social")}     YouTube · Facebook · Instagram · Threads · TikTok in one flow (skips connected ones)
+  ${kleur.cyan("mimi-seed auth social")}     Facebook · Instagram · Threads · TikTok in one flow (skips connected ones)
   ${kleur.cyan("mimi-seed auth meta")}       Facebook · Instagram · Threads in one flow
   ${kleur.cyan("mimi-seed auth jenkins")}    Jenkins connection (jenkins.json)
   ${kleur.cyan("mimi-seed auth ci")}         GitHub Actions / GitLab CI (ci.json)
@@ -107,7 +107,7 @@ ${kleur.dim(`Under the hood this calls the mimi-seed-*-auth CLIs from ${MCP_PKG}
 );
 
 /** `mimi-seed auth social` 이 다루는 게시 채널 — 순서는 setup 계획(planSetup)이 정한다. */
-export const SOCIAL_CREDENTIALS = ["youtube", "facebook", "instagram", "threads", "tiktok"] as const satisfies readonly CredId[];
+export const SOCIAL_CREDENTIALS = ["facebook", "instagram", "threads", "tiktok"] as const satisfies readonly CredId[];
 
 function printAuthHelp(): void {
   log(M().help);
@@ -174,7 +174,7 @@ export async function cmdAuth(args: string[]): Promise<void> {
 
   // 소셜 게시 채널 전부 — 별도 마법사를 두지 않고 setup 마법사를 그 범위로 좁혀 돌린다(연결된 건 건너뛰고,
   // 만료·만료 임박 토큰은 다시 연결한다). 각 항목의 쓰기·검증은 여전히 그 자격증명을 소유한 mcp-server bin 이 한다.
-  // `--reconnect youtube,threads` 처럼 setup 플래그를 그대로 넘길 수 있다.
+  // `--reconnect facebook,threads` 처럼 setup 플래그를 그대로 넘길 수 있다.
   if (sub === "social") {
     // 오래 걸리는 건 각 플랫폼 콘솔에서 하는 준비다 — 마법사를 시작하기 전에 그 목록을 가리킨다.
     log(kleur.dim(M().socialChecklist));

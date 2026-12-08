@@ -66,8 +66,8 @@ afterEach(() => { rmSync(h.home, { recursive: true, force: true }); });
 
 const s256 = (verifier: string) => createHash('sha256').update(verifier).digest('base64url');
 
-async function login() {
-  const flow = auth.startAuth('example-client', 'example-secret', { domains: ['firebase'] });
+async function login(options: Parameters<typeof auth.startAuth>[2] = { domains: ['firebase'] }) {
+  const flow = auth.startAuth('example-client', 'example-secret', options);
   const state = new URL(flow.url).searchParams.get('state');
   const res = { writeHead: vi.fn(), end: vi.fn() };
   await (h.callback as (req: unknown, res: unknown) => Promise<void>)({ url: `/callback?code=example-code&state=${state}` }, res);
@@ -75,6 +75,16 @@ async function login() {
 }
 
 describe('Google OAuth PKCE', () => {
+  it('기본 및 빈 도메인 로그인 URL에서 YouTube만 제외한다', async () => {
+    await login({});
+    await login({ domains: [] });
+    for (const { scope } of h.authUrlOptions) {
+      expect(scope.join(' ')).not.toMatch(/auth\/(youtube|yt-analytics)/);
+      expect(scope).toContain('https://www.googleapis.com/auth/firebase');
+      expect(scope).toContain('openid');
+    }
+  });
+
   it('인증 URL 은 S256 challenge 를 싣고, 코드 교환은 그 challenge 의 verifier 를 보낸다', async () => {
     await login();
 

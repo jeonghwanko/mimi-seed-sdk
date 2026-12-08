@@ -12,7 +12,7 @@ import { jsonFileProblem } from '../lib/json-file.js';
 import { AuthError, authText, classifyError, type AuthErrorPayload } from './errors.js';
 
 // 스코프 목록의 SSOT 는 scopes.ts (도메인 → 스코프 매핑). 여기서는 로그인 요청 조립만 한다.
-import { scopesForDomains, summarizeGrantedDomains, IDENTITY_SCOPES, type AuthDomainId } from './scopes.js';
+import { LOGIN_DOMAIN_IDS, scopesForDomains, summarizeGrantedDomains, IDENTITY_SCOPES, type AuthDomainId } from './scopes.js';
 import { writeCredentialJson } from '#core/atomic-write.js';
 import { fetchWithTimeout } from '../lib/http.js';
 import { catalog } from '#core/lang.js';
@@ -303,9 +303,10 @@ export function startAuth(
   authAttempts.set(profile ?? '', attempt);
 
   const oauth2Client = createOAuth2Client(clientId, clientSecret);
-  const needsYouTubeDomain = expectedChannelId && options.domains && !options.domains.some((id) => id === 'youtube' || id === 'youtube_readonly' || id === 'youtube_analytics');
+  const selected = options.domains?.length ? options.domains : LOGIN_DOMAIN_IDS;
+  const needsYouTubeDomain = expectedChannelId && !selected.some((id) => id === 'youtube' || id === 'youtube_readonly' || id === 'youtube_analytics');
   const requestedScopes = [...new Set([
-    ...scopesForDomains(needsYouTubeDomain ? [...new Set([...options.domains!, 'youtube'] as AuthDomainId[])] : options.domains),
+    ...scopesForDomains(needsYouTubeDomain ? [...new Set([...selected, 'youtube'] as AuthDomainId[])] : selected),
     ...IDENTITY_SCOPES,
   ])];
   const state = randomUUID();

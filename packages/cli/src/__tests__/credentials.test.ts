@@ -57,11 +57,8 @@ describe('detectAll', () => {
     expect(detectAll(home).get('youtube')!.detail).toBe('default, profile youtube (Example[2J Channel)');
   });
 
-  it('YouTube 연결은 기본 Google 로그인을 건드리지 않도록 별도 프로필로 한다', () => {
-    expect(credById('youtube').setup).toEqual({
-      kind: 'mcp-bin', bin: 'mimi-seed-auth', args: ['--profile', 'youtube', '--domains', 'youtube'],
-    });
-    expect(credById('youtube').fix).toBe('mimi-seed auth login --profile youtube --domains youtube');
+  it('YouTube 신규 OAuth 연결 대신 Studio를 안내한다', () => {
+    expect(credById('youtube').setup).toEqual({ kind: 'command', run: 'https://studio.youtube.com/' });
   });
 
   it('빈 홈에서는 아무것도 감지하지 않는다', () => {

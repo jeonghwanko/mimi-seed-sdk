@@ -18,10 +18,8 @@ export default {
     'Issues a Google OAuth sign-in link and starts a background callback server. Open the URL in the response in a browser and approve; it calls back to localhost:9876 automatically → the token is saved to ~/.mimi-seed/tokens.json. After that, other MCP tools such as playstore_*, firebase_*, admob_* can be called right away. Use domains to request only the permission domains you need (all when not specified). On re-login, previously granted permissions are kept and only the new ones are added (incremental). Use it when the token has expired (invalid_rapt) or re-authentication is needed. Must be completed within 10 minutes.',
   '계정/채널별 Google 로그인 프로필. 생략하면 기존 기본 로그인.':
     'Google sign-in profile per account/channel. When omitted, the existing default sign-in.',
-  '이 채널로 로그인했는지 검증한 뒤 저장. profile 필수. Google 로그인에서 해당 개인/브랜드 채널을 선택하세요.':
-    'Verifies that the sign-in was with this channel before saving. profile is required. Select that personal/brand channel during Google sign-in.',
-  '요청할 권한 도메인 서브셋 (미지정 시 전체). 가능한 값: firebase, gcp, admob, playstore, googleads, gsc, gsc_readonly, ga4, youtube, youtube_readonly, youtube_analytics, drive. 예: ["ga4","googleads"] — 기존에 부여된 다른 도메인 권한은 유지된다.':
-    'Subset of permission domains to request (all when not specified). Possible values: firebase, gcp, admob, playstore, googleads, gsc, gsc_readonly, ga4, youtube, youtube_readonly, youtube_analytics, drive. e.g. ["ga4","googleads"] — permissions already granted for other domains are kept.',
+  '요청할 권한 도메인 서브셋 (미지정 시 전체). 가능한 값: firebase, gcp, admob, playstore, googleads, gsc, gsc_readonly, ga4, drive. 예: ["ga4","googleads"] — 기존에 부여된 다른 도메인 권한은 유지된다.':
+    'Subset of permission domains to request (all when not specified). Possible values: firebase, gcp, admob, playstore, googleads, gsc, gsc_readonly, ga4, drive. e.g. ["ga4","googleads"] — permissions already granted for other domains are kept.',
   'Mimi Seed MCP 인증 상태 확인 (만료 시 refresh_token으로 자동 갱신 시도)':
     'Checks Mimi Seed MCP authentication status (attempts automatic renewal with refresh_token when expired)',
   '확인할 Google 로그인 프로필. 저장된 프로필 목록도 반환.':
