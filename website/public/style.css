@@ -89,6 +89,7 @@ html:lang(en) .hero h1 { font-size: clamp(3.65rem, 5.85vw, 6rem); line-height: .
 .command-meta > span { font: .8rem/1.45 var(--mono); }
 .command-meta a { display: inline-flex; gap: 6px; align-items: center; min-height: 44px; }
 .guides { padding-block: clamp(44px, 5.5vw, 82px); scroll-margin-top: 8px; }
+.account-note { max-width: 76ch; margin-bottom: 48px; line-height: 1.7; color: var(--muted); }
 .guides h2 { font: 740 clamp(2rem, 3.2vw, 3.1rem)/1.13 var(--display); letter-spacing: -.055em; }
 .guide-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(20px, 3.2vw, 48px); margin-top: 32px; }
 .guide-group { border-top: 2px solid #536e5b; }

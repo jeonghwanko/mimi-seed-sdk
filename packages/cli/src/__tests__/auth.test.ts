@@ -51,7 +51,7 @@ describe('cmdAuth social routes', () => {
   it('social 은 게시 채널 전부를 setup 마법사로 묶고, setup 플래그를 그대로 넘긴다', async () => {
     cmdSetup.mockClear();
     await cmdAuth(['social', '--reconnect', 'threads']);
-    expect(cmdSetup).toHaveBeenCalledWith(['--only', 'youtube,facebook,instagram,threads,tiktok', '--reconnect', 'threads']);
+    expect(cmdSetup).toHaveBeenCalledWith(['--only', 'facebook,instagram,threads,tiktok', '--reconnect', 'threads']);
     expect(runMcpBin).not.toHaveBeenCalled();
   });
 

@@ -3,6 +3,7 @@ import {
   AUTH_DOMAINS,
   ALL_SCOPES,
   DOMAIN_IDS,
+  LOGIN_DOMAIN_IDS,
   CLOUD_PLATFORM_SCOPE,
   GSC_READONLY_SCOPE,
   GSC_WRITE_SCOPE,
@@ -94,6 +95,13 @@ describe('auth/scopes — 도메인 → 스코프 매핑 SSOT', () => {
     // SA(const) 와 OAuth pre-flight(도메인) 가 다른 문자열을 보는 드리프트를 원천 차단.
     expect(PLAY_DEVELOPER_REPORTING_SCOPE).toBe('https://www.googleapis.com/auth/playdeveloperreporting');
     expect(AUTH_DOMAINS.playstore.scopes).toContain(PLAY_DEVELOPER_REPORTING_SCOPE);
+  });
+
+  it('새 로그인에서 YouTube 권한만 제외하고 기존 부여 기록은 유지한다', () => {
+    expect(scopesForDomains(LOGIN_DOMAIN_IDS)).toEqual(ALL_SCOPES.filter(s => !/auth\/(youtube|yt-analytics)/.test(s)));
+    for (const id of ['youtube', 'youtube_readonly', 'youtube_analytics']) {
+      expect(parseDomainList('ga4,' + id)).toEqual({ domains: ['ga4'], invalid: [id] });
+    }
   });
 
   it('parseDomainList: 공백 허용, dedupe, 잘못된 id 는 invalid 로 분리', () => {

@@ -261,7 +261,9 @@ describe('도구 호출 — 깨진 파일을 밝히는 진단·상태 도구', (
 
   // 권장 설정(이름 있는 'youtube' 프로필)으로 연결했는데 기본 로그인만 보고 "미연결"이라 하면 안 된다.
   it('YouTube 는 기본 로그인에 없어도 업로드 권한이 있는 프로필을 연결됨으로 보인다', async () => {
-    expect(await call('mimi_seed_status')).toMatch(/❌ YouTube\s+— 미연결 → mimi_seed_auth_start\(profile="youtube"/);
+    const disconnected = await call('mimi_seed_status');
+    expect(disconnected).toContain('YouTube — 신규 OAuth 연결 미지원');
+    expect(disconnected).not.toContain('mimi_seed_auth_start(profile="youtube"');
     write('google-profiles/youtube.json', JSON.stringify({
       credentials: { clientId: 'example-client', clientSecret: 'example-value' },
       tokens: { access_token: 'a', refresh_token: 'r', token_type: 'Bearer', expiry_date: 0,

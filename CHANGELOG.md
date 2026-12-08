@@ -18,6 +18,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-09
+
+### Changed
+
+- **Breaking change for new YouTube connections.** Google sign-in through the CLI and MCP no longer requests YouTube or YouTube Analytics permissions. Explicit YouTube domain and channel requests are rejected. Social setup skips YouTube. Existing grants are not revoked, and saved profiles remain visible.
+- You can still create videos locally and upload them directly in YouTube Studio. The homepage, privacy policy and terms now explain this workflow.
+
 ## [0.35.3] - 2026-12-06
 
 ### Fixed

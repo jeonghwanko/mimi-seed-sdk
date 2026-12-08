@@ -151,6 +151,11 @@ export type AuthDomainId = keyof typeof AUTH_DOMAINS;
 /** z.enum 등 튜플이 필요한 자리에 쓰는 도메인 id 목록 (선언 순서 유지). */
 export const DOMAIN_IDS = Object.keys(AUTH_DOMAINS) as [AuthDomainId, ...AuthDomainId[]];
 
+// Keep legacy grants recognizable without offering them in new CLI or MCP logins.
+export const LOGIN_DOMAIN_IDS = DOMAIN_IDS.filter(id =>
+  !AUTH_DOMAINS[id].scopes.some(scope => YOUTUBE_SCOPES.includes(scope)),
+) as [AuthDomainId, ...AuthDomainId[]];
+
 export const CLOUD_PLATFORM_SCOPE = AUTH_DOMAINS.gcp.scopes[0];
 export const GSC_WRITE_SCOPE = AUTH_DOMAINS.gsc.scopes[0];
 export const GSC_READONLY_SCOPE = AUTH_DOMAINS.gsc_readonly.scopes[0];
@@ -223,7 +228,7 @@ export function parseDomainList(raw: string): { domains: AuthDomainId[]; invalid
   const domains: AuthDomainId[] = [];
   const invalid: string[] = [];
   for (const part of raw.split(',').map((s) => s.trim()).filter(Boolean)) {
-    if ((DOMAIN_IDS as readonly string[]).includes(part)) {
+    if ((LOGIN_DOMAIN_IDS as readonly string[]).includes(part)) {
       const id = part as AuthDomainId;
       if (!domains.includes(id)) domains.push(id);
     } else {

@@ -171,8 +171,6 @@ function readJson<T>(home: string, name: string): T | null {
 /** Upload scope requested by the `youtube` auth domain (mcp-server `auth/scopes.ts`). */
 const YOUTUBE_UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl";
 
-/** Google profile `mimi-seed auth social` / setup connect YouTube to (mcp-server `google-profiles/<id>.json`). */
-export const YOUTUBE_PROFILE = "youtube";
 
 /** Same rule as mcp-server `GOOGLE_PROFILE_ID`; other file names in google-profiles/ are not profiles. */
 const GOOGLE_PROFILE_FILE = /^[a-z0-9][a-z0-9_-]{0,63}\.json$/;
@@ -724,23 +722,11 @@ export const CREDENTIALS: readonly CredSpec[] = [
     requirement: "optional",
     group: "marketing",
     file: "~/.mimi-seed/tokens.json",
-    // 기본 로그인(tokens.json)이 아니라 별도 Google 프로필에 연결한다. 채널 계정이 Play·Firebase 계정과 다르면
-    // 기본 로그인에 YouTube 를 붙이는 순간 그 계정으로 tokens.json 이 교체돼 기존 연결이 끊긴다.
-    fix: `mimi-seed auth login --profile ${YOUTUBE_PROFILE} --domains youtube`,
-    setup: { kind: "mcp-bin", bin: "mimi-seed-auth", args: ["--profile", YOUTUBE_PROFILE, "--domains", "youtube"] },
+    fix: "https://studio.youtube.com/",
+    setup: { kind: "command", run: "https://studio.youtube.com/" },
     obtain: {
-      ko: [
-        "따로 발급받을 토큰이 없다 — 채널을 가진 Google 계정으로 로그인해 YouTube 권한에 동의한다.",
-        `기본 Google 로그인과 분리된 '${YOUTUBE_PROFILE}' 프로필에 저장되므로 Play·Firebase 로그인은 그대로다.`,
-        "기본 로그인에 쓴 OAuth 클라이언트를 재사용한다. 저장된 채널은 로그인 때 확인해 함께 기록한다.",
-        `youtube_* 도구에는 profile="${YOUTUBE_PROFILE}" 를 넘긴다 (업로드는 expectedChannelId 로 채널을 다시 확인한다).`,
-      ],
-      en: [
-        "Nothing to obtain separately — sign in with the Google account that owns the channel and approve YouTube.",
-        `It is saved to a separate '${YOUTUBE_PROFILE}' profile, so your default Google login (Play, Firebase) is untouched.`,
-        "The OAuth client from your default login is reused. The channel is looked up at sign-in and recorded.",
-        `Pass profile="${YOUTUBE_PROFILE}" to youtube_* tools (uploads re-check the channel with expectedChannelId).`,
-      ],
+      ko: ["새 YouTube OAuth 연결은 지원하지 않습니다. 완성된 영상은 YouTube Studio에서 직접 게시하세요."],
+      en: ["New YouTube OAuth connections are unavailable. Publish finished videos directly in YouTube Studio."],
     },
     docsAnchor: "google-oauth",
     detect: (home) => detectYouTubeGrant(home),

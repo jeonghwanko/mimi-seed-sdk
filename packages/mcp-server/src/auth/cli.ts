@@ -14,7 +14,7 @@ import { AuthError, type AuthErrorPayload, classifyError } from './errors.js';
 import { getMcpOAuthClient } from './constants.js';
 import {
   AUTH_DOMAINS,
-  DOMAIN_IDS,
+  LOGIN_DOMAIN_IDS,
   parseDomainList,
   summarizeGrantedDomains,
   type AuthDomainId,
@@ -38,9 +38,8 @@ const ko = {
 
   옵션:
     --domains <ids>  요청할 권한 도메인 (쉼표 구분, 미지정 시 전체).
-                     가능한 값: ${DOMAIN_IDS.join(', ')}
+                     가능한 값: ${LOGIN_DOMAIN_IDS.join(', ')}
     --profile <id>  Google login profile (isolated account/channel)
-    --channel <id>  Verify YouTube channel before saving (requires --profile)
     --no-browser     URL 자동 오픈 안 함 (직접 복붙)
     --timeout <초>   콜백 대기 시간 (기본 600)
     --force          기존 토큰 무시하고 강제 재로그인
@@ -115,9 +114,8 @@ const en: typeof ko = {
 
   Options:
     --domains <ids>  Permission domains to request (comma-separated; all when omitted).
-                     Available: ${DOMAIN_IDS.join(', ')}
+                     Available: ${LOGIN_DOMAIN_IDS.join(', ')}
     --profile <id>  Google login profile (isolated account/channel)
-    --channel <id>  Verify YouTube channel before saving (requires --profile)
     --no-browser     Do not open the URL automatically (copy-paste it yourself)
     --timeout <sec>  How long to wait for the callback (default 600)
     --force          Ignore the existing token and force a re-login
@@ -183,7 +181,7 @@ const M = resolveLang() === 'en' ? en : ko;
 
 const args = process.argv.slice(2);
 let profile: string | undefined;
-let expectedChannelId: string | undefined;
+
 const hasFlag = (name: string) => args.includes(`--${name}`);
 const flagValue = (name: string): string | undefined => {
   const i = args.indexOf(`--${name}`);
@@ -229,7 +227,8 @@ async function printGrantedDomains(): Promise<void> {
     return;
   }
   err(M.grantedDomains(summary.granted.join(', ') || '-'));
-  if (summary.missing.length > 0) err(M.missingDomains(summary.missing.join(', ')));
+  const missing = summary.missing.filter(id => LOGIN_DOMAIN_IDS.includes(id));
+  if (missing.length > 0) err(M.missingDomains(missing.join(', ')));
 }
 
 async function cmdStatus(): Promise<number> {
@@ -321,7 +320,7 @@ async function cmdLogin(): Promise<number> {
     const parsed = domainsRaw ? parseDomainList(domainsRaw) : { domains: [], invalid: [] };
     if (parsed.invalid.length > 0 || parsed.domains.length === 0) {
       err('');
-      err(M.invalidDomains(parsed.invalid.join(', ') || domainsRaw || M.noValue, DOMAIN_IDS.join(', ')));
+      err(M.invalidDomains(parsed.invalid.join(', ') || domainsRaw || M.noValue, LOGIN_DOMAIN_IDS.join(', ')));
       err('');
       return 1;
     }
@@ -334,7 +333,7 @@ async function cmdLogin(): Promise<number> {
 
   // 1) 기존 토큰이 있으면 silent refresh 먼저 시도.
   //    --domains 는 "권한을 추가로 부여하겠다"는 명시적 의도라 이 단축 경로를 건너뛴다.
-  if (!force && !domains && !expectedChannelId) {
+  if (!force && !domains) {
     const existing = getStoredTokens(profile);
     if (existing) {
       err(M.loginChecking);
@@ -366,7 +365,6 @@ async function cmdLogin(): Promise<number> {
     const { clientId, clientSecret } = await getMcpOAuthClient(loginOAuthClient(profile));
     const r = startAuth(clientId, clientSecret, {
       profile,
-      expectedChannelId,
       timeoutMs: timeoutSec * 1000,
       domains,
     });
@@ -449,9 +447,8 @@ async function main(): Promise<void> {
     return value;
   };
   profile = readOption('profile');
-  expectedChannelId = readOption('channel');
+  if (readOption('channel')) throw new Error('YouTube OAuth is unavailable. Use YouTube Studio.');
   if (profile !== undefined) googleProfilePath(profile);
-  if (expectedChannelId && !profile) throw new Error('--channel requires --profile.');
   let code: number;
   if (hasFlag('status')) code = await cmdStatus();
   else if (hasFlag('refresh')) code = await cmdRefresh();

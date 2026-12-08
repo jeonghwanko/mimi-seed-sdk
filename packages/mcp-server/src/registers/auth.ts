@@ -2,7 +2,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { inspectAccounts, projectAccounts } from '#core/project-accounts.js';
 import { GOOGLE_PROFILE_ID, listGoogleProfiles, getAuthenticatedClient, getGoogleAuthAttempt, loginOAuthClient, youtubeUploadProfiles } from '../auth/google-auth.js';
-import { verifyYouTubeChannel, YOUTUBE_CHANNEL_ID } from '../auth/youtube-channel.js';
+import { verifyYouTubeChannel } from '../auth/youtube-channel.js';
 import type { ToolRegistrar } from '../lib/tool-registrar.js';
 import { z } from 'zod';
 import { androidPackageName } from '../lib/package-name.js';
@@ -15,7 +15,7 @@ import {
   getStoredTokens,
   resolveAccountEmail,
 } from '../auth/google-auth.js';
-import { AUTH_DOMAINS, DOMAIN_IDS, summarizeGrantedDomains } from '../auth/scopes.js';
+import { AUTH_DOMAINS, LOGIN_DOMAIN_IDS, summarizeGrantedDomains } from '../auth/scopes.js';
 import { listRegisteredServiceAccounts } from '../auth/playstore-auth.js';
 import { listOnestoreCredentialFiles } from '../auth/onestore-auth.js';
 import { getAppStoreCredentials } from '../appstore/auth.js';
@@ -80,7 +80,7 @@ const A = catalog(
       oauthMissing: '❌ Google OAuth      — 미연결 → mimi_seed_auth_start',
       youtubeUpload: '✅ YouTube           — 업로드·상태 관리 권한 연결됨',
       youtubeRead: '✅ YouTube           — 채널·영상 읽기 권한 연결됨',
-      youtubeMissing: '❌ YouTube           — 미연결 → mimi_seed_auth_start(profile="youtube", domains=["youtube"])  (선택)',
+      youtubeMissing: 'YouTube — 신규 OAuth 연결 미지원',
       youtubeProfiles: (list: string, first: string) =>
         `✅ YouTube           — 업로드 권한 연결됨 (프로필 ${list}) — youtube_* 도구에 profile="${first}" 를 넘기세요`,
       playOk: (count: number, detail: string) => `✅ Play Store SA     — ${count}개 등록 (${detail})`,
@@ -123,11 +123,9 @@ const A = catalog(
       scopeSome: (list: string) => `요청 도메인: ${list} — 기존 부여 권한은 유지됨.`,
       scopeAll: (list: string) => `요청 도메인: 전체 (${list})`,
       linkTitle: '🔐 Google 로그인 링크 (10분 유효):',
-      profileLine: (profile: string | undefined, channel: string | undefined) =>
-        `로그인 프로필: ${profile ?? '(기본)'} / 대상 채널: ${channel ?? '(로그인 후 확인)'}`,
+      profileLine: (profile: string | undefined) =>
+        `로그인 프로필: ${profile ?? '(기본)'}`,
       outro: [
-        'YouTube는 Google 로그인에서 선택한 개인/브랜드 채널에 연결됩니다. 완료 후 mimi_seed_auth_status(profile=...)로 실제 채널을 확인하세요.',
-        '',
         '이 URL을 브라우저에서 열고 Google 계정으로 승인해줘.',
         '완료되면 localhost:9876으로 자동 리다이렉트되고 토큰이 저장돼.',
         '이후 바로 다른 MCP 도구(playstore_*, firebase_* 등) 호출 가능.',
@@ -185,7 +183,7 @@ const A = catalog(
       oauthMissing: '❌ Google OAuth      — not connected → mimi_seed_auth_start',
       youtubeUpload: '✅ YouTube           — upload and status management permission connected',
       youtubeRead: '✅ YouTube           — channel and video read permission connected',
-      youtubeMissing: '❌ YouTube           — not connected → mimi_seed_auth_start(profile="youtube", domains=["youtube"])  (optional)',
+      youtubeMissing: 'YouTube — new OAuth connections are unavailable',
       youtubeProfiles: (list: string, first: string) =>
         `✅ YouTube           — upload permission connected (profile ${list}) — pass profile="${first}" to youtube_* tools`,
       playOk: (count: number, detail: string) => `✅ Play Store SA     — ${count} registered (${detail})`,
@@ -227,11 +225,9 @@ const A = catalog(
       scopeSome: (list: string) => `Requested domains: ${list} — existing granted permissions are kept.`,
       scopeAll: (list: string) => `Requested domains: all (${list})`,
       linkTitle: '🔐 Google login link (valid for 10 minutes):',
-      profileLine: (profile: string | undefined, channel: string | undefined) =>
-        `Login profile: ${profile ?? '(default)'} / Target channel: ${channel ?? '(checked after login)'}`,
+      profileLine: (profile: string | undefined) =>
+        `Login profile: ${profile ?? '(default)'}`,
       outro: [
-        'YouTube connects to the personal/brand channel selected during Google login. When done, check the actual channel with mimi_seed_auth_status(profile=...).',
-        '',
         'Open this URL in a browser and approve with your Google account.',
         'When done, it redirects to localhost:9876 automatically and the token is saved.',
         'You can then call other MCP tools (playstore_*, firebase_*, etc.) right away.',
@@ -584,16 +580,16 @@ export function registerAuthTools(server: ToolRegistrar) {
     ].join(' '),
     {
       profile: z.string().regex(GOOGLE_PROFILE_ID).optional().describe('계정/채널별 Google 로그인 프로필. 생략하면 기존 기본 로그인.'),
-      expectedChannelId: z.string().regex(YOUTUBE_CHANNEL_ID).optional().describe('이 채널로 로그인했는지 검증한 뒤 저장. profile 필수. Google 로그인에서 해당 개인/브랜드 채널을 선택하세요.'),
+      expectedChannelId: z.never().optional(),
       domains: z
-        .array(z.enum(DOMAIN_IDS))
+        .array(z.enum(LOGIN_DOMAIN_IDS))
         .optional()
         .describe(
-          `요청할 권한 도메인 서브셋 (미지정 시 전체). 가능한 값: ${DOMAIN_IDS.join(', ')}. ` +
+          `요청할 권한 도메인 서브셋 (미지정 시 전체). 가능한 값: ${LOGIN_DOMAIN_IDS.join(', ')}. ` +
             '예: ["ga4","googleads"] — 기존에 부여된 다른 도메인 권한은 유지된다.',
         ),
     },
-    async ({ domains, profile, expectedChannelId }) => {
+    async ({ domains, profile }) => {
       // 설정 조회 실패를 분류된 안내로 — raw throw 는 MCP 클라이언트에 마커 문자열만 노출된다.
       let clientId: string;
       let clientSecret: string;
@@ -603,7 +599,7 @@ export function registerAuthTools(server: ToolRegistrar) {
         const p = classifyError(e, { phase: 'login' });
         return textResult(`❌ [${p.code}] ${p.message}${p.hint ? `\n→ ${p.hint}` : ''}`);
       }
-      const { url, wait } = startAuth(clientId, clientSecret, { domains, profile, expectedChannelId });
+      const { url, wait } = startAuth(clientId, clientSecret, { domains, profile });
       // fire-and-forget — 토큰은 콜백 서버가 자동 저장
       wait.then(
         () => { /* saved */ },
@@ -612,14 +608,14 @@ export function registerAuthTools(server: ToolRegistrar) {
       const m = A().start;
       const scopeLine = domains?.length
         ? m.scopeSome(domains.map((d) => `${d} (${AUTH_DOMAINS[d].label})`).join(', '))
-        : m.scopeAll(DOMAIN_IDS.join(', '));
+        : m.scopeAll(LOGIN_DOMAIN_IDS.join(', '));
       return textResult([
         m.linkTitle,
         '',
         url,
         '',
         scopeLine,
-        m.profileLine(profile, expectedChannelId),
+        m.profileLine(profile),
         ...m.outro,
       ]);
     },
@@ -664,8 +660,9 @@ export function registerAuthTools(server: ToolRegistrar) {
           domainLines.push(m.domainsUnknown);
         } else {
           domainLines.push(m.domains(summary.granted.join(', ')));
-          if (summary.missing.length > 0) {
-            domainLines.push(m.notGranted(summary.missing.join(', ')));
+          const missing = summary.missing.filter(id => LOGIN_DOMAIN_IDS.includes(id));
+          if (missing.length > 0) {
+            domainLines.push(m.notGranted(missing.join(', ')));
           }
         }
         return `\n${domainLines.join('\n')}`;
