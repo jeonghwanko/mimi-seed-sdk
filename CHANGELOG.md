@@ -18,6 +18,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- `appstore_update_localization` with `confirm: true` no longer fails with App Store's `409 'confirm' is not an attribute on the resource 'appStoreVersionLocalizations'`. The preview worked and the confirmed call was rejected, so version descriptions, keywords and promotional text could not be changed through this tool. The safety `confirm` flag is no longer passed on to the tool itself.
+
+### Tool changes
+
+- none
+
 ## [0.37.0] - 2026-12-09
 
 ### Added

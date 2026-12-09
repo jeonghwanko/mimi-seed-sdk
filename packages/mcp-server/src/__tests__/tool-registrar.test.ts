@@ -154,7 +154,36 @@ describe('createToolRegistrar', () => {
       const done = await client.callTool({ name: 'store_delete', arguments: { id: 'a', confirm: true } });
       expect(JSON.stringify(done.content)).toContain('deleted');
       expect(handler).toHaveBeenCalledTimes(1);
-      expect(handler.mock.calls[0][0]).toMatchObject({ id: 'a', confirm: true });
+      // 정확히 일치 — 주입한 confirm 은 레지스트라의 것이라 핸들러에 넘기지 않는다 (아래 테스트).
+      expect(handler.mock.calls[0][0]).toEqual({ id: 'a' });
+    } finally {
+      await close();
+    }
+  });
+
+  // 회귀: 넘기던 시절 `({ id, ...fields })` 로 남은 인자를 API 본문에 싣는 핸들러가 `confirm` 까지 보내
+  // App Store 가 409 `'confirm' is not an attribute on the resource` 로 거부했다 (appstore_update_localization).
+  it('파괴적 도구: 주입한 confirm 은 핸들러에 넘기지 않는다 — 남은 인자를 통째로 쓰는 핸들러가 API 로 새지 않게', async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const { client, close } = await boot((r) =>
+      r.tool(
+        'store_delete',
+        '수정',
+        { id: z.string(), text: z.string().optional(), confirmCreate: z.boolean().optional() },
+        async ({ id: _id, ...fields }) => {
+          sent.push(fields);
+          return { content: [{ type: 'text' as const, text: 'patched' }] };
+        },
+      ),
+    );
+    try {
+      const done = await client.callTool({
+        name: 'store_delete',
+        arguments: { id: 'a', text: 'hello', confirmCreate: true, confirm: true },
+      });
+      expect(JSON.stringify(done.content)).toContain('patched');
+      // 도구가 스스로 선언한 확인 플래그(confirmCreate)는 도구의 것이라 그대로 간다 — 빼는 것은 주입한 `confirm` 하나.
+      expect(sent).toEqual([{ text: 'hello', confirmCreate: true }]);
     } finally {
       await close();
     }
@@ -169,6 +198,10 @@ describe('createToolRegistrar', () => {
       const res = await client.callTool({ name: 'store_own', arguments: { id: 'a' } });
       expect(JSON.stringify(res.content)).toContain('own preview');
       expect(handler).toHaveBeenCalledTimes(1);
+      // 자기 확인 플래그는 도구의 것 — 레지스트라가 건드리지 않는다 (true 로 와도 그대로 받는다).
+      expect(handler.mock.calls[0][0]).toEqual({ id: 'a', confirmPublish: false });
+      await client.callTool({ name: 'store_own', arguments: { id: 'a', confirmPublish: true } });
+      expect(handler.mock.calls[1][0]).toEqual({ id: 'a', confirmPublish: true });
     } finally {
       await close();
     }
