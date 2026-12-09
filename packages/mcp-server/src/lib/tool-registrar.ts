@@ -465,7 +465,11 @@ export function createToolRegistrar(
             markOutcome(extra, 'preview');
             return confirmPreview(name, args);
           }
-          return run(args, extra);
+          // 주입한 `confirm` 은 레지스트라의 것이다 — 도구 스키마에 없는 키라 핸들러에 넘기지 않는다. 넘기던 시절엔
+          // 남은 인자를 그대로 API 본문에 싣는 핸들러(`({ id, ...fields })`)가 `confirm` 까지 보내 Apple 이
+          // 409 `'confirm' is not an attribute` 로 거부했다. 바깥의 승인 게이트·실행 기록은 원래 args 를 본다.
+          const { confirm: _injected, ...own } = args;
+          return run(own, extra);
         };
       }
 
