@@ -63,8 +63,9 @@ describe('appstore_update_localization — App Store 로 보내는 속성', () =
       createToolRegistrar(server, {
         manifest,
         toolsets: resolveToolsets({ MIMI_SEED_TOOLSETS: 'appstore' }, manifest),
-        // 승인 대화상자가 없는 클라이언트 — confirm: true 만으로 실행되는 기본(auto) 경로.
-        env: {},
+        // 승인 대화상자가 없는 클라이언트 — confirm: true 만으로 실행되는 기본(auto) 경로. 나머지는 vitest.config.ts 의
+        // 테스트 환경(실행 기록 임시 폴더 · 사용 통계 끔)을 그대로 쓴다 — 빈 env 를 주면 그 보호가 빠진다.
+        env: { ...process.env, MIMI_SEED_APPROVAL: 'auto' },
       }),
     );
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
