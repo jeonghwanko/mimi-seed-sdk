@@ -24,6 +24,21 @@ npm install mimi-seed --omit=optional
 That slimmer install is about 0.9 MB. To use the AI features afterwards, run `npm install --include=optional` in the same
 project and set `ANTHROPIC_API_KEY`.
 
+## Optional Godot mobile builds
+
+From a GitHub repository with `project.godot` at its root, generate a manual workflow for your exact stable
+Godot version (standard edition, 4.5 or later). Replace the example version with yours.
+
+```sh
+npx mimi-seed@latest init --local --godot-actions 4.6.2
+```
+
+Follow the [setup guide](https://github.com/jeonghwanko/mimi-seed-sdk/blob/main/docs/user-guide/godot-mobile.md)
+to configure signing and commit the workflow to the default branch. Sign in with GitHub CLI and run
+`npx mimi-seed@latest build doctor --platform android`, then `npx mimi-seed@latest build --platform android`.
+Choose `ios` or `all` for other targets. The template uploads to Play internal testing or TestFlight only
+when you explicitly add `--upload`. Check the run in GitHub Actions before retrying.
+
 ## Next steps
 
 - Connect accounts for the local MCP tools: `npx mimi-seed setup`.

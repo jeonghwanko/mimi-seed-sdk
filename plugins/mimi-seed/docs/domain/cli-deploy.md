@@ -12,7 +12,8 @@ Routed by `main()` in `cli/src/index.ts`:
 
 | Command | Module | What it does |
 |---|---|---|
-| `init` | `init.ts` | detect app → scaffold project context files; an explicitly configured console enables PAT login and registration |
+| `init` | `init.ts` | detect app → scaffold project context files; an explicitly configured console enables PAT login and registration. Only an explicit request installs the manual Godot mobile workflow from `packages/cli/templates/godot.yml` via `godot-actions.ts`. |
+| `build` | `build.ts` | GitHub CLI checks the local workflow against the default branch and verifies declared repository secret names for the requested platforms. Doctor stops there. Dispatch sends one manual request with test uploads disabled by default. A dispatch receipt does not prove build or upload success. |
 | `setup` | `setup.ts` | ★ guided wizard over **all** credentials — status table, then prompts only for what's missing (idempotent/resumable). `--only` / `--reconnect` / `--fail-on-missing`; **never spawns or prompts when non-interactive** (the setup bins block on stdin, so a CI run would hang forever) |
 | `lang` | `lang.ts` | CLI output language (`ko` / `en`) → `~/.mimi-seed/settings.json`. `setup` asks on first run; `MIMI_SEED_LANG` overrides |
 | `credentials` | `credentials-cmd.ts` | credential encryption at rest: `status`, `mode <file\|keychain\|auto>` (→ `settings.json` `credentialStore`; refuses while an MCP registration is pinned to a release from before encrypted-credential reading (`FIRST_ENVELOPE_READER`; a range pin is judged by the newest version it resolves to), `--force` to override; warns when `MIMI_SEED_CREDENTIAL_STORE` overrides it; `keychain` checks the key store first), `encrypt` / `decrypt` (rewrite every in-scope file through the core writer). Logic is in `core/src/credential-store.ts` ([`../design/credential-encryption.md`](../design/credential-encryption.md)) |

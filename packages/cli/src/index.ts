@@ -8,6 +8,7 @@ import { deleteConfig, getEffectiveConfig } from "./config.js";
 import { mcpCall } from "./mcp-client.js";
 import { accountRows, accountStatus, connectAccount } from "./accounts.js";
 import { cmdInit } from "./init.js";
+import { cmdBuild } from "./build.js";
 import { cmdDoctor } from "./doctor.js";
 import { cmdCheck } from "./check.js";
 import { cliActivity, cmdTelemetry } from "./telemetry.js";
@@ -185,6 +186,9 @@ async function main(): Promise<void> {
   try {
     const finish = cmd === "deploy" && restArgs.includes("--dry-run") ? undefined : cliActivity(cmd);
     switch (cmd) {
+      case "build":
+        log(cmdBuild(restArgs));
+        break;
       case "init":
         await cmdInit(restArgs);
         break;

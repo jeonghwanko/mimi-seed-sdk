@@ -212,11 +212,29 @@ Open a **new** Claude Code / Codex session (trap #2 above) and ask:
 
 > *"Is my app ready to ship?"* — plugin installs can also run `/mimi-seed:getting-started` for a guided first tour. (The slash prefix follows your server name — a bare registration exposes it as `/mimi-seed-local:getting-started`; the Remote MCP has no prompts.)
 
+### Optional Godot mobile builds
+
+[Follow the setup guide](docs/user-guide/godot-mobile.md) for signing credentials, version numbers and safe retries.
+
+For a standard Godot 4.5+ project at the repository root, run `mimi-seed init --local --godot-actions 4.6.2` with your exact stable editor version. C# projects are unsupported. Review the [manual workflow](packages/cli/templates/godot.yml), configure the signing secrets and app identifiers in its header, and commit it to the default branch. Only trusted maintainers should be able to change the workflow or code that runs with signing keys.
+
+Choose **Actions → Godot mobile → Run workflow** or use an authenticated GitHub CLI (`gh`) from the project root. Both Codex and Claude Code can run these commands.
+
+```sh
+mimi-seed build doctor --upload
+mimi-seed build --platform all
+mimi-seed build --platform android --upload
+mimi-seed build --platform ios --upload
+```
+
+The doctor checks workflow contents and repository secret names. Build requests return a run link when available. Verify completion in Actions and download signed AAB/IPA artifacts within three days. Uploads require explicit selection and target Play internal testing or TestFlight processing. Set `BUILD_NUMBER_BASE` to the highest existing build number before the first upload. Check store status before retrying a failed upload. A new dispatch increments the run number. For a custom workflow, keep the template's dispatch inputs and declare the required secret names in its four `# mimi-seed:` header lines. See `mimi-seed build --help`.
+
 ### CLI quick reference
 
 | Command | What it does |
 |---------|--------------|
 | `mimi-seed init` | Connect project (issue PAT + auto-register apps) |
+| `mimi-seed build` | Check or dispatch a manual mobile build with optional test uploads |
 | `mimi-seed setup` | **Connect every account, guided** — shows what's missing, tells you where each token comes from |
 | `mimi-seed lang` | CLI output language (`ko` / `en`) |
 | `mimi-seed status` | Connection status + app list |

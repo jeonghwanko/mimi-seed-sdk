@@ -16,6 +16,7 @@ import { initAccounts } from "./accounts.js";
 import { ensureReleaseManifest } from "./release-manifest.js";
 import { linkProject } from "./project-link.js";
 import { catalog } from "./i18n.js";
+import { setupGodotActions } from "./godot-actions.js";
 
 const M = catalog(
   {
@@ -94,13 +95,15 @@ export async function cmdInit(args: string[]): Promise<void> {
   log(kleur.dim(cwd));
   log("");
 
-  if (!(await hasAnyProjectSignal(cwd))) {
+  const godot = setupGodotActions(cwd, args);
+  if (godot) log(godot);
+  if (!godot && !(await hasAnyProjectSignal(cwd))) {
     log(kleur.yellow(M().noProjectSignal));
   }
   log(M().detecting);
   const hints = await detectHints(cwd);
   if (hints.length === 0) {
-    log(kleur.yellow(M().noAppDetected));
+    if (!godot) log(kleur.yellow(M().noAppDetected));
   } else {
     for (const h of hints) {
       const tag = [h.packageName && `android:${h.packageName}`, h.bundleId && `ios:${h.bundleId}`]
