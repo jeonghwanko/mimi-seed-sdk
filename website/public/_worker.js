@@ -1,8 +1,9 @@
-// Pages serves both hostnames. Limit this Worker to guide requests via _routes.json.
+// Only homepages and guides move hosts. Policy URLs stay on both domains.
 export default {
   fetch(request, env) {
     const url = new URL(request.url);
-    if (url.hostname === "mimi-seed.pryzm.gg" && /^\/(en\/)?guides\//.test(url.pathname)
+    const moved = url.pathname === "/" || url.pathname === "/en/" || /^\/(en\/)?guides\//.test(url.pathname);
+    if (url.hostname === "mimi-seed.pryzm.gg" && moved
         && ["GET", "HEAD"].includes(request.method)) {
       url.hostname = "mimi-seed.oddbout.com";
       return Response.redirect(url.href, 301);
