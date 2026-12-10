@@ -22,6 +22,7 @@ launch**. Start with the outcome you want instead of memorizing tool names.
 | Add Mimi Seed to an existing app | [Getting started](getting-started.md) |
 | Connect the required accounts and tokens | [Connect accounts](accounts.md) |
 | Trigger and monitor a CI build | [Build and CI](build-ci.md) |
+| Build a Godot AAB or IPA and optionally upload it for testing | [Godot mobile builds](godot-mobile.md) |
 | Check for launch blockers | [Release readiness](release-readiness.md) |
 | Test Release Doctor and report redacted accuracy/timing | [Release Doctor pilot](release-doctor-pilot.md) |
 | Review the public-repository Release Doctor baseline | [Release Doctor validation](release-doctor-validation.md) |

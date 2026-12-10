@@ -12,13 +12,19 @@ const M = catalog(
     // 명령별 상세 사용법 (SSOT). `mimi-seed <command> --help` 와 overview 가 공유.
     usage: {
       telemetry: "mimi-seed telemetry on|off|status — 선택적 CLI·MCP 사용량 측정. 기본 꺼짐. 설치 ID와 실행 종류로 재사용을 집계하며 MCP 도구 이름·인자·응답은 제외합니다. 동의하면 mimi-seed.oddbout.com 또는 지정한 팀 콘솔로 실행 이벤트를 보냅니다. 개인정보 안내: https://mimi-seed.oddbout.com/privacy/sdk-usage/ . MIMI_SEED_TELEMETRY=0은 항상 전송을 끕니다.",
+      build: `mimi-seed build [doctor] --platform android|ios|all [--upload] [--workflow 파일.yml]
+  doctor   기본 브랜치 워크플로와 GitHub Secret 이름만 점검 (플랫폼 기본값 all)
+  --upload   테스트 업로드도 요청 (기본 템플릿은 Play 내부 테스트와 TestFlight)
+  --workflow   프로젝트의 수동 워크플로 선택 (기본 mimi-seed-godot.yml)
+  로그인한 gh CLI가 필요합니다. 기본 브랜치에서 실행하며 완료 여부는 Actions에서 확인하세요.`,
       init: `${kleur.bold("mimi-seed init")} — 현재 프로젝트를 Mimi Seed에 연결
 
 앱 자동 감지(Expo/Gradle/Info.plist/pbxproj) (MIMI_SEED_WEB_BASE를 지정한 경우에만 원격 연결)
 + .claude/mimi-seed.md, AGENTS.md, docs/releases.json 생성/확인.
 
 옵션:
-  --local   자체 운영 콘솔이 설정돼 있어도 로컬 프로젝트만 초기화`,
+  --local   자체 운영 콘솔이 설정돼 있어도 로컬 프로젝트만 초기화
+  --godot-actions <버전>   Godot 4.5 이상 표준판(예: 4.5.1) Android/iOS 수동 빌드 워크플로 생성`,
       setup: `${kleur.bold("mimi-seed setup")} — 가진 계정을 한 번에 연결 (안내형 마법사)
 
 연결 상태를 먼저 보여주고, 아직 연결되지 않은 것만 순서대로 물어본다.
@@ -136,6 +142,7 @@ ${kleur.dim("setup 마법사가 첫 실행 때 물어보므로 보통은 직접 
 
 ${kleur.bold("명령어:")}
   ${kleur.cyan("mimi-seed init")}        현재 프로젝트를 Mimi Seed에 연결
+  ${kleur.cyan("mimi-seed build")}       GitHub Actions 모바일 빌드 점검·실행
   ${kleur.cyan("mimi-seed setup")}       가진 계정을 한 번에 연결 (안내형 마법사)
   ${kleur.cyan("mimi-seed lang")}        출력 언어 (ko / en)
   ${kleur.cyan("mimi-seed credentials")} 저장된 자격증명 암호화 (status / mode / encrypt / decrypt)
@@ -172,13 +179,19 @@ ${kleur.bold("환경변수:")}
   {
     usage: {
       telemetry: "mimi-seed telemetry on|off|status — optional CLI and MCP activity measurement, off by default. A random installation ID and activity category measure repeat use. MCP tool names, arguments and responses are excluded. Opt in to send usage events to mimi-seed.oddbout.com or your configured team console. Privacy: https://mimi-seed.oddbout.com/privacy/sdk-usage/ . MIMI_SEED_TELEMETRY=0 always disables transmission.",
+      build: `mimi-seed build [doctor] --platform android|ios|all [--upload] [--workflow file.yml]
+  doctor   check the default branch workflow and secret names only (defaults to all)
+  --upload   also request test uploads (Play internal and TestFlight in the default template)
+  --workflow   select the project's manual workflow (default mimi-seed-godot.yml)
+  Requires an authenticated gh CLI. Runs on the default branch. Check completion in Actions.`,
       init: `${kleur.bold("mimi-seed init")} — connect the current project to Mimi Seed
 
 Auto-detects apps (Expo/Gradle/Info.plist/pbxproj) (remote registration only with MIMI_SEED_WEB_BASE)
 + creates/verifies .claude/mimi-seed.md, AGENTS.md, docs/releases.json.
 
 Options:
-  --local   scaffold locally even when a team console is configured`,
+  --local   scaffold locally even when a team console is configured
+  --godot-actions <version>   create a manual Android/iOS workflow for standard Godot 4.5+ (e.g. 4.5.1)`,
       setup: `${kleur.bold("mimi-seed setup")} — connect the accounts you have, in one pass (guided wizard)
 
 Shows the connection status first, then asks only about what is not connected yet.
@@ -296,6 +309,7 @@ Subcommands:
 
 ${kleur.bold("Commands:")}
   ${kleur.cyan("mimi-seed init")}        connect the current project to Mimi Seed
+  ${kleur.cyan("mimi-seed build")}       check or trigger GitHub Actions mobile builds
   ${kleur.cyan("mimi-seed setup")}       connect the accounts you have, in one pass (guided wizard)
   ${kleur.cyan("mimi-seed lang")}        output language (ko / en)
   ${kleur.cyan("mimi-seed credentials")} encrypt the stored credentials (status / mode / encrypt / decrypt)

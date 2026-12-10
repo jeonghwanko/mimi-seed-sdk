@@ -1,0 +1,303 @@
+# Standard Godot 4.5+ at repository root. Run only on trusted branches.
+# Settings → Secrets and variables → Actions. Configure only the platforms you build.
+# Android secrets: ANDROID_KEYSTORE_BASE64 (release keystore), ANDROID_KEY_ALIAS,
+# ANDROID_KEYSTORE_PASSWORD (same password for key and store).
+# iOS secrets: IOS_P12_BASE64 (Apple Distribution certificate + private key),
+# IOS_P12_PASSWORD, IOS_PROFILE_BASE64 (matching App Store provisioning profile).
+# Use single-line base64 for binary secrets. Never commit signing files.
+# Variables: ANDROID_PACKAGE_NAME, IOS_BUNDLE_ID, IOS_TEAM_ID. Required when
+# missing from export_presets.cfg. Optional ANDROID_PRESET / IOS_PRESET select
+# a preset by name when multiple presets exist. Changes apply only on the runner.
+# Uploads use the Play service account JSON or a base64 App Store Connect team
+# key (.p8). Set BUILD_NUMBER_BASE to the highest existing build number before
+# the first upload. Each upload uses that base plus the Actions run number.
+# mimi-seed: android build ANDROID_KEYSTORE_BASE64 ANDROID_KEY_ALIAS ANDROID_KEYSTORE_PASSWORD
+# mimi-seed: ios build IOS_P12_BASE64 IOS_P12_PASSWORD IOS_PROFILE_BASE64
+# mimi-seed: android upload PLAY_SERVICE_ACCOUNT_JSON
+# mimi-seed: ios upload ASC_PRIVATE_KEY_BASE64 ASC_KEY_ID ASC_ISSUER_ID
+name: Godot mobile
+on:
+  workflow_dispatch:
+    inputs:
+      PLATFORM:
+        description: Build target
+        type: choice
+        options: [android, ios, both]
+        default: android
+        required: true
+      UPLOAD:
+        description: Upload to Play internal testing or TestFlight
+        type: boolean
+        default: false
+      MIMI_APP_ID:
+        description: Optional Mimi Seed app reference
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    concurrency:
+      group: godot-mobile-${{ matrix.platform }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(inputs.PLATFORM == 'both' && '["android","ios"]' || inputs.PLATFORM == 'ios' && '["ios"]' || '["android"]') }}
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 45
+    env:
+      VERSION: "__VERSION__"
+      TARGET: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          lfs: true
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        if: matrix.platform == 'android'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install matching Godot editor and export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          base="https://github.com/godotengine/godot/releases/download/$VERSION-stable"
+          prefix="Godot_v${VERSION}-stable"
+          if [[ "$TARGET" == ios ]]; then
+            editor="${prefix}_macos.universal.zip"
+            data="$HOME/Library/Application Support/Godot"
+          else
+            editor="${prefix}_linux.x86_64.zip"
+            data="$HOME/.local/share/godot"
+          fi
+          templates="${prefix}_export_templates.tpz"
+          for file in SHA512-SUMS.txt "$editor" "$templates"; do
+            curl -fsSL --retry 3 "$base/$file" -o "$file"
+          done
+          for file in "$editor" "$templates"; do
+            awk -v file="$file" '$2 == file || $2 == "*" file {print $1 "  " file}' SHA512-SUMS.txt | shasum -a 512 -c -
+          done
+          unzip -q "$templates" 'templates/*'
+          mkdir -p "$data/export_templates" "$RUNNER_TEMP/out"
+          mv templates "$data/export_templates/$VERSION.stable"
+          if [[ "$TARGET" == ios ]]; then
+            ditto -x -k "$editor" .
+            ln -s "$PWD/Godot.app/Contents/MacOS/Godot" godot
+          else
+            unzip -q "$editor"
+            mv "${editor%.zip}" godot
+            chmod +x godot
+            mkdir -p "$HOME/.config/godot"
+            minor=$(echo "$VERSION" | cut -d. -f1,2)
+            cat > "$HOME/.config/godot/editor_settings-$minor.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          EOF
+          fi
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Configure the runner's export preset and import resources
+        id: preset
+        shell: bash
+        env:
+          UPLOAD: ${{ inputs.UPLOAD }}
+          BUILD_NUMBER_BASE: ${{ vars.BUILD_NUMBER_BASE || '0' }}
+          ANDROID_PACKAGE_NAME: ${{ vars.ANDROID_PACKAGE_NAME }}
+          IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+          IOS_TEAM_ID: ${{ vars.IOS_TEAM_ID }}
+          ANDROID_PRESET: ${{ vars.ANDROID_PRESET }}
+          IOS_PRESET: ${{ vars.IOS_PRESET }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/preset.gd" <<'GD'
+          extends SceneTree
+
+          func fail(message: String):
+              printerr(message)
+              quit(1)
+
+          func _initialize():
+              var cfg := ConfigFile.new()
+              var root := OS.get_environment("GITHUB_WORKSPACE")
+              var project := root.path_join("project.godot")
+              if cfg.load(project) != OK:
+                  return fail("Cannot read project.godot")
+              cfg.set_value("rendering", "textures/vram_compression/import_etc2_astc", true)
+              if cfg.save(project) != OK:
+                  return fail("Cannot enable mobile texture imports")
+              cfg.clear()
+              var file := root.path_join("export_presets.cfg")
+              if FileAccess.file_exists(file) and cfg.load(file) != OK:
+                  return fail("Cannot read export_presets.cfg")
+              var android := OS.get_environment("TARGET") == "android"
+              var platform := "Android" if android else "iOS"
+              var selector := platform.to_upper() + "_PRESET"
+              var requested := OS.get_environment(selector)
+              var selected := ""
+              var index := 0
+              while cfg.has_section("preset.%d" % index):
+                  var section := "preset.%d" % index
+                  index += 1
+                  if cfg.get_value(section, "platform", "") != platform:
+                      continue
+                  if requested != "" and cfg.get_value(section, "name", "") != requested:
+                      continue
+                  if selected != "":
+                      return fail("Multiple presets. Set " + selector)
+                  selected = section
+              if selected == "":
+                  if requested != "":
+                      return fail("No matching preset for " + selector)
+                  selected = "preset.%d" % index
+                  cfg.set_value(selected, "platform", platform)
+                  cfg.set_value(selected, "runnable", false)
+                  cfg.set_value(selected, "include_filter", "")
+                  cfg.set_value(selected, "exclude_filter", "")
+                  cfg.set_value(selected, "export_filter", "all_resources")
+              var export_name := "MimiSeed-" + platform
+              for other in cfg.get_sections():
+                  if other != selected and cfg.get_value(other, "name", "") == export_name:
+                      cfg.set_value(other, "name", export_name + "-" + other)
+              cfg.set_value(selected, "name", export_name)
+              var options := selected + ".options"
+              var fields := {"package/unique_name": "ANDROID_PACKAGE_NAME"} if android else {
+                  "application/bundle_identifier": "IOS_BUNDLE_ID", "application/app_store_team_id": "IOS_TEAM_ID"}
+              for key in fields:
+                  var value := OS.get_environment(fields[key])
+                  if value == "":
+                      value = cfg.get_value(options, key, "")
+                  if value == "" or value.begins_with("com.example."):
+                      return fail("Set Actions variable " + fields[key])
+                  cfg.set_value(options, key, value)
+              if OS.get_environment("UPLOAD") == "true":
+                  var base := OS.get_environment("BUILD_NUMBER_BASE")
+                  var number := base.to_int() + OS.get_environment("GITHUB_RUN_NUMBER").to_int()
+                  if not base.is_valid_int() or base.to_int() < 0 or number < 1 or number > 2100000000:
+                      return fail("Invalid BUILD_NUMBER_BASE")
+                  if android:
+                      var package_id: String = cfg.get_value(options, "package/unique_name")
+                      if not package_id.contains("."):
+                          return fail("Set an explicit ANDROID_PACKAGE_NAME")
+                      for part in package_id.split("."):
+                          if not part.is_valid_ascii_identifier():
+                              return fail("Set an explicit ANDROID_PACKAGE_NAME")
+                      var output := FileAccess.open(OS.get_environment("GITHUB_OUTPUT"), FileAccess.READ_WRITE)
+                      output.seek_end()
+                      output.store_line("package=" + package_id)
+                      output.close()
+                      cfg.set_value(options, "version/code", number)
+                  else:
+                      cfg.set_value(options, "application/version", str(number))
+              if android:
+                  cfg.set_value(options, "gradle_build/use_gradle_build", true)
+                  cfg.set_value(options, "gradle_build/export_format", 1)
+                  cfg.set_value(options, "package/signed", true)
+              else:
+                  cfg.set_value(options, "application/export_project_only", false)
+                  cfg.set_value(options, "application/export_method_release", 0)
+                  cfg.set_value(options, "application/code_sign_identity_release", "Apple Distribution")
+                  cfg.set_value(options, "application/provisioning_profile_specifier_release", "")
+              if cfg.save(file) != OK:
+                  return fail("Cannot save export preset")
+              quit()
+          GD
+          (cd "$RUNNER_TEMP" && godot --headless --script preset.gd)
+          godot --headless --import
+      - name: Sign and export Android App Bundle
+        if: matrix.platform == 'android'
+        shell: bash
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.ANDROID_KEY_ALIAS }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE:?Set ANDROID_KEYSTORE_BASE64}" "${GODOT_ANDROID_KEYSTORE_RELEASE_USER:?Set ANDROID_KEY_ALIAS}" "${GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD:?Set ANDROID_KEYSTORE_PASSWORD}"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"' EXIT
+          printf %s "$KEYSTORE" | base64 --decode > "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
+          unset KEYSTORE
+          flags=()
+          if [[ ! -f android/build/gradlew ]]; then
+            flags+=(--install-android-build-template)
+          fi
+          godot --headless "${flags[@]}" --export-release MimiSeed-Android "$RUNNER_TEMP/out/game.aab"
+          test -s "$RUNNER_TEMP/out/game.aab"
+      - name: Sign and export iOS App Store package
+        if: matrix.platform == 'ios'
+        shell: bash
+        env:
+          P12: ${{ secrets.IOS_P12_BASE64 }}
+          PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_PROFILE_BASE64 }}
+        run: |
+          set -euo pipefail
+          : "${P12:?Set IOS_P12_BASE64}" "${PASSWORD:?Set IOS_P12_PASSWORD}" "${PROFILE:?Set IOS_PROFILE_BASE64}"
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          key=$(openssl rand -hex 32)
+          cert="$RUNNER_TEMP/signing.p12"
+          profile="$RUNNER_TEMP/signing.mobileprovision"
+          trap 'security delete-keychain "$keychain" || true; rm -f "$cert" "$profile" "${installed:-}"' EXIT
+          printf %s "$P12" | base64 -D > "$cert"
+          printf %s "$PROFILE" | base64 -D > "$profile"
+          security create-keychain -p "$key" "$keychain"
+          security unlock-keychain -p "$key" "$keychain"
+          security import "$cert" -k "$keychain" -P "$PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$key" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain"
+          unset P12 PASSWORD PROFILE
+          uuid=$(security cms -D -i "$profile" | plutil -extract UUID raw -)
+          [[ "$uuid" =~ ^[0-9a-fA-F-]+$ ]]
+          installed="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/$uuid.mobileprovision"
+          mkdir -p "$(dirname "$installed")"
+          cp "$profile" "$installed"
+          export GODOT_APPLE_PLATFORM_PROVISIONING_PROFILE_UUID_RELEASE="$uuid"
+          godot --headless --export-release MimiSeed-iOS "$RUNNER_TEMP/out/game.ipa"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: godot-${{ matrix.platform }}
+          path: ${{ runner.temp }}/out/*.${{ matrix.platform == 'ios' && 'ipa' || 'aab' }}
+          if-no-files-found: error
+          retention-days: 3
+      - name: Upload to Google Play internal testing
+        if: matrix.platform == 'android' && inputs.UPLOAD
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: ${{ steps.preset.outputs.package }}
+          releaseFiles: ${{ runner.temp }}/out/game.aab
+          track: internal
+          status: completed
+      - name: Send to TestFlight for processing
+        if: matrix.platform == 'ios' && inputs.UPLOAD
+        shell: bash
+        env:
+          ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$ASC_KEY_ID" =~ ^[A-Za-z0-9]+$ ]]
+          export API_PRIVATE_KEYS_DIR="$RUNNER_TEMP/asc"
+          mkdir -p "$API_PRIVATE_KEYS_DIR"
+          key="$API_PRIVATE_KEYS_DIR/AuthKey_$ASC_KEY_ID.p8"
+          trap 'rm -f "$key"' EXIT
+          printf %s "${ASC_PRIVATE_KEY_BASE64:?}" | base64 -D > "$key"
+          unset ASC_PRIVATE_KEY_BASE64
+          files=("$RUNNER_TEMP"/out/*.ipa)
+          [[ ${#files[@]} == 1 && -s "${files[0]}" ]]
+          log="$RUNNER_TEMP/altool.log"
+          xcrun altool --upload-app -f "${files[0]}" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "${ASC_ISSUER_ID:?}" 2>&1 | tee "$log"
+          # Some Xcode versions report validation errors with a zero exit code.
+          if grep -Eiq 'UPLOAD FAILED|Failed to upload package|Validation failed \(409\)' "$log"; then
+            exit 1
+          fi

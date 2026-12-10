@@ -18,6 +18,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-10
+
+### Added
+
+- Generate a manual GitHub Actions workflow for standard Godot mobile projects with `mimi-seed init --godot-actions` and your editor version. Existing projects keep their current behavior unless you opt in.
+- Check workflow and signing secret names with `mimi-seed build doctor`. Request signed Android and iOS builds with `mimi-seed build`, optionally sending them to Play internal testing or TestFlight. See the [setup guide](docs/user-guide/godot-mobile.md).
+
+### Tool changes
+
+- none
+
 ## [0.37.1] - 2026-12-09
 
 ### Fixed

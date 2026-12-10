@@ -1,7 +1,8 @@
 # 빌드와 CI
 
-Mimi Seed는 앱 컴파일러가 아니다. 이미 만들어 둔 GitHub Actions, GitLab CI, Jenkins 작업을 시작하고 완료까지
-추적한다. 서명, 의존성 설치, 테스트, `.aab`/`.ipa` 생성과 업로드는 CI 워크플로가 소유한다.
+Godot 표준판 프로젝트라면 [Godot 모바일 빌드와 테스트 업로드](godot-mobile.ko.md)에서 시작한다.
+선택적으로 생성하는 템플릿은 GitHub Actions에서 실행된다. 아래에서는 기존 GitHub Actions, GitLab CI,
+Jenkins 작업을 연결하는 방법을 다룬다. 서명, 컴파일, 테스트와 결과물 보관은 CI에서 처리한다.
 
 ## 지원 경로
 

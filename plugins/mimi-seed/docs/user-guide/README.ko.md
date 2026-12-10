@@ -22,6 +22,7 @@
 | 현재 앱에 Mimi Seed 적용 | [시작하기](getting-started.ko.md) |
 | 필요한 토큰과 계정 연결 | [계정 연결](accounts.ko.md) |
 | CI 빌드 시작·상태 추적 | [빌드와 CI](build-ci.ko.md) |
+| Godot AAB·IPA 생성과 선택적 테스트 업로드 | [Godot 모바일 빌드](godot-mobile.ko.md) |
 | 출시 전에 누락 사항 검사 | [출시 준비도](release-readiness.ko.md) |
 | Release Doctor 정확도·실행 시간 시험 | [Release Doctor 파일럿](release-doctor-pilot.ko.md) |
 | 공개 저장소 Release Doctor 기준선 확인 | [Release Doctor 검증](release-doctor-validation.ko.md) |

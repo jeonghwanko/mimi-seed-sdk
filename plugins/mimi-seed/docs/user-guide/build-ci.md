@@ -1,7 +1,8 @@
 # Build and CI
 
-Mimi Seed is not an app compiler. It triggers and monitors an existing GitHub Actions, GitLab CI, or Jenkins
-job. The CI workflow owns signing, dependency installation, tests, `.aab`/`.ipa` creation, and artifact upload.
+For a standard Godot project, start with [Godot mobile builds and test uploads](godot-mobile.md).
+The optional template runs on GitHub Actions. The rest of this guide covers connecting an existing
+GitHub Actions, GitLab CI, or Jenkins job. CI handles signing, compilation, tests and artifacts.
 
 ## Supported paths
 

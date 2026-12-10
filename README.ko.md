@@ -212,11 +212,29 @@ npx mimi-seed doctor   # 모든 자격증명 + 누락 항목별 정확한 복구
 
 > *"내 앱 출시 준비됐어?"* — 플러그인 설치라면 `/mimi-seed:getting-started` 로 안내형 첫 투어도 가능합니다. (슬래시 접두어는 서버 등록 이름을 따릅니다 — bare 등록이면 `/mimi-seed-local:getting-started`, Remote MCP에는 프롬프트가 없습니다.)
 
+### 선택 기능인 Godot 모바일 빌드
+
+서명 정보 준비, 빌드 번호 설정, 실패 시 재시도 방법은 [Godot 모바일 빌드 가이드](docs/user-guide/godot-mobile.ko.md)를 참고하세요.
+
+저장소 루트에 Godot 4.5 이상 표준판 프로젝트가 있다면 `mimi-seed init --local --godot-actions 4.6.2`의 버전을 사용 중인 안정판에 맞춰 실행하세요. C# 프로젝트는 지원하지 않습니다. [수동 워크플로](packages/cli/templates/godot.yml)를 검토하고 상단 안내에 따라 서명 비밀값과 앱 식별자를 설정한 뒤 기본 브랜치에 반영하세요. 서명 키를 사용하는 코드와 워크플로는 신뢰하는 관리자만 변경할 수 있게 관리하세요.
+
+**Actions → Godot mobile → Run workflow**에서 실행하거나 GitHub CLI(`gh`)에 로그인한 뒤 프로젝트 루트에서 다음 명령을 사용하세요. Codex와 Claude Code 모두 같은 명령을 사용할 수 있습니다.
+
+```sh
+mimi-seed build doctor --upload
+mimi-seed build --platform all
+mimi-seed build --platform android --upload
+mimi-seed build --platform ios --upload
+```
+
+점검 명령은 워크플로 내용과 저장소의 Secret 이름을 확인합니다. 빌드를 요청하면 GitHub가 제공하는 경우 실행 링크를 출력합니다. Actions에서 완료 여부를 확인하고 3일 이내에 서명된 AAB·IPA를 다운로드하세요. 업로드를 명시적으로 선택하면 Play 내부 테스트 또는 TestFlight 처리 단계로 전송합니다. 첫 업로드 전에 `BUILD_NUMBER_BASE`에 기존 빌드 번호 중 가장 큰 값을 설정하세요. 실패 시 스토어 상태를 확인한 뒤 재시도하세요. 새로 실행을 요청하면 실행 번호가 증가합니다. 자체 워크플로에서는 템플릿의 실행 입력을 유지하고 상단의 `# mimi-seed:` 네 줄에 필요한 Secret 이름을 지정하세요. 자세한 사용법은 `mimi-seed build --help`에서 확인할 수 있습니다.
+
 ### CLI 빠른 참조
 
 | 명령어 | 설명 |
 |--------|------|
 | `mimi-seed init` | 프로젝트 연결 (PAT 발급 + 앱 자동 등록) |
+| `mimi-seed build` | 수동 모바일 빌드 점검·실행 및 선택적 테스트 업로드 |
 | `mimi-seed setup` | **가진 계정을 한 번에 연결 (안내형)** — 뭐가 빠졌는지, 각 토큰을 어디서 받는지 알려줌 |
 | `mimi-seed lang` | CLI 출력 언어 (`ko` / `en`) |
 | `mimi-seed status` | 연결 상태 + 앱 목록 |
