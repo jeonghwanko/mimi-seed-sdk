@@ -34,4 +34,76 @@
     <xhtml:link rel="alternate" hreflang="ko" href="https://mimi-seed.oddbout.com/terms/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://mimi-seed.oddbout.com/en/terms/"/>
   </url>
+  <!-- release:urls -->
+  <url>
+    <loc>https://mimi-seed.oddbout.com/guides/google-play-target-api-checker</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://mimi-seed.oddbout.com/guides/google-play-target-api-checker"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mimi-seed.oddbout.com/en/guides/google-play-target-api-checker"/>
+  </url>
+  <url>
+    <loc>https://mimi-seed.oddbout.com/en/guides/google-play-target-api-checker</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://mimi-seed.oddbout.com/guides/google-play-target-api-checker"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mimi-seed.oddbout.com/en/guides/google-play-target-api-checker"/>
+  </url>
+  <url>
+    <loc>https://mimi-seed.oddbout.com/guides/google-play-billing-checker</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://mimi-seed.oddbout.com/guides/google-play-billing-checker"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mimi-seed.oddbout.com/en/guides/google-play-billing-checker"/>
+  </url>
+  <url>
+    <loc>https://mimi-seed.oddbout.com/en/guides/google-play-billing-checker</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://mimi-seed.oddbout.com/guides/google-play-billing-checker"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mimi-seed.oddbout.com/en/guides/google-play-billing-checker"/>
+  </url>
+  <url>
+    <loc>https://mimi-seed.oddbout.com/guides/expo-release-readiness</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://mimi-seed.oddbout.com/guides/expo-release-readiness"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mimi-seed.oddbout.com/en/guides/expo-release-readiness"/>
+  </url>
+  <url>
+    <loc>https://mimi-seed.oddbout.com/en/guides/expo-release-readiness</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://mimi-seed.oddbout.com/guides/expo-release-readiness"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mimi-seed.oddbout.com/en/guides/expo-release-readiness"/>
+  </url>
+  <url>
+    <loc>https://mimi-seed.oddbout.com/guides/unity-google-play-compliance</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://mimi-seed.oddbout.com/guides/unity-google-play-compliance"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mimi-seed.oddbout.com/en/guides/unity-google-play-compliance"/>
+  </url>
+  <url>
+    <loc>https://mimi-seed.oddbout.com/en/guides/unity-google-play-compliance</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://mimi-seed.oddbout.com/guides/unity-google-play-compliance"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mimi-seed.oddbout.com/en/guides/unity-google-play-compliance"/>
+  </url>
+  <url>
+    <loc>https://mimi-seed.oddbout.com/guides/app-store-screenshot-checker</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://mimi-seed.oddbout.com/guides/app-store-screenshot-checker"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mimi-seed.oddbout.com/en/guides/app-store-screenshot-checker"/>
+  </url>
+  <url>
+    <loc>https://mimi-seed.oddbout.com/en/guides/app-store-screenshot-checker</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://mimi-seed.oddbout.com/guides/app-store-screenshot-checker"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mimi-seed.oddbout.com/en/guides/app-store-screenshot-checker"/>
+  </url>
+  <url>
+    <loc>https://mimi-seed.oddbout.com/guides/react-native-pre-release-checklist</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://mimi-seed.oddbout.com/guides/react-native-pre-release-checklist"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mimi-seed.oddbout.com/en/guides/react-native-pre-release-checklist"/>
+  </url>
+  <url>
+    <loc>https://mimi-seed.oddbout.com/en/guides/react-native-pre-release-checklist</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://mimi-seed.oddbout.com/guides/react-native-pre-release-checklist"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mimi-seed.oddbout.com/en/guides/react-native-pre-release-checklist"/>
+  </url>
+  <url>
+    <loc>https://mimi-seed.oddbout.com/guides/validation-examples</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://mimi-seed.oddbout.com/guides/validation-examples"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mimi-seed.oddbout.com/en/guides/validation-examples"/>
+  </url>
+  <url>
+    <loc>https://mimi-seed.oddbout.com/en/guides/validation-examples</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://mimi-seed.oddbout.com/guides/validation-examples"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mimi-seed.oddbout.com/en/guides/validation-examples"/>
+  </url>
+  <!-- /release:urls -->
 </urlset>
