@@ -2,6 +2,8 @@
 
 The Korean homepage and its [English edition](https://mimi-seed.oddbout.com/en/) are static HTML. Edit the pages and shared assets in `public/`.
 
+Run `node website/build-guides.mjs` from the repository root after refreshing the footer and before deploying. It rebuilds the Korean and English release pages, homepage links and sitemap entries from the homepages, `docs/growth/release-guides.json` and the validation baseline in `docs/user-guide/`. Commit the generated HTML and sitemap. Keep the extensionless guide paths stable for links from the previous domain.
+
 The website uses the onion Mimi Seed mark, the same artwork as the repository's `icon.svg`. `public/mimi.svg` is a copy of it and serves as the favicon and the header logo next to the "Mimi Seed" wordmark text. Keep it in sync with `icon.svg`.
 
 The hero shows the one-minute intro video in the page's language (YouTube `ghYQ3xeETak` on the Korean homepage, `Q0pFAnTo3Yg` on the English one) behind a click-to-load poster, `public/intro-poster.webp`. `public/intro-video.js` swaps in a `youtube-nocookie.com` player only when a visitor presses play; without JavaScript the poster links to the video on YouTube. To change the video, update the `data-youtube` id and link on both homepages and the poster.

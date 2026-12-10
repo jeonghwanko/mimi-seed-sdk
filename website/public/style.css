@@ -144,3 +144,16 @@ html:lang(en) .hero h1 { font-size: clamp(3.65rem, 5.85vw, 6rem); line-height: .
   .command { display: grid; grid-template-columns: auto 1fr; }
   .command button { grid-column: 2; justify-self: end; }
 }
+.release-article, .release-next { max-width: 780px; padding-block: clamp(36px, 5vw, 72px); line-height: 1.75; }
+.release-article h1 { font: 760 clamp(2.15rem, 4.2vw, 3.75rem)/1.16 var(--display); letter-spacing: -.055em; text-wrap: balance; }
+.release-article > a, .release-next > a { display: inline-block; color: var(--green); font-weight: 700; margin-top: 14px; }
+.release-next h2, .release-links h2 { font: 720 clamp(1.5rem, 2.4vw, 2.1rem)/1.2 var(--display); letter-spacing: -.035em; margin-bottom: 18px; }
+.release-next .account-note { margin: 24px 0 0; font-size: .94rem; }
+.release-links { margin-bottom: 48px; }
+.release-links ul, .results { margin: 0; padding: 0; list-style: none; }
+.release-links ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 0 36px; }
+.release-links a { display: flex; justify-content: space-between; gap: 12px; padding: 16px 0; font-weight: 650; border-top: 1px solid var(--line); text-decoration: none; }
+.release-links a::after { content: "→"; color: var(--green); }
+.release-links a:hover { text-decoration: underline; }
+.results li { padding: 15px 0; border-top: 1px solid var(--line); }
+.results code, .results p { color: var(--muted); }
