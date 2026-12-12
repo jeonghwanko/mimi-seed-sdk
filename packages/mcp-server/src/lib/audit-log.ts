@@ -58,7 +58,7 @@ export function auditDir(env: NodeJS.ProcessEnv = process.env): string | null {
 const fileFor = (dir: string, d: Date) =>
   path.join(dir, `tools-${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}.jsonl`);
 
-/** 비밀처럼 보이는 키 (tool-registrar 의 SECRET_KEY 와 같은 규칙을 넘겨받는다). */
+/** 비밀처럼 보이는 키 (tool-preview 의 isSecretKey 와 같은 규칙을 넘겨받는다). */
 export function redactArgs(args: Record<string, unknown>, isSecretKey: (key: string) => boolean): Record<string, unknown> {
   const walk = (value: unknown, depth: number): unknown => {
     if (typeof value === 'string') {

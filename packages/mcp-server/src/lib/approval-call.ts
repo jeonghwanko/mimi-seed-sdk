@@ -39,7 +39,7 @@ export interface ApprovalCall {
   title: string;
   /** 실행 인자 원본 — 쿨다운 키에만 쓴다 (화면에는 argLines). */
   args: Record<string, unknown>;
-  /** 비밀을 가리고 이스케이프한 인자 줄 (tool-registrar 의 approvalArgLines). */
+  /** 비밀을 가리고 이스케이프한 인자 줄 (tool-preview 의 approvalArgLines). */
   argLines: string[];
   /** 어떤 값의 가운데를 생략했는가. */
   truncated: boolean;

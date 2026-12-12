@@ -77,6 +77,21 @@ async function boot(env: NodeJS.ProcessEnv) {
 const records = (env: NodeJS.ProcessEnv) => readAudit({ since: new Date(0), limit: 100 }, env).records;
 
 describe('registrar → 실행 기록', () => {
+  it('같은 SDK 컨텍스트로 겹친 미리보기와 실행도 각각의 결과를 기록한다', async () => {
+    const env = { MIMI_SEED_AUDIT_DIR: dir, MIMI_SEED_APPROVAL: 'off' };
+    type Call = (args: Record<string, unknown>, extra: object) => Promise<unknown>;
+    let call!: Call;
+    const server = { registerTool(_name: string, _schema: unknown, run: Call) { call = run; } } as unknown as McpServer;
+    const registrar = createToolRegistrar(server, { manifest, toolsets: resolveToolsets({}, manifest), env });
+    registrar.tool('store_delete', 'delete', { id: z.string() }, async () => ({ content: [] }));
+    const shared = {};
+    await Promise.all([call({ id: 'preview' }, shared), call({ id: 'execute', confirm: true }, shared)]);
+    expect(records(env)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ args: { id: 'preview' }, outcome: 'preview' }),
+      expect.objectContaining({ args: expect.objectContaining({ id: 'execute' }), outcome: 'ok' }),
+    ]));
+  });
+
   it('호출마다 결과를 남긴다 — ok · error · threw · preview, 읽기 도구는 남기지 않는다', async () => {
     const env = { MIMI_SEED_AUDIT_DIR: dir, MIMI_SEED_APPROVAL: 'off' };
     const t = await boot(env);
