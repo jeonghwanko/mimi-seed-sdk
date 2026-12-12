@@ -256,8 +256,9 @@ describe('OS 저장소 키 생성', () => {
   // (진 쪽 키로 암호화한 파일은 영영 못 연다.)
   it.runIf(process.platform === 'win32')('Windows: 이미 키가 있으면 새로 만들지 않고 있는 DPAPI 키를 돌려준다', () => {
     const first = osCreateDataKey(home, 'win32');
-    const second = osCreateDataKey(home, 'win32');
     expect(first).toMatchObject({ state: 'ok', backend: 'Windows DPAPI' });
+    const second = osCreateDataKey(home, 'win32');
+    expect(second.state).toBe('ok');
     expect(first.state === 'ok' && second.state === 'ok' && first.key.equals(second.key)).toBe(true);
     const lookup = osDataKeySource(home, 'win32');
     expect(lookup.state === 'ok' && first.state === 'ok' && lookup.key.equals(first.key)).toBe(true);

@@ -240,14 +240,16 @@ describe('OS 키 저장소', () => {
     ].join('; ');
     const made = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', protect], {
       input: key.toString('base64'), encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
+      timeout: 60_000,
     });
+    if (made.error) throw made.error;
     expect(made.status).toBe(0);
     fs.mkdirSync(path.join(home, '.mimi-seed'), { recursive: true });
     fs.writeFileSync(path.join(home, '.mimi-seed', '.data-key.dpapi'), made.stdout);
     const lookup = osDataKeySource(home, 'win32');
     expect(lookup).toMatchObject({ state: 'ok', backend: 'Windows DPAPI' });
     expect(lookup.state === 'ok' && lookup.key.equals(key)).toBe(true);
-  }, 60_000);
+  }, 90_000);
 
   it('테스트용 키 교체 함수는 제품 코드에서 부르지 않는다', () => {
     const roots = ['../../src', '../../../cli/src', '../../../core/src'].map((rel) => new URL(rel, import.meta.url));

@@ -4,10 +4,10 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { closingBrace, stripGradleComments } from '../gradle-text.js';
-import { FCM_HINT } from './fcm.js';
+import { fcmMarkers } from './fcm-source.js';
 import { GRADLE_PLUGIN_BUILD, appliesAndroidAppPlugin } from './project.js';
 import type { ProjectFile } from './types.js';
-import { isWithin, isXcodePinFile, stripComments } from './util.js';
+import { isWithin, isXcodePinFile } from './util.js';
 
 const SKIP_DIRS = new Set([
   '.git',
@@ -26,13 +26,11 @@ const SKIP_DIRS = new Set([
   '.claude',
 ]);
 
-// Bounded source scan for the FCM markers (FCM_HINT in ./fcm.ts; see readFcmSources).
+// Bounded source scan for the FCM markers (see readFcmSources).
 const SOURCE_EXTENSIONS = new Set([
   '.js', '.cjs', '.mjs', '.jsx', '.ts', '.cts', '.mts', '.tsx',
   '.py', '.go', '.java', '.kt', '.php', '.rb', '.cs', '.dart', '.swift', '.sh',
 ]);
-
-const HASH_COMMENT_EXTENSIONS = new Set(['.py', '.rb', '.sh']);
 
 const MAX_SOURCE_BYTES = 512 * 1024;
 
@@ -289,10 +287,8 @@ async function readFcmSources(
         // Oversized files are almost always generated bundles; skip them without reading megabytes.
         if ((await fs.stat(candidate.absolute)).size > MAX_SOURCE_BYTES) continue;
         const raw = await fs.readFile(candidate.absolute, 'utf8');
-        if (!FCM_HINT.test(raw)) continue;
-        const hash = HASH_COMMENT_EXTENSIONS.has(path.extname(candidate.absolute));
-        const text = stripComments(raw, { slash: !hash, hash });
-        if (FCM_HINT.test(text)) matches.push({ absolute: candidate.absolute, relative: candidate.relative, text, sample: candidate.sample, demo: candidate.demo });
+        const text = fcmMarkers(raw, path.extname(candidate.absolute));
+        if (text) matches.push({ absolute: candidate.absolute, relative: candidate.relative, text, sample: candidate.sample, demo: candidate.demo });
       } catch {
         // Source files only add optional FCM evidence.
       }

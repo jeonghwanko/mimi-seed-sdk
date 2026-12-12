@@ -3,6 +3,7 @@
 
 import path from 'node:path';
 import { lockedPackageVersion, lockfileDirectories, readText } from '../lockfile.js';
+import { FCM_DEVICE_GROUP, FCM_INSTANCE_ID, FCM_LEGACY_SEND, FCM_LEGACY_TOPIC_METHOD } from './fcm-source.js';
 import type { ProjectFile, ReleaseDoctorFinding } from './types.js';
 import { unique } from './util.js';
 
@@ -25,17 +26,6 @@ const FIREBASE_ADMIN_TOPICS_SOURCE = 'https://github.com/firebase/firebase-admin
 const FIREBASE_ADMIN_TOPICS_VERSION = [14, 5, 0] as const;
 
 const FIREBASE_ADMIN_14_NODE = '22';
-
-const FCM_LEGACY_SEND = /\b(?:fcm\.googleapis\.com\/fcm\/send|gcm-http\.googleapis\.com\/gcm\/send)\b/;
-
-const FCM_INSTANCE_ID = /\biid\.googleapis\.com\b/;
-
-const FCM_DEVICE_GROUP = /\bfcm\.googleapis\.com\/(?:fcm\/|gcm\/|iid\/)?notification\b/;
-
-const FCM_LEGACY_TOPIC_METHOD = /\b(?:subscribeToTopicLegacy|unsubscribeFromTopicLegacy)\b/;
-
-export const FCM_HINT = new RegExp([FCM_LEGACY_SEND, FCM_INSTANCE_ID, FCM_DEVICE_GROUP, FCM_LEGACY_TOPIC_METHOD]
-  .map((re) => re.source).join('|'));
 
 function compareVersions(left: readonly number[], right: readonly number[]): number {
   for (let index = 0; index < Math.max(left.length, right.length); index++) {

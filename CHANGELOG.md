@@ -18,6 +18,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.38.3] - 2026-12-13
+
+### Fixed
+
+- Release Doctor now ignores legacy FCM names in migration messages and commented-out examples while still reporting endpoint values and method calls in the same file.
+
+### Tool changes
+
+- none
+
 ## [0.38.2] - 2026-12-12
 
 ### Fixed
