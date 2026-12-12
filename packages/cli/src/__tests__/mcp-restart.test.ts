@@ -264,11 +264,13 @@ describe('restart 프로세스 판정', () => {
 
   it('다른 사용자의 프로세스와 자기 자신은 빼고, 너무 많이 맞으면 하나도 죽이지 않는다', () => {
     const server = (pid: number, uid = 1000) => ({ pid, uid, argv: ['node', '/x/node_modules/@yoonion/mimi-seed-mcp/dist/index.js'] });
-    expect(plan([server(101), server(102, 0), server(process.pid)])).toEqual([101]);
-    expect(plan(Array.from({ length: __testing.MAX_SERVERS }, (_, i) => server(1000 + i)))).toHaveLength(__testing.MAX_SERVERS);
-    const tooMany = Array.from({ length: __testing.MAX_SERVERS + 1 }, (_, i) => server(5000 + i));
+    // 고정 PID가 테스트 워커나 부모 PID와 겹치면 상한을 넘긴 목록도 한 개 짧아진다.
+    const firstPid = Math.max(process.pid, process.ppid) + 1;
+    expect(plan([server(firstPid), server(firstPid + 1, 0), server(process.pid), server(process.ppid)])).toEqual([firstPid]);
+    const tooMany = Array.from({ length: __testing.MAX_SERVERS + 1 }, (_, i) => server(firstPid + i));
+    expect(plan(tooMany.slice(0, -1))).toHaveLength(__testing.MAX_SERVERS);
     expect(__testing.planKill(tooMany, pkg, { uid: 1000 })).toEqual({ pids: [], refused: __testing.MAX_SERVERS + 1 });
-    expect(__testing.planKill([server(101)], [], { uid: 1000 })).toEqual({ pids: [], refused: 0 });
+    expect(__testing.planKill([server(firstPid)], [], { uid: 1000 })).toEqual({ pids: [], refused: 0 });
   });
 
   it('Windows 명령줄을 CommandLineToArgvW 규칙으로 나눈다', () => {
