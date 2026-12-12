@@ -21,6 +21,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - Release Doctor no longer reports that Android meets the target API requirement based on Gradle declarations inside strings or local variables declared after an alias reads them.
+- Release Doctor resolves Android application IDs within each Gradle build so sibling modules and sample projects cannot supply another app's ID.
+- Billing checks ignore commented-out Gradle dependencies and keep scanning when a package manifest contains `null`. A supported dependency can no longer hide a version whose major cannot be determined.
 
 ## [0.38.1] - 2026-12-12
 

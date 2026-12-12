@@ -188,6 +188,28 @@ describe('Release Doctor local scan', () => {
   });
 
   describe('프레임워크별 앱 · 플랫폼 · 식별자 감지 (Expo · React Native · Unity · iOS)', () => {
+    it('Expo와 네이티브 설정의 중복 식별자를 합치고 예제 앱의 식별자와 SDK는 제외한다', async () => {
+      const root = await fixture({
+        'app.json': JSON.stringify({ expo: {
+          android: { package: 'com.example.app' }, ios: { bundleIdentifier: 'com.example.ios' },
+        } }),
+        'android/settings.gradle': "include ':app'",
+        'android/gradle.properties': 'APP_ID=com.example.app\nsdkLevel:36\n',
+        'android/app/build.gradle': 'plugins { id "com.android.application" }\nandroid { defaultConfig { applicationId APP_ID; targetSdkVersion sdkLevel } }',
+        'ios/App.xcodeproj/project.pbxproj': 'PRODUCT_BUNDLE_IDENTIFIER = com.example.ios;',
+        'sample/android/app/build.gradle': 'plugins { id "com.android.application" }\nandroid { defaultConfig { applicationId "com.example.sample"; targetSdkVersion 33 } }',
+        'sample/ios/App.xcodeproj/project.pbxproj': 'PRODUCT_BUNDLE_IDENTIFIER = com.example.sample;',
+      });
+
+      const report = await scanReleaseDoctor(root, new Date('2026-10-01T00:00:00Z'));
+
+      expect(report.platforms).toEqual(['android', 'ios']);
+      expect(report.identifiers.androidPackageNames).toEqual(['com.example.app']);
+      expect(report.identifiers.iosBundleIds).toEqual(['com.example.ios']);
+      expect(report.targetSdkModules).toMatchObject([{ values: [{ value: 36, file: 'android/gradle.properties' }] }]);
+      expect(report.findings).toContainEqual(expect.objectContaining({ code: 'TARGET_SDK_OK' }));
+    });
+
     it('iOS 테스트 타깃 bundle ID는 출시 앱 식별자에서 제외한다', async () => {
       const root = await fixture({
         'ios/Runner.xcodeproj/project.pbxproj': [
@@ -1133,6 +1155,32 @@ describe('Release Doctor local scan', () => {
 
       expect(report.identifiers.androidPackageNames).toEqual(['com.example.chat']);
       expect(codes(report)).not.toContain('ANDROID_PACKAGE_UNRESOLVED');
+    });
+
+    it('독립된 두 Gradle 빌드에서 같은 키를 각 앱의 applicationId로 해석한다', async () => {
+      const app = 'plugins { id "com.android.application" }\nandroid { defaultConfig { applicationId project.APP_ID; targetSdk 36 } }';
+      const root = await fixture({
+        'one/settings.gradle': "include ':app'",
+        'one/gradle.properties': 'APP_ID=com.example.one',
+        'one/app/build.gradle': app,
+        'two/settings.gradle': "include ':app'",
+        'two/gradle.properties': 'APP_ID=com.example.two',
+        'two/app/build.gradle': app,
+      });
+      const report = await scanReleaseDoctor(root, at);
+      expect(report.identifiers.androidPackageNames).toEqual(['com.example.one', 'com.example.two']);
+      expect(codes(report)).toContain('MULTIPLE_ANDROID_APPLICATION_IDS');
+    });
+
+    it('형제 모듈의 속성을 앱의 applicationId로 가져오지 않는다', async () => {
+      const root = await fixture({
+        'settings.gradle': "include ':app', ':lib'",
+        'app/build.gradle': 'plugins { id "com.android.application" }\nandroid { defaultConfig { applicationId APP_ID; targetSdk 36 } }',
+        'lib/gradle.properties': 'APP_ID=com.example.library',
+      });
+      const report = await scanReleaseDoctor(root, at);
+      expect(report.identifiers.androidPackageNames).toEqual([]);
+      expect(codes(report)).toContain('ANDROID_PACKAGE_UNRESOLVED');
     });
 
     describe('Wear OS 모듈이 휴대전화 앱의 Target API 검사를 끄지 않는다 (AntennaPod, Tasks)', () => {

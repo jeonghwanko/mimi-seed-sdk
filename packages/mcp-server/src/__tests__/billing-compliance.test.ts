@@ -44,6 +44,54 @@ describe('Google Play Billing compliance', () => {
     expect(result.upgrade.installCommand).toContain('play-billing-library-version-upgrade');
   });
 
+  it('주석 처리한 Billing 버전과 번들을 제외하고 활성 Gradle 설정만 판정한다', async () => {
+    const root = await fixture({
+      'gradle/libs.versions.toml': '[libraries]\nold = "com.android.billingclient:billing:7.0.0"\n[bundles]\nlegacy = ["old"]',
+      'app/build.gradle': [
+        'def versionName = "9.0.0"',
+        '// versionName = "6.0.0"',
+        '/* implementation "com.android.billingclient:billing:7.1.1" */',
+        '// implementation(libs.bundles.legacy)',
+        'implementation "com.android.billingclient:billing:$versionName"',
+      ].join('\n'),
+    });
+    const report = await checkBillingCompliance(root, new Date('2026-09-04T00:00:00Z'));
+    expect(report.status).toBe('pass');
+    expect(report.evidence).toMatchObject([{ source: 'variable', version: '9.0.0' }]);
+  });
+
+  it('설치된 IAP의 주석 속 Billing 버전을 실제 의존성으로 쓰지 않는다', async () => {
+    const root = await fixture({
+      'package.json': JSON.stringify({ dependencies: { 'react-native-iap': '15.2.0' } }),
+      'node_modules/react-native-iap/android/build.gradle': [
+        '// implementation "com.android.billingclient:billing:9.0.0"',
+        'implementation "com.android.billingclient:billing:7.1.1"',
+      ].join('\n'),
+    });
+    const report = await checkBillingCompliance(root, new Date('2026-09-04T00:00:00Z'));
+    expect(report.status).toBe('blocker');
+    expect(report.detectedVersions).toEqual(['7.1.1']);
+  });
+
+  it('최신 버전과 해석할 수 없는 카탈로그 버전이 함께 있으면 통과시키지 않는다', async () => {
+    const root = await fixture({
+      'gradle/libs.versions.toml': '[libraries]\ndynamic = "com.android.billingclient:billing-ktx:latest.release"',
+      'app/build.gradle.kts': 'implementation("com.android.billingclient:billing:9.0.0")\nimplementation(libs.dynamic)',
+    });
+    const report = await checkBillingCompliance(root, new Date('2026-09-04T00:00:00Z'));
+    expect(report.status).toBe('unresolved');
+    expect(report.summary).toContain('libs.dynamic');
+  });
+
+  it('package.json이 null이어도 Gradle 결제 검사를 진행한다', async () => {
+    const root = await fixture({
+      'package.json': 'null',
+      'app/build.gradle': 'implementation "com.android.billingclient:billing:7.1.1"',
+    });
+    const report = await checkBillingCompliance(root, new Date('2026-09-04T00:00:00Z'));
+    expect(report.status).toBe('blocker');
+  });
+
   it('version catalog alias를 따라 Billing 8을 읽는다', async () => {
     const root = await fixture({
       'gradle/libs.versions.toml': [
@@ -82,6 +130,27 @@ describe('Google Play Billing compliance', () => {
     }));
   });
 
+  it('같은 번들을 반복해서 사용해도 두 Billing 모듈을 한 번씩 기록하고 낮은 버전을 차단한다', async () => {
+    const root = await fixture({
+      'gradle/libs.versions.toml': [
+        '[versions]',
+        'legacy = "7.1.1"',
+        '[libraries]',
+        'base = "com.android.billingclient:billing:9.0.0"',
+        'ktx = { module = "com.android.billingclient:billing-ktx", version.ref = "legacy" }',
+        '[bundles]',
+        'play-store = ["base", "ktx"]',
+      ].join('\n'),
+      'app/build.gradle.kts': 'dependencies { implementation(libs.bundles.play.store); api(libs.bundles.play.store) }',
+    });
+    const result = await checkBillingCompliance(root, new Date('2026-09-04T00:00:00Z'));
+    expect(result.status).toBe('blocker');
+    expect(result.evidence).toMatchObject([
+      { module: 'com.android.billingclient:billing', version: '9.0.0', source: 'version_catalog' },
+      { module: 'com.android.billingclient:billing-ktx', version: '7.1.1', source: 'version_catalog' },
+    ]);
+  });
+
   it('version catalog의 문자열 축약 표기도 추적한다', async () => {
     const root = await fixture({
       'gradle/libs.versions.toml': [
@@ -118,6 +187,24 @@ describe('Google Play Billing compliance', () => {
       source: 'transitive',
       expression: expect.stringContaining('openiap-google:2.1.0'),
     }));
+  });
+
+  it('OpenIAP 조회 결과를 우선하고 조회가 실패할 때만 내장 정보를 사용한다', async () => {
+    const root = await fixture({
+      'package.json': JSON.stringify({ dependencies: { 'react-native-iap': '15.2.0' } }),
+      'node_modules/react-native-iap/openiap-versions.json': JSON.stringify({ google: '2.1.0' }),
+    });
+    const now = new Date('2026-09-04T00:00:00Z');
+    const resolveTransitive = vi.fn()
+      .mockResolvedValueOnce({ module: 'com.android.billingclient:billing', version: '7.1.1' })
+      .mockRejectedValueOnce(new Error('offline'));
+    const live = await checkBillingCompliance(root, now, { resolveTransitive });
+    const fallback = await checkBillingCompliance(root, now, { resolveTransitive });
+
+    expect(live).toMatchObject({ status: 'blocker', detectedVersions: ['7.1.1'] });
+    expect(fallback).toMatchObject({ status: 'warning', detectedVersions: ['8.3.0'] });
+    expect(fallback.evidence[0].expression).toContain('embedded Maven metadata fallback');
+    expect(resolveTransitive.mock.calls).toEqual([['2.1.0'], ['2.1.0']]);
   });
 
   it('react-native-iap 조회 실패를 Billing 미사용으로 위장하지 않는다', async () => {

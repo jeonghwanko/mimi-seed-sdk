@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { isWithin } from './project-path.js';
 
 // Lockfile and repository-root lookups shared by the Release Doctor checks (firebase-admin, react-native-iap).
 // Repository-only: these read files, never the network.
@@ -36,11 +37,6 @@ export async function repositoryRoot(start: string): Promise<string | undefined>
     if (parent === current) return undefined;
     current = parent;
   }
-}
-
-function isWithin(scope: string, target: string): boolean {
-  const relative = path.relative(scope, target);
-  return relative === '' || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative));
 }
 
 /**
