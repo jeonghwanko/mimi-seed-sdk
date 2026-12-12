@@ -2,6 +2,9 @@
 // Internal to Release Doctor — import the public API (scanReleaseDoctor, report types) from ../release-doctor.js.
 
 import path from 'node:path';
+import type { ProjectFile } from './types.js';
+
+export { isWithin } from '../project-path.js';
 
 /** Drops comments so a commented-out URL or pin never counts as live evidence. */
 export function stripComments(text: string, style: { slash: boolean; hash: boolean }): string {
@@ -84,11 +87,6 @@ export function statementEnd(masked: string, from: number): number {
   return masked.length;
 }
 
-export function isWithin(scope: string, target: string): boolean {
-  const relative = path.relative(scope, target);
-  return relative === '' || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative));
-}
-
 /** The package folder a node_modules/ path belongs to (`…/node_modules/@scope/name`). */
 export function packageDir(file: string): string | undefined {
   const match = file.replace(/\\/g, '/').match(/^(.*\/node_modules\/(?:@[^/]+\/)?[^/]+)/);
@@ -141,4 +139,10 @@ export function parseJsonWithComments(text: string): unknown {
     result += ch;
   }
   return JSON.parse(result);
+}
+
+/** Keeps only the files outside example/sample/test trees, unless every candidate is inside one. */
+export function preferShipped<T extends ProjectFile>(candidates: T[]): T[] {
+  const shipped = candidates.filter((file) => !file.sample);
+  return shipped.length > 0 ? shipped : candidates;
 }
