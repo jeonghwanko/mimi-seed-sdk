@@ -147,6 +147,29 @@ export function withMcpPin(text, version) {
   return text.replace(`"${PACKAGE}@${pin.version}"`, `"${PACKAGE}@${version}"`);
 }
 
+/** Read the exact published version directly so Windows never needs a shell to launch npm.cmd. */
+export async function verifyPublishedRelease(version, { request = fetch, runGit = execFileSync } = {}) {
+  if (typeof version !== 'string' || !isStable(version)) {
+    throw new Error(`루트 ${version} 은 안정 릴리스가 아닙니다.`);
+  }
+  const url = `${REGISTRY}${PACKAGE.replace('/', '%2f')}/${version}`;
+  const response = await request(url, { signal: AbortSignal.timeout(20_000), redirect: 'error' });
+  if (!response.ok) {
+    throw new Error(`${PACKAGE}@${version} npm 조회 실패 (HTTP ${response.status}) — publish 잡을 확인하세요.`);
+  }
+  const published = await response.json();
+  if (published?.name !== PACKAGE || published.version !== version) {
+    throw new Error(`npm 응답이 ${PACKAGE}@${version} 과 일치하지 않습니다.`);
+  }
+  const ref = `refs/tags/v${version}`;
+  const tag = runGit('git', ['ls-remote', '--tags', REPO_URL, ref], {
+    encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 30_000,
+  });
+  if (!tag.trim().split(/\r?\n/).some((line) => line.split('\t')[1] === ref)) {
+    throw new Error(`태그 v${version} 이 GitHub 에 없습니다.`);
+  }
+}
+
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -171,30 +194,15 @@ if (isMain) {
     process.exit(2);
   }
 
-  // 외부 명령에 넘기기 전에 형식부터 — Windows 에선 shell 을 거친다.
-  if (!isStable(rootVersion)) {
-    console.error(`  ✗ 루트 ${rootVersion} 은 프리릴리스 — 마켓플레이스는 안정 릴리스만 가리킨다.`);
-    process.exit(1);
-  }
-  const run = (cmd, args) =>
-    execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' }).trim();
-  let published = '';
   try {
-    published = run('npm', ['view', `${PACKAGE}@${rootVersion}`, 'version', `--registry=${REGISTRY}`, '--prefer-online']);
-  } catch { /* 없음 */ }
-  if (published !== rootVersion) {
-    console.error(`  ✗ ${PACKAGE}@${rootVersion} 이 npm 에 없다 — publish 잡이 끝난 뒤에 실행한다.`);
+    await verifyPublishedRelease(rootVersion);
+  } catch (error) {
+    console.error(`  ✗ ${error.message}`);
     process.exit(1);
   }
-  let tag = '';
-  try {
-    tag = run('git', ['ls-remote', '--tags', `https://github.com/${REPO}.git`, `refs/tags/v${rootVersion}`]);
-  } catch { /* 없음 */ }
-  if (!tag) {
-    console.error(`  ✗ 태그 v${rootVersion} 이 GitHub 에 없다.`);
-    process.exit(1);
-  }
-  writeFileSync(path.join(root, MARKETPLACE), withMarketplaceRef(marketplaceText, rootVersion));
-  writeFileSync(path.join(root, CODEX_MARKETPLACE), withMarketplaceRef(codexMarketplaceText, rootVersion, codexMarketplaceRef));
+  const claude = withMarketplaceRef(marketplaceText, rootVersion);
+  const codex = withMarketplaceRef(codexMarketplaceText, rootVersion, codexMarketplaceRef);
+  if (claude !== marketplaceText) writeFileSync(path.join(root, MARKETPLACE), claude);
+  if (codex !== codexMarketplaceText) writeFileSync(path.join(root, CODEX_MARKETPLACE), codex);
   console.log(`  ✓ ${MARKETPLACE} + ${CODEX_MARKETPLACE} → ref v${rootVersion}  (커밋 → PR. 머지되면 Claude Code·Codex 사용자가 이 버전을 받는다)`);
 }

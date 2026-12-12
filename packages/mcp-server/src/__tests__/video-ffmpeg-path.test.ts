@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -75,6 +75,8 @@ describe('assertFfmpegPath', () => {
 });
 
 describe('validateVideo', () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
   it('허용되지 않은 ffmpegPath 면 아무것도 실행하지 않는다', async () => {
     await expect(validateVideo(video, '\\\\evil.example\\share\\ffmpeg.exe')).rejects.toThrow(/UNC/);
     expect(mocks.execFile).not.toHaveBeenCalled();
@@ -82,21 +84,21 @@ describe('validateVideo', () => {
 
   it('환경변수가 설정돼 있어도 잘못된 인자를 조용히 무시하지 않는다', async () => {
     vi.stubEnv('MIMI_SEED_FFPROBE_PATH', '/usr/bin/ffprobe');
-    try {
-      await expect(validateVideo(video, '//evil.example/share/ffmpeg.exe')).rejects.toThrow(/UNC/);
-      expect(mocks.execFile).not.toHaveBeenCalled();
-    } finally {
-      vi.unstubAllEnvs();
-    }
+    await expect(validateVideo(video, '//evil.example/share/ffmpeg.exe')).rejects.toThrow(/UNC/);
+    expect(mocks.execFile).not.toHaveBeenCalled();
   });
 
-  it('정상 ffmpegPath 면 같은 폴더의 ffprobe 를 실행한다', async () => {
+  it.each([
+    { source: '같은 폴더', configured: undefined },
+    { source: '환경변수', configured: path.join(tmp, 'configured', `ffprobe${exe}`) },
+  ])('정상 ffmpegPath 면 $source 경로의 ffprobe 를 실행한다', async ({ configured }) => {
+    vi.stubEnv('MIMI_SEED_FFPROBE_PATH', configured);
     mocks.execFile.mockImplementation((_cmd: string, _args: string[], _opts: unknown, cb: (e: unknown, r: unknown) => void) => {
       cb(null, { stdout: JSON.stringify({ streams: [{ codec_type: 'video', codec_name: 'h264', pix_fmt: 'yuv420p' }] }), stderr: '' });
     });
     const r = await validateVideo(video, ffmpeg);
     expect(r.valid).toBe(true);
-    expect(mocks.execFile.mock.calls[0][0]).toBe(path.join(binDir, `ffprobe${exe}`));
+    expect(mocks.execFile.mock.calls[0][0]).toBe(configured ?? path.join(binDir, `ffprobe${exe}`));
   });
 });
 

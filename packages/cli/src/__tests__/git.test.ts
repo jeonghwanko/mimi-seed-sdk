@@ -12,6 +12,19 @@ let env: NodeJS.ProcessEnv;
 const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'pipe', env });
 const commit = (message: string) => git('-c', 'user.name=Example', '-c', 'user.email=dev@example.com', 'commit', '--allow-empty', '-q', '-m', message);
 
+// 부하가 높은 Windows에서 커밋마다 Git을 실행하면 테스트 시간 대부분을 프로세스 시작에 쓴다.
+// 첫 커밋은 현재 HEAD에 연결하고, 이후에는 fast-import가 직전 커밋을 부모로 사용한다.
+function appendEmptyCommits(count: number): void {
+  const branch = git('symbolic-ref', 'HEAD').toString().trim();
+  const input = Array.from({ length: count }, (_, i) => {
+    const message = `fix: ${i}`;
+    return `commit ${branch}\ncommitter Example <dev@example.com> now\n`
+      + `data ${Buffer.byteLength(message)}\n${message}\n`
+      + (i === 0 ? 'from HEAD^0\n' : '') + '\n';
+  }).join('');
+  execFileSync('git', ['fast-import', '--quiet', '--date-format=now'], { cwd: repo, env, input, stdio: 'pipe' });
+}
+
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'mimi-git-test-'));
   repo = path.join(root, 'repo');
@@ -179,7 +192,7 @@ describe('check: release-notes range block edge cases', () => {
     const { renderNotesRange } = await import('../check.js');
     vi.stubEnv('MIMI_SEED_LANG', 'en');
     git('tag', 'v1.0.0');
-    for (let i = 0; i < 31; i++) commit(`fix: ${i}`);
+    appendEmptyCommits(31);
     expect(renderNotesRange(repo, repo)).toContain('notes uses only the latest 30 by default. To use all 31: --limit 31');
     vi.unstubAllEnvs();
   });

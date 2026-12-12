@@ -65,6 +65,13 @@ mcp-server/src/server.ts   buildServer(version, { env })   ← the single assemb
   into `social-server.ts`, never `server.ts` — `social-boundary.test.ts` walks `server.ts`'s static imports and
   fails if any reaches social code. Why: app-operations agents should not carry posting tools or their code.
 
+### Video rendering
+
+`video/render.ts` starts the background process and exposes the render and validation functions to callers.
+`render-plan.ts` checks eligible assets and builds captions and FFmpeg arguments. `render-jobs.ts` reads
+job records through the shared schemas, checks job paths and manages output locks. `ffmpeg.ts` resolves
+executables, runs short narration tasks and probes media. `render-messages.ts` owns both languages.
+
 ### Cross-posting
 
 `registers/crosspost.ts` calls `crosspost/tools.ts` for both preview and execution. Within `crosspost/`,

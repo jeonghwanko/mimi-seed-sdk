@@ -1,54 +1,13 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
-import os from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { addLocalAsset, buildTimeline, loadTimeline, registerAsset, savePlan, __testing as projectTesting } from '../video/project.js';
 import { __testing as providerTesting } from '../video/providers.js';
 import { formatAss, resolveCaptionStyle } from '../video/captions.js';
 import { buildFfmpegPlan, __testing as renderTesting } from '../video/render.js';
 import { __testing as researchTesting } from '../video/research.js';
-import type { VideoProject, VideoTimeline } from '../video/types.js';
-
-const dirs: string[] = [];
-const PROJECT_ID = '00000000-0000-4000-8000-000000000001';
-
-function fixtureProject(): string {
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'mimi-seed-video-'));
-  dirs.push(dir);
-  mkdirSync(path.join(dir, 'assets', 'local'), { recursive: true });
-  mkdirSync(path.join(dir, 'render'), { recursive: true });
-  mkdirSync(path.join(dir, '.jobs'), { recursive: true });
-  const project: VideoProject = {
-    version: 1,
-    projectId: PROJECT_ID,
-    title: 'Test',
-    story: 'A test story',
-    language: 'ko',
-    createdAt: new Date(0).toISOString(),
-    settings: {
-      aspectRatio: '9:16',
-      width: 1080,
-      height: 1920,
-      fps: 30,
-      targetDurationSec: 5,
-    },
-    scenes: [{
-      id: 'scene-1',
-      durationSec: 5,
-      narration: '',
-      onScreenText: '',
-      visualPrompt: 'test visual',
-      searchQuery: 'test',
-    }],
-  };
-  writeFileSync(path.join(dir, 'project.json'), JSON.stringify(project));
-  writeFileSync(path.join(dir, 'assets.json'), JSON.stringify({ version: 1, projectId: PROJECT_ID, assets: [] }));
-  return dir;
-}
-
-afterEach(() => {
-  while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
-});
+import type { VideoTimeline } from '../video/types.js';
+import { createRenderFixture, fixtureProject, PROJECT_ID, temporaryVideoDir } from './video-fixture.js';
 
 describe('video project provenance', () => {
   it('normalizes adversarial scene weights to the exact target without sub-second scenes', () => {
@@ -66,8 +25,7 @@ describe('video project provenance', () => {
   });
 
   it('saves an agent-authored plan without any AI API key', () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), 'mimi-seed-video-plan-'));
-    dirs.push(dir);
+    const dir = temporaryVideoDir();
     const project = savePlan({
       projectDir: dir,
       title: '무료 쇼츠',
@@ -157,20 +115,7 @@ describe('video project provenance', () => {
 
 describe('video render planning', () => {
   it('writes ASS captions and produces a single-process FFmpeg plan', () => {
-    const projectDir = fixtureProject();
-    const source = path.join(projectDir, 'source.png');
-    writeFileSync(source, Buffer.from('fake image'));
-    const asset = addLocalAsset({
-      projectDir,
-      filePath: source,
-      kind: 'image',
-      sourceType: 'user-owned',
-      license: 'Owned by test user',
-    });
-    buildTimeline(projectDir, [
-      { id: 'scene-1', assetId: asset.id, durationSec: 2.5, onScreenText: '첫 장면' },
-      { id: 'scene-2', assetId: asset.id, durationSec: 2.5, onScreenText: '둘째 장면' },
-    ]);
+    const projectDir = createRenderFixture();
     const plan = buildFfmpegPlan(projectDir, path.join(projectDir, 'render', 'out.mp4'), 'job-1');
     expect(plan.args).toContain('-filter_complex');
     expect(plan.args.join(' ')).toContain('concat=n=2');
