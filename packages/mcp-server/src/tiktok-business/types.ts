@@ -47,3 +47,58 @@ export interface TikTokPublishData {
   publish_id?: string;
   [key: string]: unknown;
 }
+
+export interface PlanVideoPostInput {
+  sourceFilePath: string;
+  videoUrl: string;
+  customThumbnailUrl?: string;
+  caption?: string;
+  isBrandOrganic?: boolean;
+  isBrandedContent?: boolean;
+  disableComment?: boolean;
+  disableDuet?: boolean;
+  disableStitch?: boolean;
+  thumbnailOffsetMs?: number;
+  isAiGenerated?: boolean;
+  ffmpegPath?: string;
+}
+
+export interface VideoFacts {
+  sizeBytes: number;
+  width: number;
+  height: number;
+  durationSec: number;
+  fps: number;
+  format?: string;
+  codec?: string;
+}
+
+export interface TikTokPostPlan {
+  planId: string;
+  createdAt: string;
+  expiresAt: string;
+  openId: string;
+  contentHash: string;
+  sourceFilePath: string;
+  videoFacts: VideoFacts;
+  request: TikTokPublishRequest;
+  settings: TikTokVideoSettings;
+  warnings: string[];
+}
+
+export type AuditState = 'pending' | 'published' | 'failed' | 'unknown';
+
+export interface TikTokPublishAudit {
+  planId: string;
+  contentHash: string;
+  openId: string;
+  publishId?: string;
+  state: AuditState;
+  createdAt: string;
+  updatedAt: string;
+  caption?: string;
+  videoUrl: string;
+  requestId?: string;
+  providerStatus?: Record<string, unknown>;
+  error?: string;
+}

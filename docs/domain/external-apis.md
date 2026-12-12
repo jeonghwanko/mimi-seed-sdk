@@ -142,9 +142,12 @@ and a shared `Response` has its body consumed by the first attempt.
 
 TikTok Organic publishing follows the POST side of this table. `/business/video/publish/` receives a verified
 HTTPS `video_url`; a network failure or timeout may occur after TikTok accepted it. `tiktok-business/api.ts`
-marks that outcome unknown, while `posting.ts` atomically reserves the account + content hash before the POST
-and writes a local audit record. The reservation prevents concurrent workers from publishing the same video and
-remains in place for pending, published, or unknown outcomes. Reconcile through
+marks that outcome unknown, as it does for a server error or unreadable publish response.
+`post-validation.ts` inspects the local file and `post-plan.ts` checks the saved request, hash and expiry.
+`posting.ts` uses `posting-store.ts` to atomically reserve the account + content hash and write an audit
+record before the POST. The reservation remains in place for pending, published, or unknown outcomes.
+`publish-status.ts` matches the connected account and publish ID. An unrecognized status leaves the audit
+state unchanged, and a published record stays published. Reconcile through
 `tiktok_business_get_publish_status` or the owned account before retrying.
 
 fal clip generation (`video/clips.ts`) is the same shape without an idempotency key: the job record is written

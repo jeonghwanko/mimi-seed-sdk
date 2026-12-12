@@ -170,6 +170,10 @@ describe('token lifetime and local validation', () => {
       expect(posting.existingBlockingAudit('open-id', 'content-hash', file)).toBeNull();
       writeFileSync(file, '{"state":"published","publishId":"p-1"');
       expect(() => posting.existingBlockingAudit('open-id', 'content-hash', file)).toThrow(/감사 기록을 읽을 수 없습니다/);
+      for (const invalid of [null, {}, { state: 'invalid' }, { state: 'failed', openId: 'other' }]) {
+        writeFileSync(file, JSON.stringify(invalid));
+        expect(() => posting.existingBlockingAudit('open-id', 'content-hash', file)).toThrow(/감사 기록을 읽을 수 없습니다/);
+      }
       writeFileSync(file, JSON.stringify({ state: 'published', publishId: 'p-1' }));
       expect(posting.existingBlockingAudit('open-id', 'content-hash', file)).toMatchObject({ state: 'published' });
       writeFileSync(file, JSON.stringify({ state: 'failed' }));

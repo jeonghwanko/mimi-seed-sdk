@@ -10,7 +10,7 @@ import { randomBytes } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeCredentialFile, writeCredentialJson } from '#core/atomic-write.js';
 import { keyId } from '#core/credential-envelope.js';
-import { macosFailure, osCreateDataKey, osDataKeySource, setDataKeySourceForTests } from '#core/credential-keystore.js';
+import { macosFailure, osCreateDataKey, setDataKeySourceForTests } from '#core/credential-keystore.js';
 import { readJsonFile } from '#core/json-file.js';
 import {
   assertCredentialSealable, configuredStoreMode, effectiveStoreMode, isEncryptableCredential, isSealedCredentialFile,
@@ -251,17 +251,4 @@ describe('OS 저장소 키 생성', () => {
   it('Windows 가 아닌 OS 이름이면 지원 안 함으로 끝난다', () => {
     expect(osCreateDataKey(home, 'aix')).toMatchObject({ state: 'unavailable' });
   });
-
-  // 경쟁에서 진 쪽의 경로를 결정적으로 탄다: 두 번째 생성은 새 키를 보호해 link 하다 EEXIST 를 맞고, 있는 키를 읽어야 한다.
-  // (진 쪽 키로 암호화한 파일은 영영 못 연다.)
-  it.runIf(process.platform === 'win32')('Windows: 이미 키가 있으면 새로 만들지 않고 있는 DPAPI 키를 돌려준다', () => {
-    const first = osCreateDataKey(home, 'win32');
-    expect(first).toMatchObject({ state: 'ok', backend: 'Windows DPAPI' });
-    const second = osCreateDataKey(home, 'win32');
-    expect(second.state).toBe('ok');
-    expect(first.state === 'ok' && second.state === 'ok' && first.key.equals(second.key)).toBe(true);
-    const lookup = osDataKeySource(home, 'win32');
-    expect(lookup.state === 'ok' && first.state === 'ok' && lookup.key.equals(first.key)).toBe(true);
-    expect(fs.readdirSync(dir()).filter((name) => name.endsWith('.tmp'))).toEqual([]);
-  }, 120_000);
 });

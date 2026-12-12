@@ -22,9 +22,22 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MAX_CONVENTION_FILES, MAX_GLOB_DIRECTORIES } from '#core/checks/release-doctor/walk-limits.js';
 import { scanReleaseDoctor as scanRepository, type ReleaseDoctorReport } from '#core/checks/release-doctor.js';
 import { renderReleaseDoctor } from '#core/checks/release-doctor-render.js';
+
+// Windows에서는 경계 테스트만 작은 예산으로 같은 실제 파일 탐색을 검증한다.
+// 다른 스캔과 Linux/macOS의 경계 테스트는 배포본의 한도를 그대로 쓴다.
+const budget = vi.hoisted(() => ({ small: false }));
+vi.mock(import('#core/checks/release-doctor/walk-limits.js'), async (importOriginal) => {
+  const original = await importOriginal();
+  return {
+    ...original,
+    get MAX_CONVENTION_FILES() { return budget.small ? 32 : original.MAX_CONVENTION_FILES; },
+    get MAX_GLOB_DIRECTORIES() { return budget.small ? 32 : original.MAX_GLOB_DIRECTORIES; },
+  };
+});
 
 // Target API INVARIANT, checked on every scan in this file (every fixture of the suite): TARGET_SDK_OK only when every
 // judged app module's targetSdk was resolved; any unresolved module ⇒ never TARGET_SDK_OK (a blocker may still win).
@@ -107,11 +120,11 @@ const roots: string[] = [];
 async function fixture(files: Record<string, string>): Promise<string> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'mimi-release-doctor-'));
   roots.push(root);
-  await Promise.all(Object.entries(files).map(async ([relative, text]) => {
-    const file = path.join(root, relative);
-    await fs.mkdir(path.dirname(file), { recursive: true });
-    await fs.writeFile(file, text);
-  }));
+  const directories = new Set<string>();
+  for (const relative of Object.keys(files)) directories.add(path.dirname(path.join(root, relative)));
+  directories.delete(root);
+  await Promise.all([...directories].map((dir) => fs.mkdir(dir, { recursive: true })));
+  await Promise.all(Object.entries(files).map(([relative, text]) => fs.writeFile(path.join(root, relative), text)));
   return root;
 }
 
@@ -125,6 +138,7 @@ async function linkDirectory(target: string, link: string): Promise<void> {
 }
 
 afterEach(async () => {
+  budget.small = false;
   await Promise.all(roots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })));
 });
 
@@ -2840,7 +2854,8 @@ android { defaultConfig { applicationId 'com.example.app'; targetSdkVersion sdkL
 
     describe('N2: 컨벤션 빌드 읽기 예산', () => {
       it('큰 included 빌드보다 플러그인 빌드를 먼저 읽는다 (P1)', async () => {
-        const lib = Object.fromEntries(Array.from({ length: 5100 }, (_, index) => [`lib/src/main/kotlin/F${index}.kt`, `class F${index}`]));
+        budget.small = process.platform === 'win32';
+        const lib = Object.fromEntries(Array.from({ length: MAX_CONVENTION_FILES + 100 }, (_, index) => [`lib/src/main/kotlin/F${index}.kt`, `class F${index}`]));
         const report = await scanReleaseDoctor(await fixture({
           'settings.gradle.kts': 'pluginManagement { includeBuild("gradle/build-logic") }\nincludeBuild("lib")\ninclude(":app")',
           'lib/settings.gradle': "rootProject.name = 'lib'",
@@ -2853,7 +2868,8 @@ android { defaultConfig { applicationId 'com.example.app'; targetSdkVersion sdkL
       }, 60_000);
 
       it('다 읽지 못한 컨벤션 빌드가 있으면 OK가 아니다', async () => {
-        const sources = Object.fromEntries(Array.from({ length: 5001 }, (_, index) => [`buildSrc/src/main/kotlin/F${index}.kt`, `class F${index}`]));
+        budget.small = process.platform === 'win32';
+        const sources = Object.fromEntries(Array.from({ length: MAX_CONVENTION_FILES + 1 }, (_, index) => [`buildSrc/src/main/kotlin/F${index}.kt`, `class F${index}`]));
         const report = await scanReleaseDoctor(await fixture({
           'settings.gradle': "include ':app'",
           ...sources,
@@ -3543,9 +3559,10 @@ android { defaultConfig { applicationId 'com.example.app'; targetSdkVersion sdkL
       });
       const many = (prefix: string, count: number, leaf: string) => Object.fromEntries(Array.from({ length: count }, (_, index) => [`${prefix}${index}/${leaf}`, '{}']));
 
-      it('3,000개 하위 폴더를 가진 형제가 있어도 한 단계 아래 패키지를 찾는다 (P3)', async () => {
+      it('하위 폴더가 탐색 한도보다 많은 형제가 있어도 한 단계 아래 패키지를 찾는다 (P3)', async () => {
+        budget.small = process.platform === 'win32';
         const root = await fixture(monorepo('["packages/**"]', {
-          ...many('packages/aaa-ui/src/d', 3000, 'x.json'),
+          ...many('packages/aaa-ui/src/d', MAX_GLOB_DIRECTORIES * 1.5, 'x.json'),
           'packages/aaa-ui/package.json': '{"name":"aaa-ui"}',
           'packages/zz-native/package.json': '{"name":"zz-native"}',
           'packages/zz-native/android/config.gradle': 'android.defaultConfig.targetSdkVersion 33',
@@ -3556,7 +3573,8 @@ android { defaultConfig { applicationId 'com.example.app'; targetSdkVersion sdkL
       }, 60_000);
 
       it('상한에 닿고 패키지를 찾지 못하면 서드파티가 아니라 unresolved (P6)', async () => {
-        const root = await fixture(monorepo('["packages/**"]', many('packages/p', 2500, 'package.json')));
+        budget.small = process.platform === 'win32';
+        const root = await fixture(monorepo('["packages/**"]', many('packages/p', MAX_GLOB_DIRECTORIES * 1.25, 'package.json')));
         const report = await scanReleaseDoctor(path.join(root, 'apps/mobile'), at);
 
         expect(codes(report)).not.toContain('TARGET_SDK_OK');

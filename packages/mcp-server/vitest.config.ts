@@ -9,8 +9,8 @@ import { configDefaults, defineConfig } from 'vitest/config';
 const coreSrc = fileURLToPath(new URL('../core/src/', import.meta.url)).replaceAll('\\', '/');
 
 // 실제 PowerShell 을 띄우는 파일은 서로, 그리고 나머지 워커와 CPU 를 놓고 경쟁하지 않게 한다.
-// 제품의 DPAPI 시간 제한은 그대로 검증한다.
-const windowsNative = ['credential-envelope', 'credential-store', 'video-media-gen']
+// 제품의 DPAPI 제한은 별도 단위 테스트에서 검증한다.
+const windowsNative = ['credential-dpapi-windows', 'video-media-gen']
   .map((name) => `src/__tests__/${name}.test.ts`);
 
 // 커버리지는 **게이트가 아니라 지도**다. 임계값을 걸지 않는 이유: 숫자를 맞추려고
