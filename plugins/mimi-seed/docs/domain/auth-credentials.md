@@ -70,6 +70,10 @@ All under `~/.mimi-seed/` (legacy `~/.preseed/` is still read as a fallback):
 - **Project social-profile mapping wins over the legacy default.** If `.mimi-seed.json` declares
   `socialProfiles.facebook`, `.instagram`, or `.threads`, tools resolve only that profile and do not silently fall back to a
   different default account. An explicit MCP `profile` argument wins over the project mapping.
+- **Social setup** starts in `social/setup-cli.ts`. In the same directory, `setup-command.ts` selects platforms,
+  `setup-account.ts` handles existing accounts, refreshes and manual tokens, and `setup-browser.ts` selects the
+  OAuth flow. `setup-terminal.ts` reads piped answers in order and hides sensitive answers from terminal echo
+  and history. `setup-messages.ts` owns the English and Korean messages.
 - **Instagram / Threads browser OAuth has two modes.** *Own app* (`social/meta-direct-login.ts`, the default without a
   broker): the secret lives in `meta-apps.json` and the CLI exchanges the code itself. The code arrives either on a
   loopback server (`http://localhost:<port>` redirect) or as a redirected URL the user pastes. Meta's dashboards

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { closingBrace, stripGradleComments } from '../gradle-text.js';
 import { fcmMarkers } from './fcm-source.js';
 import { GRADLE_PLUGIN_BUILD, appliesAndroidAppPlugin } from './project.js';
+import { MAX_CONVENTION_DEPTH, MAX_CONVENTION_FILES, MAX_CONVENTION_PATHS } from './walk-limits.js';
 import type { ProjectFile } from './types.js';
 import { isWithin, isXcodePinFile } from './util.js';
 
@@ -325,13 +326,3 @@ const CONVENTION_DIRS = new Set(['buildSrc', 'build-logic', 'build_logic', 'buil
 
 /** Convention-build sources the Target API net reads: scripts and plugin sources in every JVM build language. */
 export const CONVENTION_SOURCE_FILE = /\.(?:gradle|gradle\.kts|kts|kt|java|groovy)$/;
-
-/**
- * Bounds for each root of the convention walk (it has no depth limit of its own, unlike the project walk): a root that
- * exceeds them is reported as not fully read, so the Target API check cannot pass on a partial read.
- */
-const MAX_CONVENTION_DEPTH = 40;
-
-const MAX_CONVENTION_PATHS = 20000;
-
-const MAX_CONVENTION_FILES = 5000;

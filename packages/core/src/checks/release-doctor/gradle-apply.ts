@@ -6,6 +6,7 @@ import path from 'node:path';
 import { blankComments, maskStrings, stripGradleComments } from '../gradle-text.js';
 import { readText } from '../lockfile.js';
 import { EXCLUDED_EVIDENCE_DIRS, SAMPLE_ONLY_DIRS, TEST_TARGET_DIR } from './files.js';
+import { MAX_GLOB_DEPTH, MAX_GLOB_DIRECTORIES } from './walk-limits.js';
 import type { ProjectFile } from './types.js';
 import { escapeRegExp, isWithin, packageDir, statementEnd } from './util.js';
 
@@ -92,11 +93,6 @@ async function resolvedPath(candidates: string[], context: ApplyContext, thirdPa
     ? { thirdParty: true, reason: 'not in the installed package' }
     : { thirdParty: true, reason: 'its package is not installed', installHint: pkg !== undefined };
 }
-
-/** Bounds of a workspace glob expansion: at most this many directories are examined, to this depth. */
-const MAX_GLOB_DIRECTORIES = 2000;
-
-const MAX_GLOB_DEPTH = 12;
 
 /**
  * The folders a workspace glob names below `base`: `packages/*`, `apps/*\/mobile`, `packages/**` (any depth,

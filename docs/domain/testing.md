@@ -71,6 +71,7 @@ before changing any assertion.
 | `mcp-server/…/audit-preview.test.ts` | every write / destructive tool that handles its own confirm flag (outside the registrar's confirm guard) declares when a call is a dry-run with `previewWhen` (`lib/audit-log.ts`), or sits in `PREVIEW_NOT_DECLARED` with a reason | add a self-confirming tool without declaring its dry-run — its plans would be logged `ok` ("ran") | add `previewWhen('<tool>', …)` next to `server.tool(…)`; the predicate must be true **only** when the call changes nothing |
 | `mcp-server/…/atomic-write.test.ts` | credential writers use `#core/atomic-write.js`, never raw `writeFileSync`, and the module list stays complete | write a credential file directly (a torn write leaves truncated JSON that readers swallow as "logged out") | call `writeCredentialJson` / `writeCredentialFile` ([[auth-credentials]]) |
 | `mcp-server/…/credential-files.test.ts` | a missing credential file and an unreadable one (empty, torn JSON, `EISDIR`/`EACCES`) are reported differently — in the `require…()` errors, the Google token status, and `mimi_seed_status` — and the reason never contains file content | echo `JSON.parse`'s message (V8 quotes the input — a token or key fragment), or fold "unreadable" back into "not configured" | report through `lib/json-file.ts` (`readJsonFile` / `assertCredentialFileReadable` / `findInvalidJsonFiles`) |
+| `mcp-server/…/credential-dpapi.test.ts` | A PowerShell process timeout is distinguishable from a missing command, failed exit or invalid key. Production performs one attempt per operation | retry all key failures or infer a timeout from translated text | keep the production deadline and error mapping independent of the integration test allowance |
 | `mcp-server/…/credential-reader-guard.test.ts` | credential files are read only through core (`readCredentialFileSync` / `readCredentialFile` / `readJsonFile`) across mcp-server, cli, and core: no credential writer, and no module naming an in-scope credential file (`docs/design/credential-encryption.md` §6), calls raw `readFile(Sync)`. Exceptions sit in `ALLOWED` with a reason, and a stale exception fails | read a credential with `JSON.parse(readFileSync(…))` — once files are encrypted, that hands the loader the envelope's fields instead of the credential, with no visible cause | use `readCredentialFileSync` (drop-in for `readFileSync(file, 'utf-8')`, same throw-on-missing contract); a file that stays plaintext by design goes in `ALLOWED` with why |
 | `cli/…/atomic-write.test.ts` | the same rule for the CLI's own files (`ci.json`, `config.json`, `telemetry.json`, the legacy Jenkins migration), plus: no CLI writer names a credential file the mcp-server owns | write `~/.mimi-seed/*` with `writeFileSync`, or start writing an MCP-owned file from the CLI | `#core/atomic-write.js`; for an MCP-owned file shell out via `mcp-bin.ts` |
 | `mcp-server/…/silent-catch.test.ts` (scanner `#core/catch-scan.js`) | in `mcp-server/src`, `cli/src`, and `core/src`, a `catch` whose body only returns or assigns a default (`null` / `false` / `[]` / `undefined` / … or `continue`) must state **why** in a comment: inside the catch, at the end of the `catch` line, or right above `try`. Comments and strings are masked first, so example code in a doc comment is not a finding | add a fallback that makes "failed" look like "absent" without saying why it's safe (e.g. a corrupt credential file shown as "not configured", a corrupt `.mimi-seed.json` read as "no manifest") | if the fallback is right, add one specific reason; if you can't, return a distinguishable result or throw. A known limitation you can't fix yet goes in a `TODO-risk:` comment |
@@ -102,6 +103,17 @@ In both packages, explicit `any` is an error (`no-explicit-any`). Declare the fi
 and store-risk check modules also enable `no-unsafe-*` to enforce typed API calls. App Store risk checks validate
 provider JSON before using it and flag incomplete evidence. Other modules allow implicit `any` from legacy
 API clients and JSON parsing.
+
+### Windows integration tests
+
+The `windows-native` Vitest project runs PowerShell tests serially before the main suite.
+`credential-dpapi-windows.test.ts` uses a temporary home and module cache. Only this file allows
+a longer cold start for the real PowerShell processes. Every failure is final. The separate
+`credential-dpapi.test.ts` verifies the production timeout and failure handling on every OS.
+
+In `release-doctor.test.ts`, four boundary tests use smaller file and directory limits on Windows.
+They still scan real files and cross the relevant limit. Other tests and the Linux and macOS runs use
+the defaults in `core/src/checks/release-doctor/walk-limits.ts`.
 
 ### Where each guard actually runs in CI
 
@@ -139,6 +151,10 @@ comment; `.github/dependabot.yml` keeps those pins and both packages' npm depend
 preservation for draft updates, missing targets, commit failures, and manual-review commit fallback.
 `appstore-submit-for-review.test.ts` covers item reuse, incomplete responses, recovery after an attachment
 conflict and cancellation of the unique waiting submission linked to the requested version.
+`social-setup-cli.test.ts` checks argument validation, profile selection, token refresh, browser and manual
+login with mocked providers, piped answers, and hidden input using in-memory streams.
+`tiktok-posting.test.ts` uses temporary files and mocked network and video inspection calls to check
+plan integrity, cross-post preflight, duplicate reservations, ambiguous POSTs, and account-scoped status updates.
 `gsc-mcp.test.ts` checks Search Console request filters, paging, aggregate versus page metrics, profile-scoped
 OAuth, and sitemap responses through the live tool schemas with a mocked Google API.
 

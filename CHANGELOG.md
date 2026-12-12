@@ -18,6 +18,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.38.5] - 2026-12-13
+
+### Fixed
+
+- Social account setup now reads piped answers in order and reports invalid arguments or a closed pipe
+  before a required answer as errors. The terminal hides manual access tokens, pasted OAuth callback
+  URLs and the app ID field where a token might be pasted by mistake.
+- TikTok publishing keeps duplicate protection in place after server errors, timeouts, and unreadable
+  responses. Status checks update only the connected account's record. Cross-posting detects corrupt
+  TikTok plans and outstanding video reservations before sending to other platforms.
+
+### Tool changes
+
+- none
+
 ## [0.38.4] - 2026-12-13
 
 ### Fixed

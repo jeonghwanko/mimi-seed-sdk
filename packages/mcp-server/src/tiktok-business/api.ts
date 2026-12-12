@@ -36,18 +36,21 @@ export class TikTokApiError extends Error {
   }
 }
 
-function parseEnvelope<T>(text: string, status: number, endpoint: string): TikTokEnvelope<T> {
+function parseEnvelope<T>(text: string, status: number, endpoint: string, publishing = false): TikTokEnvelope<T> {
   let body: TikTokEnvelope<T>;
   try {
     body = JSON.parse(text) as TikTokEnvelope<T>;
+    if (!Number.isInteger(body?.code)) throw new Error('Missing or invalid TikTok response code');
   } catch {
-    throw new TikTokApiError(M().unparseable(endpoint, status));
+    throw new TikTokApiError(M().unparseable(endpoint, status), undefined, undefined, publishing);
   }
   if (status < 200 || status >= 300 || body.code !== 0) {
     throw new TikTokApiError(
       M().failed(endpoint, body.message || `HTTP ${status}`, body.code),
       body.code,
       body.request_id,
+      // A server or gateway error can arrive after the post was accepted.
+      publishing && (status >= 500 || status === 408 || (status >= 300 && status < 400) || body.code === 0),
     );
   }
   return body;
@@ -106,9 +109,8 @@ async function authorizedRequest<T>(
     body = JSON.stringify(payload);
   }
 
-  let response: Response;
   try {
-    response = await fetchWithTimeout(url, {
+    const response = await fetchWithTimeout(url, {
       method,
       headers: {
         'Access-Token': config.accessToken,
@@ -116,7 +118,9 @@ async function authorizedRequest<T>(
       },
       body,
     }, method === 'POST' ? { maxAttempts: 1 } : {});
+    return parseEnvelope<T>(await response.text(), response.status, endpoint, method === 'POST').data as T;
   } catch (error) {
+    if (error instanceof TikTokApiError) throw error;
     throw new TikTokApiError(
       error instanceof Error ? error.message : String(error),
       undefined,
@@ -124,7 +128,6 @@ async function authorizedRequest<T>(
       method === 'POST',
     );
   }
-  return parseEnvelope<T>(await response.text(), response.status, endpoint).data as T;
 }
 
 export function inspectAccessToken(config: TikTokBusinessConfig): Promise<Record<string, unknown>> {

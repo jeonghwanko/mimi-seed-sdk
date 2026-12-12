@@ -10,7 +10,6 @@ import { randomBytes } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keyId, openCredential, parseEnvelope, sealCredential } from '#core/credential-envelope.js';
 import { FAILED_LOOKUP_TTL_MS, osDataKeySource, setDataKeySourceForTests } from '#core/credential-keystore.js';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { credentialAad, readCredentialText } from '#core/credential-read.js';
 import { jsonFileProblem, readJsonFile } from '#core/json-file.js';
@@ -229,27 +228,6 @@ describe('OS 키 저장소', () => {
   it('이 OS 의 실제 조회는 던지지 않고 알려진 상태 하나를 돌려준다 (키체인에 쓰지 않는다)', () => {
     expect(['ok', 'absent', 'unavailable']).toContain(osDataKeySource(home).state);
   });
-
-  // DPAPI 경로는 Windows 에서만 실제로 돈다 — PowerShell stdin/stdout 배선을 진짜 DPAPI 로 왕복 검증한다.
-  it.runIf(process.platform === 'win32')('Windows: DPAPI 로 보호한 키 파일을 PowerShell 로 열어 같은 키를 얻는다', () => {
-    const protect = [
-      'Add-Type -AssemblyName System.Security',
-      '$in = [Console]::In.ReadToEnd().Trim()',
-      "$out = [System.Security.Cryptography.ProtectedData]::Protect([Convert]::FromBase64String($in), $null, 'CurrentUser')",
-      '[Console]::Out.Write([Convert]::ToBase64String($out))',
-    ].join('; ');
-    const made = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', protect], {
-      input: key.toString('base64'), encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
-      timeout: 60_000,
-    });
-    if (made.error) throw made.error;
-    expect(made.status).toBe(0);
-    fs.mkdirSync(path.join(home, '.mimi-seed'), { recursive: true });
-    fs.writeFileSync(path.join(home, '.mimi-seed', '.data-key.dpapi'), made.stdout);
-    const lookup = osDataKeySource(home, 'win32');
-    expect(lookup).toMatchObject({ state: 'ok', backend: 'Windows DPAPI' });
-    expect(lookup.state === 'ok' && lookup.key.equals(key)).toBe(true);
-  }, 90_000);
 
   it('테스트용 키 교체 함수는 제품 코드에서 부르지 않는다', () => {
     const roots = ['../../src', '../../../cli/src', '../../../core/src'].map((rel) => new URL(rel, import.meta.url));
