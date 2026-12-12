@@ -2188,6 +2188,25 @@ describe('Release Doctor local scan', () => {
       `apply plugin: 'com.android.application'\nandroid {\n  defaultConfig { applicationId "com.example.r6"; ${config} }\n}\n${after}`;
 
     describe('루트의 subprojects 설정은 모듈 값과 함께 항상 평가한다 — 가장 낮은 값 (a1, a3)', () => {
+      it('같은 줄의 라이브러리 설정과 앱 설정을 구분하고 미확정 값보다 확인된 기준 미달을 우선한다', async () => {
+        const report = await scanReleaseDoctor(await fixture({
+          'settings.gradle': "include ':app'",
+          'gradle.properties': 'releaseApi=34\n',
+          'app/build.gradle': groovyApp('targetSdkVersion computeApi()'),
+          'build.gradle': "subprojects { plugins.withId('com.android.library') { android.defaultConfig.targetSdk = 30 }; android.defaultConfig.targetSdk = releaseApi.toInteger() }",
+        }), at);
+
+        const tokens = report.targetSdkTokens?.filter((token) => token.file === 'build.gradle');
+        expect(tokens).toHaveLength(2);
+        expect(tokens).toEqual(expect.arrayContaining([
+          { file: 'build.gradle', line: 1, kind: 'assign', attributed: false, excluded: 'library' },
+          { file: 'build.gradle', line: 1, kind: 'assign', attributed: true, value: 34 },
+        ]));
+        expect(report.targetSdkModules).toMatchObject([{ resolved: false, values: [{ value: 34, file: 'gradle.properties' }] }]);
+        expect(below(report)).toMatchObject({ file: 'gradle.properties', title: expect.stringContaining('34') });
+        expect(unresolved(report)).toBeUndefined();
+      });
+
       it.each([
         ['afterEvaluate + hasPlugin + p.android (a1)', groovyApp('targetSdkVersion 36'),
           "subprojects {\n  afterEvaluate { p ->\n    if (p.plugins.hasPlugin('com.android.application')) {\n      p.android { defaultConfig { targetSdkVersion 33 } }\n    }\n  }\n}"],
@@ -2498,6 +2517,34 @@ describe('Release Doctor local scan', () => {
     });
 
     describe('F5·F6: 지역 변수의 재대입과 Groovy 메서드 경계', () => {
+      it.each([
+        ['문자열 속 지역 변수', 'println "def sdkLevel = 36; example"'],
+        ['문자열 속 extra 속성', 'println "ext.sdkLevel = 36; example"'],
+        ['별칭을 만든 뒤 선언한 지역 변수', 'def sdkLevel = api\ndef api = 36'],
+      ])('SDK 기준 충족의 근거에서 제외하는 경우 — %s', async (_name, declarations) => {
+        const report = await scanReleaseDoctor(await fixture({
+          'settings.gradle': "include ':app'",
+          'gradle.properties': 'api=33\n',
+          'app/build.gradle': `plugins { id 'com.android.application' }\n${declarations}\nandroid { defaultConfig { applicationId 'com.example.app'; targetSdkVersion sdkLevel } }`,
+        }), at);
+
+        expect(codes(report)).toContain('TARGET_SDK_UNRESOLVED');
+        expect(report.targetSdkModules).toMatchObject([{ resolved: false, values: [] }]);
+      });
+
+      it('별칭보다 앞서 선언한 지역 변수와 따옴표로 지정한 속성 키는 해석한다', async () => {
+        const report = await scanReleaseDoctor(await fixture({
+          'settings.gradle': "include ':app'",
+          'gradle.properties': 'release.api=34\n',
+          'app/build.gradle': `plugins { id 'com.android.application' }
+def api = project.property("release.api") as int
+def sdkLevel = api
+android { defaultConfig { applicationId 'com.example.app'; targetSdkVersion sdkLevel } }`,
+        }), at);
+
+        expect(below(report)).toMatchObject({ file: 'gradle.properties', title: expect.stringContaining('34') });
+      });
+
       it.each([
         ['재대입 (L1)', 'app/build.gradle', "plugins { id 'com.android.application' }\ndef sdkLevel = 36\nsdkLevel = 33\nandroid { defaultConfig { applicationId 'com.example.r7'; targetSdk sdkLevel } }"],
         ['조건부 재대입 (L1c)', 'app/build.gradle', "plugins { id 'com.android.application' }\ndef sdkLevel = 36\nif (!project.hasProperty('modern')) { sdkLevel = 33 }\nandroid { defaultConfig { applicationId 'com.example.r7'; targetSdk sdkLevel } }"],
