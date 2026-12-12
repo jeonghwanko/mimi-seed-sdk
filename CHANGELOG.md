@@ -18,6 +18,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- Release Doctor no longer reports that Android meets the target API requirement based on Gradle declarations inside strings or local variables declared after an alias reads them.
+
 ## [0.38.1] - 2026-12-12
 
 ### Fixed
