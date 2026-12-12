@@ -2,7 +2,7 @@
 //
 // 왜 필요한가: `fs.writeFileSync` 는 truncate 후 기록한다. 그 사이에 프로세스가 죽거나
 // 두 writer 가 겹치면 **잘린 JSON** 이 남는다. tokens.json 은 access_token 만료 5분 전마다
-// 다시 쓰이고(google-auth.ts) MCP 서버 인스턴스 여러 개 + CLI 가 같은 파일을 노린다.
+// 다시 쓰이고(google-token-store.ts) MCP 서버 인스턴스 여러 개 + CLI 가 같은 파일을 노린다.
 // 그렇게 깨진 파일은 getStoredTokens() 의 `catch { return null }` 에 걸려 조용히 삼켜지므로,
 // 사용자에게는 "이유 없이 로그아웃됨" 으로만 보인다.
 //

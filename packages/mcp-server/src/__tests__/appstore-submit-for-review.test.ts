@@ -10,7 +10,7 @@ vi.mock('../appstore/auth.js', () => ({
   generateToken: vi.fn(),
 }));
 
-import { buildSubmitForReviewPreview, listReviewSubmissions, submitVersionForReview } from '../appstore/tools.js';
+import { buildSubmitForReviewPreview, cancelVersionReview, listReviewSubmissions, submitVersionForReview } from '../appstore/tools.js';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -577,5 +577,130 @@ describe('listReviewSubmissions', () => {
       return jsonResponse({ errors: [{ code: 'PARAMETER_ERROR.INVALID', detail: 'Invalid include' }] }, 400);
     }));
     await expect(listReviewSubmissions({ appId: APP_ID })).rejects.toThrow(/Invalid include/);
+  });
+});
+
+describe('cancelVersionReview', () => {
+  const waiting = (id: string, versionId?: string) => ({
+    id, attributes: { state: 'WAITING_FOR_REVIEW' },
+    relationships: { appStoreVersionForReview: { data: versionId ? { id: versionId } : null } },
+  });
+
+  function mockQueue(queue: unknown, items: unknown = { data: [] }) {
+    const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const { pathname, searchParams } = new URL(url);
+      if (pathname.includes('/appStoreVersions/')) return versionMetaResponse();
+      if (pathname.endsWith('/reviewSubmissions')) {
+        expect(searchParams.get('filter[state]')).toBe('WAITING_FOR_REVIEW');
+        return jsonResponse(queue);
+      }
+      if (pathname.endsWith('/items')) return jsonResponse(items);
+      if (init?.method === 'PATCH') return jsonResponse({ data: { attributes: { state: 'CANCELING' } } });
+      throw new Error(`unexpected request: ${pathname}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH');
+  }
+
+  it.each(['submission', 'item'])('%s 관계에서 지정한 버전을 찾아 그 묶음만 철회한다', async (source) => {
+    const direct = source === 'submission';
+    const patches = mockQueue({
+      data: [waiting('other', 'other-version'), waiting('target', direct ? VERSION_ID : undefined)],
+    }, { data: direct ? [] : [{ id: 'item', relationships: { appStoreVersion: { data: { id: VERSION_ID } } } }] });
+    await expect(cancelVersionReview(VERSION_ID)).resolves.toMatchObject({
+      submissionId: 'target', previousState: 'WAITING_FOR_REVIEW', newState: 'CANCELING', versionId: VERSION_ID,
+    });
+    expect(patches()).toHaveLength(1);
+    const [[url, init]] = patches();
+    expect(String(url)).toMatch(/\/reviewSubmissions\/target$/);
+    expect(JSON.parse(String(init?.body))).toEqual({
+      data: { type: 'reviewSubmissions', id: 'target', attributes: { canceled: true } },
+    });
+  });
+
+  it('이미 해제된 버전 항목은 철회 근거로 쓰지 않는다', async () => {
+    const patches = mockQueue({ data: [waiting('old')] }, {
+      data: [{ id: 'old-item', attributes: { state: 'REMOVED' }, relationships: { appStoreVersion: { data: { id: VERSION_ID } } } }],
+    });
+    await expect(cancelVersionReview(VERSION_ID)).rejects.toThrow(/WAITING_FOR_REVIEW/);
+    expect(patches()).toHaveLength(0);
+  });
+
+  it.each([
+    ['다른 버전', { data: [waiting('other', 'other-version')] }],
+    ['연결 없음', { data: [waiting('empty')] }],
+    ['복수 후보', { data: [waiting('one', VERSION_ID), waiting('two', VERSION_ID)] }],
+    ['목록 일부', { data: [waiting('one', VERSION_ID)], links: { next: 'next' } }],
+    ['전체 건수 불일치', { data: [waiting('one', VERSION_ID)], meta: { paging: { total: 2 } } }],
+    ['심사 중', { data: [{ ...waiting('one', VERSION_ID), attributes: { state: 'IN_REVIEW' } }] }],
+  ] as const)('%s이면 철회 요청을 보내지 않는다', async (_, queue) => {
+    const patches = mockQueue(queue);
+    await expect(cancelVersionReview(VERSION_ID)).rejects.toThrow();
+    expect(patches()).toHaveLength(0);
+  });
+});
+
+describe('재제출 전 거절된 항목 확인', () => {
+  const target = { id: 'stale-item', relationships: { appStoreVersion: { data: { id: VERSION_ID } } } };
+
+  it('항목 추가가 거부된 뒤 이전 제출 조회가 실패하면 다른 묶음을 만들지 않는다', async () => {
+    const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const { pathname, searchParams } = new URL(url);
+      if (pathname.includes('/appStoreVersions/')) return versionMetaResponse();
+      if (pathname.endsWith('/reviewSubmissions') && init?.method === 'GET') {
+        if (searchParams.get('filter[state]') === 'UNRESOLVED_ISSUES') {
+          return jsonResponse({ errors: [{ code: 'PARAMETER_ERROR.INVALID', detail: 'Cannot read submissions' }] }, 400);
+        }
+        return jsonResponse({ data: [{ id: 'draft', attributes: { state: 'READY_FOR_REVIEW' } }] });
+      }
+      if (pathname.endsWith('/draft/items')) return jsonResponse({ data: [] });
+      if (pathname.endsWith('/reviewSubmissionItems')) {
+        return jsonResponse({ errors: [{ code: 'STATE_ERROR.INVALID', detail: 'Cannot attach' }] }, 409);
+      }
+      throw new Error(`unexpected request: ${pathname}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(submitVersionForReview(VERSION_ID)).rejects.toThrow(/Cannot read submissions/);
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method !== 'GET')).toHaveLength(1);
+  });
+
+  it('서버가 항목 해제를 거부하면 재제출하지 않는다', async () => {
+    const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const path = new URL(url).pathname;
+      if (path.includes('/appStoreVersions/')) return versionMetaResponse();
+      if (path.endsWith('/reviewSubmissions') && init?.method === 'GET') {
+        return jsonResponse({ data: [{ id: 'old', attributes: { state: 'UNRESOLVED_ISSUES' } }] });
+      }
+      if (path.endsWith('/old/items')) return jsonResponse({ data: [target] });
+      if (path.endsWith('/reviewSubmissionItems/stale-item')) {
+        return jsonResponse({ data: { id: 'stale-item', attributes: { removed: false } } });
+      }
+      throw new Error(`unexpected request: ${path}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(submitVersionForReview(VERSION_ID)).rejects.toThrow(/stale-item/);
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method !== 'GET')).toHaveLength(1);
+  });
+
+  it.each([
+    ['항목 누락', {}],
+    ['다음 커서 존재', { data: [target], meta: { paging: { nextCursor: 'more' } } }],
+    ['항목 일부', { data: [target], links: { next: 'next' } }],
+  ])('%s이면 다른 묶음의 항목도 해제하지 않는다', async (_, incomplete) => {
+    const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const path = new URL(url).pathname;
+      if (path.includes('/appStoreVersions/')) return versionMetaResponse();
+      if (path.endsWith('/reviewSubmissions') && init?.method === 'GET') {
+        const staleOnly = new URL(url).searchParams.get('filter[state]') === 'UNRESOLVED_ISSUES';
+        const one = { id: 'one', attributes: { state: 'UNRESOLVED_ISSUES' } };
+        return jsonResponse({ data: staleOnly ? [one, { id: 'two', attributes: one.attributes }] : [one] });
+      }
+      if (path.endsWith('/one/items')) return jsonResponse({ data: [target] });
+      if (path.endsWith('/two/items')) return jsonResponse(incomplete);
+      throw new Error(`unexpected request: ${path}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(submitVersionForReview(VERSION_ID)).rejects.toThrow(/data 배열|여러 페이지/);
+    expect(fetchMock.mock.calls.every(([, init]) => init?.method === 'GET')).toBe(true);
   });
 });

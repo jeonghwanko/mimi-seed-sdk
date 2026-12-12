@@ -13,7 +13,7 @@ import {
 } from "#core/project-manifest.js";
 import { readCredentialFileSync } from "#core/credential-read.js";
 import { catalog, t } from "./i18n.js";
-import type { CredSpec, Detected } from "./credentials.js";
+import type { CredSpec, Detected } from "./credential-types.js";
 
 function credDir(home: string): string {
   return path.join(home, ".mimi-seed");

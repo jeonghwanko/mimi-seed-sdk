@@ -14,7 +14,7 @@ set -euo pipefail
 printf 'npm %s\n' "$*" >> "$TRACE"
 case "$1" in
   view)
-    if [ "$SCENARIO" = new ] || [ "$SCENARIO" = missing-new ]; then exit 1; fi
+    if [ "$SCENARIO" = new ] || [ "$SCENARIO" = missing-new ] || [ "$SCENARIO" = delayed ]; then exit 1; fi
     if [ "$SCENARIO" = partial ] && ! grep -q '^npm publish ' "$TRACE"; then exit 1; fi
     echo "$TEST_VERSION"
     ;;
@@ -30,6 +30,12 @@ case "$1" in
     [ "$PWD" != "$PACKAGE_DIR" ]
     [ "${8}" = "--ignore-scripts" ]
     [ -z "${GH_TOKEN+x}${ACTIONS_ID_TOKEN_REQUEST_TOKEN+x}" ]
+    if [ "$SCENARIO" = delayed ]; then
+      # Metadata can appear before the package file. Simulate nine minutes with no real sleeps.
+      waited=$(awk '/^sleep / { total += $2 } END { print total + 0 }' "$TRACE")
+      if [ "$waited" -lt 210 ]; then echo 'npm error code ETARGET' >&2; exit 1; fi
+      if [ "$waited" -lt 540 ]; then echo 'npm error code E404' >&2; exit 1; fi
+    fi
     if [ "$SCENARIO" = missing ] || [ "$SCENARIO" = missing-new ]; then exit 1; fi
     if [ "$SCENARIO" = partial ] && [ "$(grep -c '^npm install ' "$TRACE")" -eq 1 ]; then exit 1; fi
     mkdir -p node_modules/.bin
@@ -55,7 +61,10 @@ cat > "$scratch/bin/gh" <<'MOCK'
 printf 'gh %s\n' "$*" >> "$TRACE"
 [ "$2" = create ] && [ "${GH_TOKEN:-}" = test-token ]
 MOCK
-printf '#!/usr/bin/env bash\nexit 0\n' > "$scratch/bin/sleep"
+cat > "$scratch/bin/sleep" <<'MOCK'
+#!/usr/bin/env bash
+echo "sleep $1" >> "$TRACE"
+MOCK
 # macOS has no coreutils `timeout`; the test does not exercise timeouts, so a pass-through stands in everywhere.
 printf '#!/usr/bin/env bash\nshift\nexec "$@"\n' > "$scratch/bin/timeout"
 chmod +x "$scratch/bin/npm" "$scratch/bin/gh" "$scratch/bin/sleep" "$scratch/bin/timeout"
@@ -79,8 +88,17 @@ run_release new 1.2.4
 [ "$(grep -c '^npm install ' "$TRACE")" -eq 1 ]
 grep -q '^gh release create mcp-server-v1.2.4 ' "$TRACE"
 
+run_release delayed 1.2.4 > "$scratch/delayed.log" 2>&1 || { cat "$scratch/delayed.log"; exit 1; }
+grep -q 'ETARGET' "$scratch/delayed.log"
+grep -q 'E404' "$scratch/delayed.log"
+[ "$(grep -c '^npm publish ' "$TRACE")" -eq 1 ]
+[ "$(grep -c '^bin --version$' "$TRACE")" -eq 1 ]
+[ "$(grep -c '^gh release create ' "$TRACE")" -eq 1 ]
+
 if run_release missing 1.2.3 > "$scratch/missing.log" 2>&1; then exit 1; fi
 [ "$(grep -c '^npm install ' "$TRACE")" -eq 15 ]
+[ "$(grep -c '^sleep ' "$TRACE")" -eq 14 ]
+awk '/^sleep / { total += $2 } END { exit (total > 900) }' "$TRACE"
 if grep -Eq '^(gh|bin|npm publish) ' "$TRACE"; then exit 1; fi
 
 if run_release missing-new 1.2.4 > "$scratch/missing-new.log" 2>&1; then exit 1; fi

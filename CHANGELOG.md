@@ -18,6 +18,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.38.4] - 2026-12-13
+
+### Fixed
+
+- Google requests reject a login that changed after the permission check. An empty profile ID can no
+  longer pick up a concurrent request for the default account.
+- The CLI now reports unknown credentials in the selected language.
+
+- App Store review cancellation now checks that exactly one waiting submission belongs to the requested
+  version and reports cancellation as requested while Apple processes it.
+- App Store resubmission stops before removing review items if it cannot read the full list of unresolved
+  submissions and their items. A failed removal also stops the retry.
+- Telegram approval now checks for cancellation, request expiry and changes to the configured bot, chat or
+  allowed users before letting a tool run. When the last caller cancels, a retry needs fresh approval.
+
+### Tool changes
+
+- none
+
 ## [0.38.3] - 2026-12-13
 
 ### Fixed

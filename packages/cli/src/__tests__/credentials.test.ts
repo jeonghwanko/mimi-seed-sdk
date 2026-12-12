@@ -12,6 +12,8 @@ import {
   isSatisfied,
   missingRequired,
   planSetup,
+  tryCredById,
+  type CredId,
 } from '../credentials.js';
 import { MCP_BINS } from '../mcp-bin.js';
 import { randomBytes } from 'node:crypto';
@@ -315,6 +317,21 @@ describe('missingRequired', () => {
 });
 
 describe('planSetup', () => {
+  it('여러 그룹을 섞어서 선택해도 필수 항목과 같은 우선순위의 등록 순서를 지킨다', () => {
+    const only: CredId[] = ['threads', 'gitlab', 'drive', 'appstore', 'facebook', 'github', 'oauth', 'bigquery'];
+    const plan = planSetup(new Map(), { only, platforms: ['ios'] });
+    expect(plan.map((spec) => spec.id)).toEqual([
+      'oauth', 'appstore', 'bigquery', 'drive', 'github', 'gitlab', 'facebook', 'threads',
+    ]);
+  });
+
+  it('재연결은 플랫폼 필터보다 우선하지만 명시적으로 선택한 범위를 벗어나지 않는다', () => {
+    const plan = planSetup(new Map(), {
+      only: ['appstore', 'github'], reconnect: ['appstore', 'tiktok'], platforms: ['android'],
+    });
+    expect(plan.map((spec) => spec.id)).toEqual(['appstore', 'github']);
+  });
+
   it('이미 연결된 항목은 제외한다 (멱등 — 재실행하면 남은 것만 묻는다)', () => {
     writeCred('tokens.json', { access_token: 'x' });
     const plan = planSetup(detectAll(home));
@@ -372,6 +389,26 @@ describe('planSetup', () => {
 });
 
 describe('레지스트리 불변식', () => {
+  it('등록되지 않은 id 의 오류도 호출 시점의 언어를 따른다', () => {
+    const unknown = 'unknown' as CredId;
+    vi.stubEnv('MIMI_SEED_LANG', 'ko');
+    expect(() => credById(unknown)).toThrow('알 수 없는 자격증명: unknown');
+    vi.stubEnv('MIMI_SEED_LANG', 'en');
+    expect(() => credById(unknown)).toThrow('Unknown credential: unknown');
+  });
+
+  it('그룹별 정의가 빠짐없이 합쳐지고 조회와 탐지에 같은 순서로 쓰인다', () => {
+    const ids = [
+      'mimiseed', 'oauth', 'appstore', 'playstore', 'onestore', 'bigquery', 'drive',
+      'github', 'gitlab', 'jenkins',
+      'googleads', 'youtube', 'facebook', 'instagram', 'threads', 'tiktok', 'anthropic',
+    ] as const satisfies readonly CredId[];
+    expect(CREDENTIALS.map((spec) => spec.id)).toEqual(ids);
+    expect([...detectAll(home, home).keys()]).toEqual(ids);
+    for (const spec of CREDENTIALS) expect(credById(spec.id)).toBe(spec);
+    expect(tryCredById('unknown')).toBeUndefined();
+  });
+
   it('id 가 유일하다', () => {
     const ids = CREDENTIALS.map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);

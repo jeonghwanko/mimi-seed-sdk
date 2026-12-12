@@ -1,6 +1,6 @@
 {
   "name": "@yoonion/mimi-seed-mcp",
-  "version": "0.38.3",
+  "version": "0.38.4",
   "description": "Mimi Seed MCP server — Firebase + AdMob + Google Play + App Store management for Claude Code / Codex / Cursor / any MCP client.",
   "type": "module",
   "imports": {
@@ -45,7 +45,7 @@
     "prepublishOnly": "node ../../scripts/sync-agent-guide.mjs --check && npm run build",
     "prepack": "node ../../scripts/shrinkwrap.mjs write .",
     "postpack": "node ../../scripts/shrinkwrap.mjs clean .",
-    "lint": "eslint . ../core",
+    "lint": "eslint . && eslint ../core",
     "coverage": "vitest run --coverage"
   },
   "keywords": [

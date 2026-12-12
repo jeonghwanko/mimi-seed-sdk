@@ -80,10 +80,12 @@ and `review.ts`'s sentiment-matching keywords (translating those would break the
 
 ### The credential registry — one list, three consumers
 
-`cli/src/credentials.ts` owns the **single credential registry** used by `doctor`, `auth status --all`, and
-`setup`. Each `CredSpec` pairs a `detect()` function with its `fix` command, `obtain` steps, and `docsAnchor`
-into [`../credentials.md`](../credentials.md). The registry also determines which credentials a project
-requires and the order in which setup offers them.
+`cli/src/credentials.ts` assembles the **single credential registry** used by `doctor`, `auth status --all`,
+and `setup`. It combines `credential-core.ts`, `credential-ci.ts`, and `credential-marketing.ts` in display
+order. Each entry follows `CredSpec` in `credential-types.ts` and pairs a local check with its recovery
+command, setup instructions, and link into [`../credentials.md`](../credentials.md).
+`credential-plan.ts` evaluates fallback credentials, required services, and the setup wizard's order and
+reconnection rules.
 
 `cli/src/credential-detection.ts` implements the individual checks using local files and environment
 variables. It also distinguishes missing, locked, and damaged files so the status table and recovery

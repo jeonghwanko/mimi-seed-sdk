@@ -56,6 +56,27 @@ import { OAUTH_CALLBACK_HOSTS, OAUTH_CALLBACK_PORT, OAUTH_REDIRECT_URI, startAut
 beforeEach(() => { h.servers = []; });
 
 describe('OAuth 콜백 서버 바인딩', () => {
+  it('로그인 교체 시 이전 타이머와 리스너를 정리하고 새 로그인만 타임아웃된다', async () => {
+    vi.useFakeTimers();
+    try {
+      const first = startAuth('example-client', 'example-secret', { timeoutMs: 1000 });
+      const replaced = expect(first.wait).rejects.toBeInstanceOf(Error);
+      const second = startAuth('example-client', 'example-secret', { timeoutMs: 2000 });
+      await replaced;
+      expect(vi.getTimerCount()).toBe(1);
+      expect(h.servers.slice(0, 2).every((server) => server.closed)).toBe(true);
+      vi.advanceTimersByTime(1000);
+      expect(h.servers.slice(2).every((server) => server.listening)).toBe(true);
+      const timeout = expect(second.wait).rejects.toBeInstanceOf(Error);
+      vi.advanceTimersByTime(1000);
+      await timeout;
+      expect(h.servers.every((server) => server.closed)).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('redirect URI 는 Google 에 등록된 localhost:9876 그대로다', () => {
     expect(OAUTH_REDIRECT_URI).toBe('http://localhost:9876/callback');
   });

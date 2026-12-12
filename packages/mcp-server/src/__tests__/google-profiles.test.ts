@@ -1,6 +1,6 @@
 import { once } from 'node:events';
 import type { ReadStream } from 'node:fs';
-import { mkdtempSync, rmSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, readFileSync, existsSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
@@ -109,6 +109,38 @@ describe('OAuth callback error page', () => {
 });
 
 describe('Google account/channel profiles', () => {
+  it('기본 로그인만 이전 저장 경로를 읽고 새 파일이 있으면 손상돼도 이전 계정으로 돌아가지 않는다', () => {
+    const legacy = path.join(h.home, '.preseed', 'tokens.json');
+    const current = path.join(h.home, '.mimi-seed', 'tokens.json');
+    mkdirSync(path.dirname(legacy), { recursive: true });
+    writeFileSync(legacy, JSON.stringify(h.tokenResponse));
+    expect(auth.googleTokenFilePath()).toBe(legacy);
+    expect(auth.getStoredTokens()?.access_token).toBe('example-access');
+    expect(auth.getTokensLastRefreshMs()).toBe(statSync(legacy).mtimeMs);
+    expect(auth.getStoredTokens('channel-a')).toBeNull();
+    expect(auth.getTokensLastRefreshMs('channel-a')).toBeNull();
+
+    mkdirSync(path.dirname(current), { recursive: true });
+    writeFileSync(current, '{');
+    expect(auth.googleTokenFilePath()).toBe(current);
+    expect(auth.getStoredTokens()).toBeNull();
+    expect(auth.getTokensLastRefreshMs()).toBe(statSync(current).mtimeMs);
+  });
+
+  it('이전 로그인 완료를 기다리던 중 새 로그인으로 교체하면 이전 응답은 저장되지 않는다', async () => {
+    const first = auth.startAuth('example-client', 'example-secret', { profile: 'channel-a' });
+    const rejected = expect(first.wait).rejects.toBeInstanceOf(Error);
+    const lateCallback = callback(first.url);
+    h.tokenResponse = { ...h.tokenResponse, refresh_token: 'example-replacement' };
+    await login('channel-b', channelA);
+    await rejected;
+    await lateCallback;
+    expect(auth.getGoogleAuthAttempt('channel-a')?.status).toBe('failed');
+    expect(auth.getStoredTokens('channel-a')).toBeNull();
+    expect(auth.getGoogleAuthAttempt('channel-b')?.status).toBe('succeeded');
+    expect(auth.getStoredTokens('channel-b')?.refresh_token).toBe('example-replacement');
+  });
+
   it('a new profile reuses the default login\'s OAuth client, and its own saved client wins', async () => {
     // Built at runtime: the plugin scanner rejects secret-shaped literals, test fixtures included.
     const defaultClient = { clientId: 'default-client', clientSecret: ['default', 'value'].join('-') };
@@ -153,6 +185,13 @@ describe('Google account/channel profiles', () => {
     await login();
     const { requireAuth } = await import('../helpers.js');
     await expect(requireAuth(undefined, 'missing')).rejects.toThrow();
+  });
+
+  it('기본 계정 조회가 진행 중이어도 빈 프로필 ID는 기본 계정을 공유하지 않는다', async () => {
+    await login();
+    const active = auth.ensureFreshAccessToken();
+    await expect(auth.ensureFreshAccessToken(undefined, '')).rejects.toThrow('Invalid Google profile');
+    expect((await active).status).toBe('fresh');
   });
 
   it('계정별로 저장하고 기본 로그인으로 폴백하지 않으며 공개 목록에는 비밀값이 없다', async () => {
@@ -225,6 +264,21 @@ describe('Google account/channel profiles', () => {
     expect((await auth.ensureFreshAccessToken(undefined, 'channel-b')).status).toBe('refreshed');
     expect(auth.getStoredTokens('channel-b')?.youtubeChannel?.id).toBe(channelB);
     expect(auth.getStoredTokens('channel-a')?.access_token).toBe('example-access');
+  });
+
+  it.each([undefined, 'channel-a'])('갱신 도중 교체된 로그인(%s)에 이전 응답을 저장하지 않는다', async (profile) => {
+    h.tokenResponse = { ...h.tokenResponse, expiry_date: 1 };
+    await login(profile);
+    h.refresh.mockImplementationOnce(async () => {
+      h.tokenResponse = { ...h.tokenResponse, refresh_token: 'example-new-grant', expiry_date: Date.now() + 3600_000 };
+      await login(profile);
+      return { credentials: { access_token: 'example-stale-response' } };
+    });
+    expect((await auth.ensureFreshAccessToken(undefined, profile)).status).toBe('expired_refresh_failed');
+    expect(auth.getStoredTokens(profile)).toMatchObject({
+      access_token: 'example-access', refresh_token: 'example-new-grant',
+    });
+    expect((await auth.ensureFreshAccessToken(undefined, profile)).status).toBe('fresh');
   });
 
   it('동시에 들어온 갱신 요청은 refresh 를 한 번만 수행하고 결과를 공유한다', async () => {

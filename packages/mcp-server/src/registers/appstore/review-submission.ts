@@ -18,8 +18,8 @@ const M = catalog(
     checkCount: '제출 전 항목 수를 확인할 것 — 첫 심사라면 상품들이 함께 들어 있어야 한다.',
     submitted: (versionId: string, state: string, json: string) =>
       `✅ 버전 ${versionId} 심사 제출 완료 (state: ${state}). App Store Connect에서 진행 상태 확인 가능.\n\n${json}`,
-    cancelled: `✅ 심사 철회 완료`,
-    backToPrepare: (versionId: string) => `  버전 ${versionId}이(가) PREPARE_FOR_SUBMISSION 상태로 복귀됨.`,
+    cancelled: `✅ 심사 철회 요청 접수`,
+    backToPrepare: (versionId: string) => `  버전 ${versionId}이(가) PREPARE_FOR_SUBMISSION 상태로 돌아온 뒤 수정해줘.`,
     canResubmit: `  메타데이터/빌드 수정 후 appstore_submit_for_review로 재제출 가능.`,
   },
   {
@@ -30,8 +30,8 @@ const M = catalog(
     checkCount: 'Check the item count before submitting — for a first review, the products must be in it too.',
     submitted: (versionId: string, state: string, json: string) =>
       `✅ Version ${versionId} submitted for review (state: ${state}). You can check progress in App Store Connect.\n\n${json}`,
-    cancelled: `✅ Review submission cancelled`,
-    backToPrepare: (versionId: string) => `  Version ${versionId} returned to PREPARE_FOR_SUBMISSION.`,
+    cancelled: `✅ Review cancellation requested`,
+    backToPrepare: (versionId: string) => `  Wait for version ${versionId} to return to PREPARE_FOR_SUBMISSION before editing.`,
     canResubmit: `  After fixing the metadata/build, you can resubmit with appstore_submit_for_review.`,
   },
 );
