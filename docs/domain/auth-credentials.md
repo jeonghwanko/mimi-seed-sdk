@@ -41,7 +41,7 @@ All under `~/.mimi-seed/` (legacy `~/.preseed/` is still read as a fallback):
 | `keys/<sa-localpart>-<keyId>.json` | Service-account keys minted by `iam_create_key` (`0600`). The tool returns the **path only**; `playstore_register_service_account` / `playstore_verify_service_account` (`serviceAccountJsonPath`) and `jenkins_upload_playstore_sa` (`service_account_json_path`) read files **inside this directory only** (realpath containment, `lib/path-containment.ts`), through the core reader — encrypted when encryption is on | `iam/key-files.ts` |
 | `keystores/<app>-<timestamp>/upload.jks` + `signing.json` | Upload keystore and its alias / store / key passwords from `android_generate_keystore` (`0600`). The tool returns paths only; `jenkins_upload_keystore` (`keystore_path`) and `jenkins_create_credential` (`secret_file` + `secret_field`) read files inside `keystores/` only. `signing.json` is read through the core reader and encrypted when encryption is on; `upload.jks` always stays plaintext (Gradle reads it) | `android/keystore-store.ts` |
 | `config.json` | CLI ↔ remote-MCP config (PAT prefix + endpoint) | `mimi-seed init` (`cli/src/config.ts`) |
-| `credentials.json` | The Google **OAuth client** (`clientId` / `clientSecret`) that mints `tokens.json` — a bring-your-own client via `MIMI_SEED_GOOGLE_CLIENT_ID`/`_SECRET`, otherwise reused from disk or fetched from an explicitly configured console. Written `0600` | `auth/google-auth.ts:saveCredentials` |
+| `credentials.json` | The Google **OAuth client** (`clientId` / `clientSecret`) that mints `tokens.json` — a bring-your-own client via `MIMI_SEED_GOOGLE_CLIENT_ID`/`_SECRET`, otherwise reused from disk or fetched from an explicitly configured console. Written `0600` | `auth/google-token-store.ts:saveCredentials` |
 | `settings.json` | **Not a credential** — user preference (`{ lang }`), deliberately separate so logout/re-auth never resets it. Read by both packages through the one rule in `core/src/lang.ts`; written only by the CLI (`cli/src/settings.ts`) | `mimi-seed lang` / the setup wizard's first prompt |
 
 > Treat every file above as a secret. They are plaintext `0600` by default. Encryption at rest with an OS-held key
@@ -117,7 +117,7 @@ mapping is `mcp-server/src/auth/scopes.ts` (`AUTH_DOMAINS`: `firebase`, `gcp`, `
   `firebase` domain alone cannot create projects (Cloud Resource Manager) or enable services (Service
   Usage) — those tools pre-flight `cloud-platform` and point at `gcp`.
 - The login binds the authorization code with **PKCE (S256)** on top of `state` (`createPkcePair()` in
-  `auth/google-auth.ts`). An installed app's client secret is effectively public (anyone can fetch it at login),
+  `auth/google-login.ts`). An installed app's client secret is effectively public (anyone can fetch it at login),
   so without PKCE a code intercepted on the loopback callback (another local process grabbing the port first, a
   browser extension or history reading the redirect URL) could be exchanged for a refresh token. The verifier
   lives only in the logging-in process's memory. `oauth-pkce.test.ts` pins it — don't drop it when touching
@@ -197,8 +197,20 @@ second call with `confirm=true`.
 
 The standalone YouTube app uses its own web OAuth client. It never reads stored Google profiles.
 
+The CLI and MCP tools import Google authentication through `auth/google-auth.ts`. The implementation
+lives in the following modules under `auth/`.
+
+| Module | Responsibility |
+|---|---|
+| `google-login.ts` | Start or replace a login, exchange the authorization code, and verify the selected channel |
+| `google-loopback.ts` | Bind the local callback listeners and close them together with their timeout |
+| `google-token-store.ts` | Resolve paths, read profiles, and persist credentials and tokens |
+| `google-oauth-client.ts` | Create clients and handle automatic token updates |
+| `google-refresh.ts` | Check expiry and share concurrent refresh requests for the same profile and margin |
+| `google-account.ts` | Resolve and cache the account email for display |
+
 Named grants live in `google-profiles/<profile>.json` (lowercase letters/digits/underscore/hyphen, 1–64 chars).
-`auth/google-auth.ts` is the sole writer: OAuth client credentials, tokens, and verified channel metadata
+`auth/google-token-store.ts` is the sole writer. OAuth client credentials, tokens, and verified channel metadata
 commit together with `writeCredentialJson`. A denied/mismatched login leaves the old grant intact. Default
 `tokens.json` / `credentials.json` and their legacy fallback remain for callers that omit `profile`; named
 profiles never use that fallback. Fresh login scopes come from Google's response, never another account's

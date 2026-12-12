@@ -19,7 +19,7 @@ let cached: { base: string; client: { clientId: string; clientSecret: string } }
 
 /**
  * OAuth client id/secret 해석: env → 저장된 프로필 → 명시한 팀 콘솔.
- * (디스크 캐시(credentials.json) 우선 순위는 호출자 — google-auth.ts
+ * (디스크 캐시(credentials.json) 우선 순위는 호출자 — google-refresh.ts
  * ensureFreshAccessToken — 가 처리하며, 원격 조회 성공 시 디스크에 저장한다.)
  *
  * 모든 실패는 message 에 'mcp-auth-config' 를 포함해 던진다 —

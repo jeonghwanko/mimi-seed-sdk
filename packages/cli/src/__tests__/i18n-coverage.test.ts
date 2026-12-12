@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 import { HANGUL, hangulLiterals, koBlockRanges, stripComments } from '#core/i18n-scan.js';
 
 // i18n 커버리지 가드.
@@ -52,23 +53,34 @@ function allowedRanges(code: string): Array<[number, number]> {
   return ranges;
 }
 
+// 자격증명 명세는 label, note, obtain 마다 { ko, en } 을 둔다. 파일 전체를 예외로 두면
+// 영문 안내나 복구 명령에 섞인 한국어까지 놓치므로 ko 값의 범위만 허용한다.
+function credentialKoRanges(name: string, code: string): Array<[number, number]> {
+  if (!/^credential-(core|ci|marketing)\.ts$/.test(name)) return [];
+  const file = ts.createSourceFile(name, code, ts.ScriptTarget.Latest);
+  const ranges: Array<[number, number]> = [];
+  function visit(node: ts.Node): void {
+    if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && node.name.text === 'ko') {
+      ranges.push([node.initializer.getStart(file), node.initializer.end]);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(file);
+  return ranges;
+}
+
 /** 리터럴의 한글이 언어 이름("한국어")뿐인가. */
 function onlyLanguageName(text: string): boolean {
   return text.replace(/한국어/g, '').match(HANGUL) === null;
 }
 
 describe('i18n 커버리지 — 카탈로그 밖에 한국어 출력이 없다', () => {
-  // credentials.ts 는 `label: { ko: "...", en: "..." }` 구조라 위 블록 매칭이 안 맞는다.
-  // 그쪽은 i18n.test.ts 가 "en 에 한글이 없다"로 이미 강제한다.
-  const EXEMPT = new Set(['credentials.ts']);
-
   for (const file of sourceFiles()) {
     const name = path.basename(file);
-    if (EXEMPT.has(name)) continue;
 
     it(`${name} — 한국어 리터럴은 ko 카탈로그 안에만`, () => {
       const code = stripComments(fs.readFileSync(file, 'utf8'));
-      const ranges = [...koBlockRanges(code), ...allowedRanges(code)];
+      const ranges = [...koBlockRanges(code), ...allowedRanges(code), ...credentialKoRanges(name, code)];
       const inKo = (i: number) => ranges.some(([s, e]) => i >= s && i < e);
 
       const stray = hangulLiterals(code)

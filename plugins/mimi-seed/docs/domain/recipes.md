@@ -14,7 +14,7 @@
 | A tool's name, description, zod schema, thin handler | `mcp-server/src/registers/<domain>.ts` | `server.ts` / `index.ts` |
 | Wiring a **new** register module into the server | `mcp-server/src/server.ts` (`buildServer`); a social domain → `mcp-server/src/social-server.ts` (`buildSocialServer`) | `mcp-server/src/index.ts` (stdio entry only) |
 | A credential's *writer* + validation | the `mcp-server` setup bin that owns it | a second writer in the CLI ([[pitfalls]] §12) |
-| A credential's detection and recovery guidance | `cli/src/credential-detection.ts` for checks, `cli/src/credentials.ts` for the `CredSpec` | ad-hoc `fs` checks in `doctor` / `setup` |
+| A credential's detection and recovery guidance | `cli/src/credential-detection.ts` for checks, the matching `credential-<group>.ts` for the `CredSpec` (§2) | ad-hoc `fs` checks in `doctor` / `setup` |
 | A CLI command's behavior | `cli/src/<command>.ts` | `cli/src/index.ts` (router only) |
 | User-facing Korean/English text | a `catalog(ko, en)` in the file that prints it | a bare string literal ([[cli-deploy]]) |
 | A shared onboarding string | `cli/src/i18n.ts` `t()` | duplicated per command |
@@ -103,9 +103,10 @@ batch, no hard-coded counts in prose, no deprecated alias or recently removed to
    **before** saving, write with safe permissions, and merge rather than overwrite a shared file.
 3. **Two entry points, one contract** — add the bin to `mcp-server/package.json` `bin` **and** to the
    `SUBCOMMANDS` map in `mcp-server/src/index.ts`. The CLI shells out by bin name ([[architecture]]).
-4. **Registry** — implement the local file or environment check in `cli/src/credential-detection.ts`.
-   Wire it to `detect` in a `CredSpec` in `cli/src/credentials.ts` alongside the `fix` command, `obtain` steps,
-   and `docsAnchor`. Keep detection offline. `doctor`, `auth status --all`, and `setup` all read this one list.
+4. **Registry** — add the ID to `CredId` in `cli/src/credential-types.ts` and implement the offline check
+   in `credential-detection.ts`. Add the `CredSpec` to `credential-core.ts`, `credential-ci.ts`, or
+   `credential-marketing.ts` with its `detect`, `fix`, `obtain`, and `docsAnchor`. Update the expected display
+   order in `credentials.test.ts`. The three commands share the list assembled in `credentials.ts`.
 5. **User docs** — `docs/credentials.md` + `docs/credentials.ko.md`: a section whose anchor **equals** the
    `docsAnchor` (the wizard deep-links to it, so the anchor is an API).
 6. **New `AuthErrorCode`?** add a recovery entry to `docs/troubleshooting.md` **and** `.ko`.
@@ -239,6 +240,6 @@ copy plus a parity test. The why and the build wiring are in [[architecture]] "S
    drift map in [[_index]]; add the module to the table in [[architecture]].
 
 **Guards:** `core-boundary.test.ts` (imports, no `fetch`, `#core/…` only, mcp-server `imports` + build wiring) ·
-both packages' typecheck · mcp-server's `tsc -p ../core` and `eslint . ../core`.
+both packages' typecheck · mcp-server's `tsc -p ../core` and `npm run lint` (server followed by core).
 **Verify:** **both** packages — `npm run build && npm test` in `packages/mcp-server` **and** `packages/cli`. Then
 check `npm pack --dry-run` in mcp-server lists the file under `dist/core/`.

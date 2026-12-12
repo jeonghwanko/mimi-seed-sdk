@@ -95,6 +95,13 @@ register files stay thin and no tool can opt out by accident:
 | Deprecated aliases | top-level `deprecated: { old: new }` | the old name is registered with the canonical schema and handler, description prefixed `[DEPRECATED — use <new>; removed in the next minor release]`; it stays in its domain's `tools` so counts stay coherent |
 | Inventory | `domains.<d>.tools` | an unknown name **throws** — the manifest is the complete list |
 
+In Telegram mode, `lib/human-approval.ts` dispatches to `lib/telegram-approval.ts`. Both channels share the
+call key and decline cooldown in `lib/approval-call.ts`. The Telegram entry point checks cancellation,
+expiry and the active configuration before consuming an approval. Under `lib/`, `telegram-config.ts` reads
+settings, `telegram-messages.ts` formats localized prompts and `telegram-api.ts` calls the Bot API.
+`telegram-state.ts` tracks requests per server and configuration. `telegram-poll.ts` validates button
+presses and coordinates with other processes through `telegram-relay.ts`.
+
 Why a registrar instead of editing 200+ call sites: the classification has one owner (the manifest, mirrored
 by the catalog's **W**/**D** markers and test-enforced), and a new destructive tool is guarded the moment it is
 classified — nobody has to remember to hand-write a preview branch.
@@ -252,9 +259,10 @@ never `npm install`ed, and has no build of its own.
   `tsconfig.build.json` / `tsconfig.core.json`. Both `vitest.config.ts` files do the same mapping with a
   `resolve.alias`.
 - **Checked where it is consumed.** Each package's typecheck covers the core files it imports; mcp-server's
-  `npm test` additionally typechecks all of core (`tsc -p ../core`) and lints it (`eslint . ../core` — core's
-  `eslint.config.js` borrows mcp-server's config and toolchain). Core has no tests or `node_modules` of its own:
-  the tests for a core module stay in the package that has always tested it, importing `#core/…`.
+  `npm test` additionally typechecks all of core (`tsc -p ../core`) and lints it. The server and core run ESLint
+  in separate processes to free the server's TypeScript program before loading core's. Core's `eslint.config.js`
+  borrows mcp-server's config and toolchain. Core has no tests or `node_modules` of its own. Tests for a core
+  module stay in the consuming package and import `#core/…`.
 
 **Why this shape and not another.** A published `@mimi-seed/core` package would add a third release to
 coordinate for code nobody installs directly. An npm workspace would change how both packages install and lock.

@@ -48,7 +48,7 @@ Missing audio language does not prove a no-speech selection. Users should verify
 Tools resolve credentials through shared gates, not ad hoc file reads:
 
 - `requireAuth(requiredScope?, profile?)` — ensures a fresh Google OAuth token (delegates to
-  `auth/google-auth.ts:ensureFreshAccessToken`).
+  `ensureFreshAccessToken` in `auth/google-refresh.ts`, exported through `auth/google-auth.ts`).
 - `requirePlayStoreAuth(packageName?)` / `requireServiceAccountJson(packageName?)` — resolve the **per-package**
   Play service account (falls back to the default). See [[auth-credentials]].
 - `requireAppStoreCreds()` — loads ASC key material for the JWT minter.
@@ -217,9 +217,12 @@ completed release alongside it makes Google reject the edit. Non-completed updat
 releases. Both paths return `changesNotSentForReview`; a committed edit with this flag still needs
 review submission in Play Console and must not be reported as queued for review.
 
-App Store review item discovery must read the version relationship and propagate read failures.
-An existing item is reused instead of posted twice. Submission confirmation remains separate from
-the read-only preview; a repeated call must inspect the existing submission before mutating it.
+App Store version submission and cancellation run through `appstore/review-submission.ts`. Keep
+`review-preview.ts` read-only. Before a change, `review-discovery.ts` checks version relationships
+and rejects incomplete lists. Cancellation requires one waiting submission linked to the requested
+version. During recovery, read all unresolved items before detaching any. `review-items.ts` owns item
+reads and writes. Reuse an existing version attachment on retry. Product submissions use their
+own endpoints in `review-product-submission.ts`.
 
 App Store release status and review previews request related data with the version. Match included
 resources to that version's linkage before using them. Read the same version's relationship endpoints

@@ -37,7 +37,7 @@ on_npm() {
 }
 
 verify_npm_install() (
-  local scratch bin installed_version attempt
+  local scratch bin installed_version attempt delay
   scratch=$(mktemp -d) || exit 1
   trap 'rm -rf -- "$scratch"' EXIT
   cd "$scratch" || exit 1
@@ -74,7 +74,16 @@ verify_npm_install() (
       echo "✓ installed $NAME@$VERSION and verified --version"
       exit 0
     fi
-    if [ "$attempt" -lt 15 ]; then sleep 30; fi
+    # A tarball 404 has outlasted seven minutes after a successful publish.
+    # Keep 15 install attempts and spread the waits over 15 minutes (4×30 + 4×60 + 6×90).
+    if (( attempt < 15 )); then
+      if (( attempt <= 4 )); then delay=30
+      elif (( attempt <= 8 )); then delay=60
+      else delay=90
+      fi
+      echo "→ retrying installation of $NAME@$VERSION in ${delay}s"
+      sleep "$delay"
+    fi
   done
   echo "::error::Could not install $NAME@$VERSION from $REGISTRY" >&2
   exit 1

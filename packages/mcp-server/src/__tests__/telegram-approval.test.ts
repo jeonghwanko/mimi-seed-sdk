@@ -49,7 +49,7 @@ interface Sent { body: Body; messageId: number }
 interface Update { update_id: number; callback_query?: unknown }
 type Press = { verb: 'a' | 'd'; userId?: number; chatId?: number };
 
-function fakeTelegram(opts: { autoPress?: Press } = {}) {
+function fakeTelegram(opts: { autoPress?: Press; onAnswer?: () => void } = {}) {
   const calls: Array<{ method: string; body: Body; url: string }> = [];
   const sent: Sent[] = [];
   const queue: Update[] = [];
@@ -79,6 +79,7 @@ function fakeTelegram(opts: { autoPress?: Press } = {}) {
     calls.push({ method, body, url });
     if (rejectWith) throw rejectWith;
     if (method === 'getUpdates') beforeGetUpdates?.();
+    if (method === 'answerCallbackQuery') opts.onAnswer?.();
     if (failWith && method === 'getUpdates') {
       return new Response(JSON.stringify({ ok: false, error_code: failWith.code, description: failWith.description }), { status: failWith.status });
     }
@@ -329,7 +330,82 @@ describe('텔레그램 승인 — 흐름', () => {
   });
 });
 
+const callFor = (id: string) => ({
+  name: 'store_delete', title: 'Store delete', args: { id, confirm: true }, argLines: [`  id: "${id}"`], truncated: false,
+});
+
 describe('텔레그램 승인 — 실패', () => {
+  it('이미 취소된 호출은 요청을 보내지 않는다', async () => {
+    const tg = fakeTelegram();
+    const server = new McpServer({ name: 'tg-cancel', version: '0.0.0' });
+    const result = await requestTelegramApproval(server, callFor('example'), { env: baseEnv(), signal: AbortSignal.abort() });
+    expect(result?.isError).toBe(true);
+    expect(tg.calls).toHaveLength(0);
+  });
+
+  it('응답을 기다리다 취소된 호출은 같은 시점에 승인 버튼이 눌려도 실행되지 않는다', async () => {
+    const tg = fakeTelegram({ autoPress: { verb: 'a' } });
+    const controller = new AbortController();
+    tg.onGetUpdates(() => controller.abort());
+    const server = new McpServer({ name: 'tg-cancel', version: '0.0.0' });
+    const env = baseEnv();
+    const result = await requestTelegramApproval(server, callFor('example'), { env, signal: controller.signal });
+    expect(result?.isError).toBe(true);
+    await requestTelegramApproval(server, callFor('example'), { env });
+    expect(tg.sent).toHaveLength(2);
+  });
+
+  it('단독 대기 취소 뒤에 누른 승인으로 다음 호출을 실행하지 않는다', async () => {
+    const tg = fakeTelegram();
+    const controller = new AbortController();
+    tg.onGetUpdates(() => controller.abort());
+    const server = new McpServer({ name: 'tg-late', version: '0.0.0' });
+    const env = baseEnv();
+    await requestTelegramApproval(server, callFor('example'), { env, signal: controller.signal });
+    tg.press({ verb: 'a' });
+    const retry = await requestTelegramApproval(server, callFor('example'), { env });
+    expect(retry?.isError).toBe(true);
+    expect(tg.sent).toHaveLength(2);
+  });
+
+  it('응답 처리 도중 만료된 승인은 실행되지 않고 다음 호출은 새로 묻는다', async () => {
+    let time = Date.now();
+    const tg = fakeTelegram({ autoPress: { verb: 'a' }, onAnswer: () => { time += TELEGRAM_REQUEST_TTL_MS; } });
+    const server = new McpServer({ name: 'tg-expiry', version: '0.0.0' });
+    const options = { env: baseEnv(), now: () => time };
+    const result = await requestTelegramApproval(server, callFor('example'), options);
+    expect(result?.isError).toBe(true);
+    await requestTelegramApproval(server, callFor('example'), options);
+    expect(tg.sent).toHaveLength(2);
+  });
+
+  it('승인 처리 도중 승인자가 바뀌면 설정을 되돌려도 이전 승인을 쓸 수 없다', async () => {
+    const env = baseEnv();
+    const tg = fakeTelegram({
+      autoPress: { verb: 'a' },
+      onAnswer: () => { env.MIMI_SEED_APPROVAL_TELEGRAM_USER_IDS = String(OWNER + 1); },
+    });
+    const server = new McpServer({ name: 'tg-config', version: '0.0.0' });
+    const result = await requestTelegramApproval(server, callFor('example'), { env });
+    expect(result?.isError).toBe(true);
+    env.MIMI_SEED_APPROVAL_TELEGRAM_USER_IDS = String(OWNER);
+    await requestTelegramApproval(server, callFor('example'), { env });
+    expect(tg.sent).toHaveLength(2);
+  });
+
+  it('다른 호출을 기다리며 받은 승인은 승인자 설정이 바뀌면 쓸 수 없다', async () => {
+    const tg = fakeTelegram();
+    const server = new McpServer({ name: 'tg-config', version: '0.0.0' });
+    const env = baseEnv();
+    await requestTelegramApproval(server, callFor('first'), { env });
+    tg.press({ verb: 'a' });
+    await requestTelegramApproval(server, callFor('second'), { env });
+    env.MIMI_SEED_APPROVAL_TELEGRAM_USER_IDS = String(OWNER + 1);
+    const result = await requestTelegramApproval(server, callFor('first'), { env });
+    expect(result?.isError).toBe(true);
+    expect(tg.sent).toHaveLength(3);
+  });
+
   it('409(같은 토큰을 다른 프로세스가 사용) → 원인을 알려 주고 실행하지 않는다', async () => {
     const tg = fakeTelegram();
     tg.failGetUpdates({ status: 409, code: 409, description: 'Conflict: terminated by other getUpdates request' });
@@ -375,9 +451,6 @@ describe('텔레그램 승인 — 실패', () => {
 
 describe('텔레그램 승인 — 봇 하나를 여러 서버가 함께 쓴다', () => {
   // 서로 다른 McpServer = 서로 다른 상태. 같은 상태 폴더를 쓰면 같은 PC 의 두 mimi-seed 프로세스와 같다.
-  const callFor = (id: string) => ({
-    name: 'store_delete', title: 'Store delete', args: { id, confirm: true }, argLines: [`  id: "${id}"`], truncated: false,
-  });
   const pending = /^⏳/;
   const text = (r: Awaited<ReturnType<typeof requestTelegramApproval>>) => (r?.content[0] as { text: string } | undefined)?.text;
   const requestIdOf = (msg: Sent) => msg.body.reply_markup!.inline_keyboard[0][0].callback_data.slice(2);
