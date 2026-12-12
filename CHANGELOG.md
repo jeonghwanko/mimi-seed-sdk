@@ -18,6 +18,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.38.6] - 2026-12-13
+
+### Fixed
+
+- Concurrent tool calls keep separate audit outcomes when a client reuses a request context.
+- Video clip generation detects repeated requests within a batch before sending it. A timeout or a lost
+  response keeps the request pending. After generation succeeds, a delivery failure no longer makes the
+  same clip eligible for another paid submission without explicit resubmission.
+- Market lookups match the requested app or bundle ID. Watch checks refuse to overwrite a baseline for
+  another app or country, or to advance it after a malformed review feed.
+
+### Tool changes
+
+- none
+
 ## [0.38.5] - 2026-12-13
 
 ### Fixed

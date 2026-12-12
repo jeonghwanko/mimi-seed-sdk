@@ -150,12 +150,21 @@ record before the POST. The reservation remains in place for pending, published,
 state unchanged, and a published record stays published. Reconcile through
 `tiktok_business_get_publish_status` or the owned account before retrying.
 
-fal clip generation (`video/clips.ts`) is the same shape without an idempotency key: the job record is written
-before the POST, a 5xx or network failure leaves it `pending`, and an identical request is refused until the user
-passes `resubmit`. A 4xx is final (nothing was queued) and marks the job failed. Both ElevenLabs and fal calls use
+For fal clip generation, `video/clip-plan.ts` checks previous jobs and duplicates within a batch.
+`video/clips.ts` writes the job through `clip-jobs.ts` before sending the POST once. A timeout, 5xx or lost
+response leaves the job `pending`. A definite rejection marks it failed. Both ElevenLabs and fal calls use
 `redirect: 'error'` so a key never follows a redirect, and fal status/result calls go only to the
 `https://queue.fal.run` URLs fal returned. fal reports a failed or cancelled request as `COMPLETED` plus `error`,
-and keeps results only minutes to an hour, so the output URL is saved before the download.
+and keeps results only minutes to an hour. `clip-status.ts` saves generation completion before retrieving
+the result and saves the output URL before `clip-download.ts` downloads it without the API key. A delivery
+failure after successful generation still blocks duplicate submission unless the user requests a resubmission.
+
+## App Store public data
+
+`market/tools.ts` coordinates the watch operation. `market/apps.ts` matches the requested app or bundle ID
+in the lookup response. `market/reviews.ts` reads and deduplicates review pages. Both use `market/client.ts`.
+`market/baseline.ts` validates the stored country and app ID and compares snapshots. An unreadable review
+page prevents saving a new baseline so the next check can still report missed reviews.
 
 ## Google Ads reporting compatibility
 

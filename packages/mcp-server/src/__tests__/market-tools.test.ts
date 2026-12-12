@@ -116,6 +116,15 @@ afterEach(() => {
 });
 
 describe('lookup / search', () => {
+  it('조회 결과가 여러 개면 요청한 앱 ID 또는 번들 ID와 일치하는 행만 고른다', async () => {
+    const other = { ...APP, trackId: 1000000002, bundleId: 'com.example.other' };
+    const rows = { results: [other, APP] };
+    fetchMock.mockResolvedValueOnce(json(rows)).mockResolvedValueOnce(json(rows));
+    expect((await lookupApp({ appId: '1000000001', country: 'us' })).bundleId).toBe(APP.bundleId);
+    expect((await lookupApp({ bundleId: APP.bundleId, country: 'us' })).appId).toBe(APP.trackId);
+    await expect(lookupApp({ appId: '1000000002', country: 'us' })).rejects.toThrow(/1000000002/);
+  });
+
   it('빈 숫자 문자열은 0 이 아니라 null 이다', async () => {
     state.app = { ...APP, fileSizeBytes: '', averageUserRating: ' ' };
     const s = await lookupApp({ appId: '1000000001', country: 'us' });
@@ -199,6 +208,28 @@ describe('reviews RSS', () => {
 
 describe('watch', () => {
   const run = (save: boolean) => watchApp({ appId: '1000000001', country: 'us', save, home });
+
+  it('리뷰 응답이 잘못되면 기존 기준점을 유지한다', async () => {
+    const { baselineFile } = await run(true);
+    const original = fs.readFileSync(baselineFile, 'utf8');
+    for (const invalid of [{}, { feed: { entry: 'error' } }, feed([review('')])]) {
+      fetchMock.mockResolvedValueOnce(json({ results: [APP] })).mockResolvedValueOnce(json(invalid));
+      await expect(run(true)).rejects.toThrow(/RSS/);
+      expect(fs.readFileSync(baselineFile, 'utf8')).toBe(original);
+    }
+  });
+
+  it('다른 앱이나 국가의 기준점은 비교하거나 덮어쓰지 않는다', async () => {
+    const { baselineFile } = await run(true);
+    const original = JSON.parse(fs.readFileSync(baselineFile, 'utf8'));
+    for (const patch of [{ country: 'kr' }, { snapshot: { ...original.snapshot, appId: 1000000002 } }]) {
+      const saved = JSON.stringify({ ...original, ...patch });
+      fs.writeFileSync(baselineFile, saved);
+      await expect(run(false)).rejects.toThrow(/market_save_baseline/);
+      await expect(run(true)).rejects.toThrow(/market_save_baseline/);
+      expect(fs.readFileSync(baselineFile, 'utf8')).toBe(saved);
+    }
+  });
 
   it('기준점 없이 save:false 면 아무것도 쓰지 않는다', async () => {
     const r = await run(false);

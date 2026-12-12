@@ -82,6 +82,11 @@ An unknown outcome blocks further sends to that account until a person checks th
 
 ### The tool registrar (`lib/tool-registrar.ts`)
 
+`tool-metadata.ts` derives the index, titles and annotations. `tool-preview.ts` formats previews and approval
+prompts and shares its secret-key check with the audit wrapper. `tool-guard.ts` applies confirmation and human
+approval rules. Each invocation returns its decision alongside the tool result to `tool-activity.ts`, which
+records audit outcomes and successful activity before returning the result to the SDK.
+
 Everything that is policy rather than behavior is attached at registration time from `tool-manifest.json`, so
 register files stay thin and no tool can opt out by accident:
 

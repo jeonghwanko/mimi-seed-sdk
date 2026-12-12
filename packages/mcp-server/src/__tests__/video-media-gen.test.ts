@@ -288,6 +288,58 @@ describe('fal clips', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('같은 요청을 한 번에 두 번 제출하면 미리보기와 전송 모두 거부한다', async () => {
+    const dir = fixtureProject();
+    const input = { projectDir: dir, model, scenes: [{ sceneId: 'intro' }, { sceneId: 'intro' }], resubmit: true };
+    expect(() => previewClips(input)).toThrow(/intro/);
+    await expect(submitClips(input)).rejects.toThrow(/intro/);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(clipTesting.listJobs(dir)).toEqual([]);
+  });
+
+  it('응답 본문 유실 시 앞선 작업과 현재 예약을 보존하고 중단한다', async () => {
+    const dir = fixtureProject();
+    const lost = json(queued);
+    await lost.text();
+    fetchMock.mockResolvedValueOnce(json(queued)).mockResolvedValueOnce(lost);
+    const result = await submitClips({ projectDir: dir, model, scenes: [{ sceneId: 'intro' }, { sceneId: 'quiet' }] });
+    expect(result.jobs.map((job) => job.status)).toEqual(['submitted', 'pending']);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('제출 시간 초과는 결과 불명으로 유지하고 중복 전송을 차단한다', async () => {
+    const input = { projectDir: fixtureProject(), model, scenes: [{ sceneId: 'intro' }] };
+    fetchMock.mockResolvedValueOnce(json({}, 408));
+    expect((await submitClips(input)).jobs[0].status).toBe('pending');
+    await expect(submitClips(input)).rejects.toThrow(/pending/);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('생성 완료 후 결과 조회 서버 오류가 나도 유료 재제출은 차단한다', async () => {
+    const input = { projectDir: fixtureProject(), model, scenes: [{ sceneId: 'intro' }] };
+    fetchMock.mockResolvedValueOnce(json(queued)).mockResolvedValueOnce(json({ status: 'COMPLETED' }))
+      .mockResolvedValueOnce(json({}, 501));
+    const { jobs } = await submitClips(input);
+    await expect(getClipStatus(input.projectDir, jobs[0].clipJobId)).rejects.toThrow(/501/);
+    await expect(submitClips(input)).rejects.toThrow(/resubmit/);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    fetchMock.mockResolvedValueOnce(json({}, 400));
+    await getClipStatus(input.projectDir, jobs[0].clipJobId);
+    expect(String(fetchMock.mock.calls[3][0])).toBe(queued.response_url);
+  });
+
+  it('생성은 끝났지만 영상 URL을 읽을 수 없는 경우에도 중복 과금을 방지한다', async () => {
+    const input = { projectDir: fixtureProject(), model, scenes: [{ sceneId: 'intro' }] };
+    fetchMock.mockResolvedValueOnce(json(queued)).mockResolvedValueOnce(json({ status: 'COMPLETED' }))
+      .mockResolvedValueOnce(json({ videos: [] }));
+    const { jobs } = await submitClips(input);
+    expect(await getClipStatus(input.projectDir, jobs[0].clipJobId)).toMatchObject({
+      status: 'failed', generationComplete: true,
+    });
+    await expect(submitClips(input)).rejects.toThrow(/resubmit/);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   it('keeps an unclear submit pending and stops sending the remaining scenes', async () => {
     const dir = fixtureProject();
     fetchMock.mockResolvedValueOnce(new Response('upstream down', { status: 502 }));
