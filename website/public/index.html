@@ -19,6 +19,8 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="alternate" hreflang="ko" href="https://mimi-seed.oddbout.com/">
   <link rel="alternate" hreflang="en" href="https://mimi-seed.oddbout.com/en/">
+  <link rel="stylesheet" href="/desk.css">
+  <script type="module" src="/desk.js"></script>
   <link rel="icon" href="/mimi.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
 <!-- oddbout:assets -->
@@ -33,7 +35,8 @@
     <a class="brand" href="/"><img src="/mimi.svg" alt="" width="40" height="40">Mimi Seed</a>
     <nav aria-label="주 메뉴">
       <a href="https://oddbout.com/">ODDBOUT<span class="out" aria-hidden="true">↗</span></a>
-      <a class="nav-start" href="#start">빠른 시작</a>
+      <a class="nav-start" href="/#desk">출시 현황</a>
+      <a class="nav-license" href="/#license">이용 안내</a>
       <a href="#guides">가이드</a>
       <a href="https://github.com/jeonghwanko/mimi-seed-sdk">GitHub<span class="out" aria-hidden="true">↗</span></a>
       <a class="lang" href="/en/" lang="en" hreflang="en">English</a>
@@ -42,9 +45,11 @@
   <main id="main" class="wrap" tabindex="-1">
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <h1 id="hero-title">코드에서 출시로,<br>출시에서 고객에게.</h1>
-        <p class="intro">커밋과 빌드 기록을 바탕으로 앱을 배포하고, 그 버전의 변경 사항으로 출시 소식을 쓰고 고객 리뷰에 답하세요.</p>
-        <div class="hero-actions"><a class="button" href="#start">내 앱 점검하기<span aria-hidden="true">↓</span></a><a class="text-link" href="#guides">작업 가이드<span aria-hidden="true">→</span></a></div>
+        <p class="overline">Mimi Seed &nbsp; / &nbsp; Android + iOS</p>
+        <h1 id="hero-title">앱 출시 전 점검부터<br>리뷰 답변까지.</h1>
+        <p class="intro">여러 앱의 출시 문제를 한눈에 확인하세요. 코드와 빌드 기록을 대조하고, 이번 버전에서 달라진 점으로 공지와 리뷰 답변을 준비하세요.</p>
+        <div class="hero-actions"><a class="button" href="#desk">샘플 앱으로 체험하기 ↓</a><a class="text-link" href="#start">내 앱 점검하기 →</a></div>
+        <p class="availability">비상업적 이용 무료 · <a href="#license">상업적 이용 문의</a></p>
       </div>
       <figure class="product">
         <a class="video-play" href="https://www.youtube.com/watch?v=ghYQ3xeETak" data-youtube="ghYQ3xeETak" aria-label="소개 영상 재생 (1분, YouTube)"><img src="/intro-poster.webp" width="1280" height="720" fetchpriority="high" alt=""><span class="play" aria-hidden="true"><span class="play-label">소개 영상 · 1분</span></span></a>
@@ -57,6 +62,33 @@
         <div class="command-meta"><span>Node.js 22+</span><a href="https://github.com/jeonghwanko/mimi-seed-sdk/blob/main/docs/user-guide/release-doctor-pilot.ko.md">점검 가이드 <span aria-hidden="true">↗</span></a></div>
         <span class="sr-only" role="status" id="copy-status"></span>
       </div>
+    </section>
+    <section id="desk" aria-labelledby="desk-title">
+      <div class="desk-heading">
+        <div><p class="overline">Release desk</p><h2 id="desk-title">앱별 출시 현황</h2></div>
+        <button type="button" id="import" class="button" hidden>점검 결과 가져오기 ＋</button>
+      </div>
+      <p class="desk-hint">샘플 앱을 선택하거나 Release Doctor의 JSON 파일을 가져오세요. 파일과 입력값은 이 탭에서만 처리하며 새로고침하면 사라집니다.</p>
+      <noscript>작업 도구를 사용하려면 JavaScript를 켜세요.</noscript>
+      <div id="workspace"></div>
+      <p id="notice" role="status"></p>
+    </section>
+    <section class="journey" aria-labelledby="steps-title">
+      <p class="overline">Mimi Seed SDK</p>
+      <h2 id="steps-title">점검한 앱을 출시하려면</h2>
+      <p class="desk-hint">웹에서 결과를 검토한 뒤 Claude Code 또는 Codex에서 로컬 SDK로 이어가세요. 스토어와 채널에 변경을 적용하려면 계정 연결과 승인이 필요합니다.</p>
+      <ol>
+        <li><span>01</span><h3>출시 전 점검</h3><p>제출을 막는 설정을 고치고 CI에서 다음 변경을 다시 검사하세요.</p><a href="https://github.com/jeonghwanko/mimi-seed-sdk/blob/main/docs/user-guide/release-doctor-ci.ko.md">CI 설정 ↗</a></li>
+        <li><span>02</span><h3>버전 대조</h3><p>빌드에 포함된 커밋을 확인하고 배포할 스토어 버전을 정하세요.</p><a href="https://github.com/jeonghwanko/mimi-seed-sdk/blob/main/docs/user-guide/build-ci.ko.md">빌드 확인 ↗</a></li>
+        <li><span>03</span><h3>검토와 공유</h3><p>검토 내역을 앱별로 내려받고 승인된 변경만 스토어에 적용하세요.</p><a href="https://github.com/jeonghwanko/mimi-seed-sdk/blob/main/docs/user-guide/deploy.ko.md">배포 절차 ↗</a></li>
+        <li><span>04</span><h3>고객에게 알리기</h3><p>배포를 확인한 뒤 리뷰에 답하고 연결한 소셜 채널에 업데이트를 알리세요.</p><a href="https://github.com/jeonghwanko/mimi-seed-sdk/blob/main/docs/user-guide/social.ko.md">채널 연결 ↗</a></li>
+      </ol>
+    </section>
+    <section id="license" aria-labelledby="license-title">
+      <div><h2 id="license-title">비상업적 이용은 무료입니다</h2>
+        <p>SDK는 <a href="https://github.com/jeonghwanko/mimi-seed-sdk/blob/main/LICENSE">PolyForm Noncommercial 1.0.0</a>을 따릅니다. 수익형 앱, 회사 프로젝트, 고객사 앱 등 상업적 이용은 사용 전에 별도 라이선스를 문의해 주세요.</p>
+      </div>
+      <div><a class="button" href="mailto:turbo08@gmail.com?subject=Mimi%20Seed%20%EC%83%81%EC%97%85%EC%A0%81%20%EC%9D%B4%EC%9A%A9%20%EB%AC%B8%EC%9D%98">상업적 이용 문의 ↗</a><small>turbo08@gmail.com</small></div>
     </section>
     <section class="guides" id="guides" aria-labelledby="guide-heading" tabindex="-1">
       <h2 id="guide-heading">출시 작업별 가이드</h2>

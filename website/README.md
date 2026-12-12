@@ -2,6 +2,13 @@
 
 The Korean homepage and its [English edition](https://mimi-seed.oddbout.com/en/) are static HTML. Edit the pages and shared assets in `public/`.
 
+The bilingual release desk on both homepages uses `public/desk.js` and `public/release-data.js`.
+Run `node --test website/release-data.test.mjs` at the repository root. To exercise the complete flow,
+select Orbit Notes, check both build values, then confirm availability on the Updates tab. For a real
+noncommercial project, import the JSON output of Release Doctor from the project's directory.
+Reports and notes stay in tab memory. The desk compares supplied values and exports local files.
+It has no team authentication, remote notifications, publishing privileges or payment flow.
+
 Run `node website/build-guides.mjs` from the repository root after refreshing the footer and before deploying. It rebuilds the Korean and English release pages, homepage links and sitemap entries from the homepages, `docs/growth/release-guides.json` and the validation baseline in `docs/user-guide/`. Commit the generated HTML and sitemap. Keep the extensionless guide paths stable for links from the previous domain.
 
 The website uses the onion Mimi Seed mark, the same artwork as the repository's `icon.svg`. `public/mimi.svg` is a copy of it and serves as the favicon and the header logo next to the "Mimi Seed" wordmark text. Keep it in sync with `icon.svg`.

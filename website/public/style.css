@@ -112,10 +112,13 @@ html:lang(en) .hero h1 { font-size: clamp(3.65rem, 5.85vw, 6rem); line-height: .
 .legal li + li { margin-top: .5rem; }
 .legal code { font-size: .93em; overflow-wrap: anywhere; }
 @media (max-width: 900px) {
+  header.site-header nav:has(.nav-license) a:first-child { display:none; }
   .check { grid-template-columns: 1fr 1fr; gap: 20px; }
   .command { gap: 8px; }
 }
 @media (max-width: 760px) {
+  header.site-header nav .nav-license,
+  header.site-header nav:has(.nav-license) a[href*="github.com"] { display:none; }
   header.wrap { min-height: 66px; }
   .hero, .check, .guide-grid { grid-template-columns: 1fr; }
   .hero { gap: 26px; }
