@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync, type ReadStream } from 'node:fs';
+import { text } from 'node:stream/consumers';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -46,7 +47,15 @@ const local = path.join(dir, 'clip.mp4');
 writeFileSync(local, 'hello video');
 const localMd5 = createHash('md5').update('hello video').digest('hex');
 
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+// 실제 Drive 클라이언트처럼 업로드를 끝까지 읽어 Windows 에서 파일 핸들이 열린 채로 남지 않게 한다.
+function uploaded(md5Checksum: string) {
+  return async ({ media }: { media: { body: ReadStream } }) => {
+    expect(await text(media.body)).toBe('hello video');
+    return { data: { id: FILE, name: 'clip.mp4', mimeType: 'video/mp4', md5Checksum } };
+  };
+}
+
+afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }), 30_000);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -116,7 +125,7 @@ describe('uploadFile', () => {
   });
 
   it('업로드 후 MD5 를 대조한다', async () => {
-    mocks.create.mockResolvedValue({ data: { id: FILE, name: 'clip.mp4', mimeType: 'video/mp4', md5Checksum: localMd5 } });
+    mocks.create.mockImplementationOnce(uploaded(localMd5));
     const res = await uploadFile(auth, { filePath: local, parentId: FOLDER });
     expect(res.verified).toBe(true);
     const [params] = mocks.create.mock.calls[0];
@@ -125,7 +134,7 @@ describe('uploadFile', () => {
   });
 
   it('체크섬이 다르면 verified=false', async () => {
-    mocks.create.mockResolvedValue({ data: { id: FILE, name: 'clip.mp4', md5Checksum: 'deadbeef' } });
+    mocks.create.mockImplementationOnce(uploaded('deadbeef'));
     const res = await uploadFile(auth, { filePath: local, onConflict: 'create_new' });
     expect(res.verified).toBe(false);
     expect(mocks.list).not.toHaveBeenCalled();
@@ -178,7 +187,7 @@ describe('updateFileContent', () => {
 
   it('같은 fileId 에 새 내용을 올리고 전후를 돌려준다', async () => {
     mocks.get.mockResolvedValue({ data: { id: FILE, name: 'clip.mp4', mimeType: 'video/mp4', md5Checksum: 'old' } });
-    mocks.update.mockResolvedValue({ data: { id: FILE, name: 'clip.mp4', mimeType: 'video/mp4', md5Checksum: localMd5 } });
+    mocks.update.mockImplementationOnce(uploaded(localMd5));
     const res = await updateFileContent(auth, { fileId: FILE, filePath: local });
     expect(res.before.md5Checksum).toBe('old');
     expect(res.verified).toBe(true);

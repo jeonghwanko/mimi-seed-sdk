@@ -946,6 +946,52 @@ describe('Release Doctor local scan', () => {
       expect(report.findings.map((row) => row.code).filter((code) => /^(?:FCM_|FIREBASE_ADMIN_)/.test(code))).toEqual([]);
     });
 
+    it('FCM 진단 문구·예시·주석과 비슷한 주소는 사용 근거가 아니다', async () => {
+      const root = await fixture({
+        ...ios,
+        'src/report.ts': [
+          'const detail = `Found iid.googleapis.com in ${file}`;',
+          'const methods = "Found subscribeToTopicLegacy / unsubscribeFromTopicLegacy";',
+          'console.warn("Replace https://fcm.googleapis.com/fcm/send");',
+          'const name = "subscribeToTopicLegacy";',
+          'const removed = ["unsubscribeFromTopicLegacy"];',
+          'const url = "https://iid.googleapis.com.example.org/info";',
+          'const other = "https://fcm.googleapis.com/fcm/notification-test";',
+          'const link = "https://example.org/?url=https://iid.googleapis.com";',
+          'const ok = true;// client.subscribeToTopicLegacy(tokens, topic)',
+          '/* migration example',
+          'fetch("https://fcm.googleapis.com/fcm/notification");',
+          '*/',
+        ].join('\n'),
+        'src/report.py': 'print("old # endpoint") # requests.get("https://iid.googleapis.com")',
+        'scripts/info.sh': 'curl https://example.org/?url=https://iid.googleapis.com',
+      });
+      const report = await scanReleaseDoctor(root, at);
+      expect(report.findings.filter((row) => row.code.startsWith('FCM_'))).toEqual([]);
+    });
+
+    it('같은 파일에서도 안내 문구를 제외하고 실제 주소와 메서드만 찾는다', async () => {
+      const root = await fixture({
+        ...ios,
+        'src/push.ts': [
+          'const hint = "migrate from https://fcm.googleapis.com/fcm/send";',
+          'const host = "iid.googleapis.com";',
+          '/* old */ client["unsubscribeFromTopicLegacy"](tokens, topic);',
+        ].join('\n'),
+        'src/group.py': 'url = "https://fcm.googleapis.com/fcm/notification?key=x" # group',
+        'scripts/send.sh': 'curl -X POST https://gcm-http.googleapis.com/gcm/send',
+      });
+      const report = await scanReleaseDoctor(root, at);
+      const evidence = report.findings.filter((row) => row.code.startsWith('FCM_'));
+      expect(Object.fromEntries(evidence.map((row) => [row.code, row.file]))).toEqual({
+        FCM_INSTANCE_ID_API: 'src/push.ts',
+        FCM_LEGACY_TOPIC_METHODS: 'src/push.ts',
+        FCM_DEVICE_GROUP_API: 'src/group.py',
+        FCM_LEGACY_SEND_API: 'scripts/send.sh',
+      });
+      expect(evidence.find((row) => row.code === 'FCM_LEGACY_SEND_API')?.detail).not.toContain('src/push.ts');
+    });
+
     it('주석 뒤에 실제 호출이 있으면 여전히 찾는다', async () => {
       const root = await fixture({
         ...ios,
