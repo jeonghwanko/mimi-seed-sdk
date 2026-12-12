@@ -115,6 +115,15 @@ In `release-doctor.test.ts`, four boundary tests use smaller file and directory 
 They still scan real files and cross the relevant limit. Other tests and the Linux and macOS runs use
 the defaults in `core/src/checks/release-doctor/walk-limits.ts`.
 
+### Optional FFmpeg integration test
+
+From `packages/mcp-server`, set `MIMI_SEED_TEST_FFMPEG=1` and run
+`npx vitest run src/__tests__/video-render-integration.test.ts`. Use FFmpeg with libass and libx264,
+an installed font, and ffprobe. Put both executables on PATH or set `MIMI_SEED_FFMPEG_PATH` and
+`MIMI_SEED_FFPROBE_PATH`. The test generates its own inputs in a temporary project, checks overwrite
+handling, probes the MP4 and decodes both scenes to check captions, audio and trailing silence.
+The default suite uses test doubles for encoding and needs no FFmpeg installation.
+
 ### Where each guard actually runs in CI
 
 `.github/workflows/ci.yml` runs these jobs:

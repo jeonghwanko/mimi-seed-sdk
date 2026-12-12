@@ -18,6 +18,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.38.7] - 2026-12-13
+
+### Fixed
+
+- Video rendering now tells FFmpeg to preserve existing files unless you approve overwriting them.
+  Late completion events leave the next render's output lock in place. Status checks reject mismatched
+  job IDs and paths while accepting differences in Windows project path capitalization.
+- Marketplace release verification on Windows no longer invokes a shell or triggers Node.js warning DEP0190.
+
+### Tool changes
+
+- none
+
 ## [0.38.6] - 2026-12-13
 
 ### Fixed
