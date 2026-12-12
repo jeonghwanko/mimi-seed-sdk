@@ -338,6 +338,12 @@ async function appliedScriptPath(reference: string, context: ApplyContext): Prom
   return resolvedPath(candidates, context, fromScript);
 }
 
+export interface ThirdPartyScriptNote {
+  reference: string;
+  reason: string;
+  installHint: boolean;
+}
+
 /**
  * Scripts the given Gradle files pull in with `apply from:`, followed transitively (a script applied by an applied
  * script runs in the same project), whatever their extension (`.gradle`, `.gradle.kts`, `.groovy`). Values set in a
@@ -351,7 +357,7 @@ export async function appliedGradleScripts(
   limit: string,
   known: ProjectFile[],
   missed?: string[],
-  notes?: Array<{ reference: string; reason: string; installHint: boolean }>,
+  notes?: ThirdPartyScriptNote[],
 ): Promise<ProjectFile[]> {
   const result: ProjectFile[] = [];
   const seen = new Set(gradleFiles.map((file) => file.absolute));
