@@ -18,7 +18,7 @@
 | BigQuery | BigQuery API | `@googleapis/bigquery` (via `googleapis-lite`) |
 | GA4 | GA4 Admin v1beta (속성/스트림), Admin v1alpha (BigQueryLink) + Data v1beta APIs | `@googleapis/analyticsadmin` + `@googleapis/analyticsdata` (via `googleapis-lite`) |
 | Search Console | Search Console API | `@googleapis/searchconsole` (via `googleapis-lite`) |
-| Naver Search Advisor | **No public Search Advisor API** — only the IndexNow endpoint (`searchadvisor.naver.com/indexnow`, key-file auth) plus plain GETs of the target site (page, `robots.txt`) as the Yeti crawler. Sitemap/RSS submission and reports stay console-only | `fetchWithTimeout`; no `~/.mimi-seed/` credential |
+| Naver Search Advisor | `naver/crawl.ts` fetches the page and `robots.txt` as Yeti. `naver/index-now.ts` verifies the site's key file before submitting URLs to `searchadvisor.naver.com/indexnow`. Sitemap/RSS submission and reports stay console-only. | Both use `fetchWithTimeout` and bounded reads in `naver/http-utils.ts`. Neither uses a `~/.mimi-seed/` credential. |
 | App Store public data (`market_*`) | Public iTunes endpoints only: Search (`itunes.apple.com/search`), Lookup (`/lookup`), and the customer-reviews feed (`/<country>/rss/customerreviews/page=<n>/id=<appId>/sortby=mostrecent/json`, 50 per page, at most 10 pages). No App Store Connect call — other developers' apps are out of its reach. A one-entry feed comes back as an object, not an array. Google Play has no public equivalent, so it is not covered | `fetchWithTimeout`; no credential |
 | Google Ads | Google Ads reporting | `googleapis` / REST per `googleads_save_config` |
 | App Store Connect | ASC REST API | `fetch` + **`jose`** JWT (ES256, minted per request) |

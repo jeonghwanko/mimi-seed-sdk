@@ -32,6 +32,7 @@ beforeEach(() => {
   // stubEnv 는 afterEach 의 unstubAllEnvs 로 복원된다 — delete 하면 개발자의 실제 환경변수와
   // 같은 워커를 쓰는 다른 테스트 파일까지 오염시킨다.
   vi.stubEnv('ANTHROPIC_API_KEY', '');
+  vi.stubEnv('MIMI_SEED_DRIVE_SA_JSON', '');
   vi.stubEnv('MIMI_SEED_TOKEN', '');
   vi.stubEnv('MIMI_SEED_WEB_BASE', '');
 });
@@ -64,6 +65,33 @@ describe('detectAll', () => {
   it('빈 홈에서는 아무것도 감지하지 않는다', () => {
     const d = detectAll(home);
     expect([...d.values()].every((v) => !v.present)).toBe(true);
+  });
+
+  it('Drive 환경변수가 비어 있으면 파일을 검사하고 값이 있으면 손상된 파일보다 우선한다', () => {
+    vi.stubEnv('MIMI_SEED_DRIVE_SA_JSON', '  ');
+    writeCred('drive-service-account.json', '{');
+    expect(detectAll(home).get('drive')).toMatchObject({ present: false, invalid: { file: expect.any(String) } });
+    vi.stubEnv('MIMI_SEED_DRIVE_SA_JSON', 'example-drive-config');
+    expect(detectAll(home).get('drive')).toEqual({ present: true, detail: 'MIMI_SEED_DRIVE_SA_JSON (env)' });
+  });
+
+  it('TikTok은 access token만 만료되면 자동 갱신하고 refresh token까지 만료되면 재연결한다', () => {
+    vi.stubEnv('MIMI_SEED_LANG', 'ko');
+    const expired = new Date(Date.now() - 60_000).toISOString();
+    const cfg = { openId: 'example-account', accessTokenExpiresAt: expired };
+    writeCred('tiktok-business.json', { ...cfg, refreshTokenExpiresAt: new Date(Date.now() + 86_400_000).toISOString() });
+    const renewable = detectAll(home);
+    expect(renewable.get('tiktok')).toEqual({
+      present: true, detail: 'example-account (access token 자동 갱신 예정)', freshness: 'fresh', daysRemaining: 1,
+    });
+    expect(planSetup(renewable, { only: ['tiktok'] })).toEqual([]);
+    vi.stubEnv('MIMI_SEED_LANG', 'en');
+    expect(detectAll(home).get('tiktok')?.detail).toBe('example-account (access token will refresh automatically)');
+
+    writeCred('tiktok-business.json', { ...cfg, refreshTokenExpiresAt: expired });
+    const stale = detectAll(home);
+    expect(stale.get('tiktok')).toEqual({ present: true, detail: cfg.openId, freshness: 'expired', daysRemaining: 0 });
+    expect(planSetup(stale, { only: ['tiktok'] })).toEqual([credById('tiktok')]);
   });
 
   it('파일이 있으면 감지하고 detail 을 채운다', () => {

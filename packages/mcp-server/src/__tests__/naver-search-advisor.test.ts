@@ -221,6 +221,25 @@ describe('checkPage — 리다이렉트', () => {
     await checkPage('https://example.com/c0');
     expect(callsTo('https://example.com/robots.txt')).toHaveLength(1);
   });
+
+  it('다른 호스트를 경유해 돌아와도 경유지 차단과 최종 페이지의 색인 진단을 구분한다', async () => {
+    routes['https://example.com/start'] = redirect(302, 'https://other.example.com/via');
+    routes['https://other.example.com/via'] = redirect(301, 'https://example.com/p#section');
+    routes['https://other.example.com/robots.txt'] = () => new Response('User-agent: Yeti\nDisallow: /via');
+    routes['https://example.com/robots.txt'] = ROBOTS_OK;
+    routes['https://example.com/p'] = () => html(GOOD_PAGE, { 'x-robots-tag': 'yeti: noindex' });
+
+    const result = await checkPage('https://example.com/start');
+    expect(codesOf(result)).toEqual(['redirect_temporary', 'robots_blocked', 'noindex']);
+    expect(result.issues[1].message).toContain('https://other.example.com/via');
+    expect(result.robotsTxt).toMatchObject({
+      url: 'https://example.com/robots.txt', verdict: { allowed: true }, sitemaps: ['https://example.com/sitemap.xml'],
+    });
+    expect(result.directives.header).toEqual(['noindex']);
+    expect(result.summary).toEqual({ error: 2, warn: 1, info: 0 });
+    expect(callsTo('https://example.com/robots.txt')).toHaveLength(1);
+    expect(callsTo('https://other.example.com/robots.txt')).toHaveLength(1);
+  });
 });
 
 describe('checkPage — 진단', () => {
@@ -300,6 +319,12 @@ describe('submitIndexNow — 경계', () => {
     expect(r).toEqual({ endpoint: NAVER_INDEXNOW_ENDPOINT, status: 200, host: 'example.com', keyLocation: KEY_URL, submitted: 1 });
     // 루트 키 파일이면 keyLocation 을 본문에 싣지 않는다.
     expect(JSON.parse(String(posts()[0][1]?.body))).not.toHaveProperty('keyLocation');
+  });
+
+  it('읽기 한도까지만 키와 일치하는 파일은 제출하지 않는다', async () => {
+    routes[KEY_URL] = () => new Response(KEY.padEnd(4096) + 'extra');
+    await expect(submitIndexNow({ urls: ['https://example.com/a'], key: KEY })).rejects.toThrow(/파일 내용/);
+    expect(posts()).toHaveLength(0);
   });
 
   it('리다이렉트되는 키 파일은 따라가지 않고 제출하지 않는다', async () => {

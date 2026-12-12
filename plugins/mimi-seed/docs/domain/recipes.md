@@ -14,7 +14,7 @@
 | A tool's name, description, zod schema, thin handler | `mcp-server/src/registers/<domain>.ts` | `server.ts` / `index.ts` |
 | Wiring a **new** register module into the server | `mcp-server/src/server.ts` (`buildServer`); a social domain → `mcp-server/src/social-server.ts` (`buildSocialServer`) | `mcp-server/src/index.ts` (stdio entry only) |
 | A credential's *writer* + validation | the `mcp-server` setup bin that owns it | a second writer in the CLI ([[pitfalls]] §12) |
-| A credential's *detection* + "how to fix" text | `cli/src/credentials.ts` (`CredSpec`) | ad-hoc `fs` checks in `doctor` / `setup` |
+| A credential's detection and recovery guidance | `cli/src/credential-detection.ts` for checks, `cli/src/credentials.ts` for the `CredSpec` | ad-hoc `fs` checks in `doctor` / `setup` |
 | A CLI command's behavior | `cli/src/<command>.ts` | `cli/src/index.ts` (router only) |
 | User-facing Korean/English text | a `catalog(ko, en)` in the file that prints it | a bare string literal ([[cli-deploy]]) |
 | A shared onboarding string | `cli/src/i18n.ts` `t()` | duplicated per command |
@@ -103,8 +103,9 @@ batch, no hard-coded counts in prose, no deprecated alias or recently removed to
    **before** saving, write with safe permissions, and merge rather than overwrite a shared file.
 3. **Two entry points, one contract** — add the bin to `mcp-server/package.json` `bin` **and** to the
    `SUBCOMMANDS` map in `mcp-server/src/index.ts`. The CLI shells out by bin name ([[architecture]]).
-4. **Registry** — `cli/src/credentials.ts`: a `CredSpec` with `detect()` (pure fs/env, no network), the `fix`
-   command, `obtain` steps, and a `docsAnchor`. `doctor`, `auth status --all`, and `setup` all read this one list.
+4. **Registry** — implement the local file or environment check in `cli/src/credential-detection.ts`.
+   Wire it to `detect` in a `CredSpec` in `cli/src/credentials.ts` alongside the `fix` command, `obtain` steps,
+   and `docsAnchor`. Keep detection offline. `doctor`, `auth status --all`, and `setup` all read this one list.
 5. **User docs** — `docs/credentials.md` + `docs/credentials.ko.md`: a section whose anchor **equals** the
    `docsAnchor` (the wizard deep-links to it, so the anchor is an API).
 6. **New `AuthErrorCode`?** add a recovery entry to `docs/troubleshooting.md` **and** `.ko`.
