@@ -29,7 +29,7 @@ Routed by `main()` in `cli/src/index.ts`:
 | `review` | `review.ts` | AI review-reply draft → optional Play post |
 | `deploy` | `deploy.ts` | full pipeline: CI build → check → notes → apply |
 | `mcp` | `mcp-config.ts` | print / write Claude Code & Codex MCP registration |
-| `restart` | `mcp-restart.ts` | terminate a registered local stdio process, then print client-specific recovery. It falls back to the package marker for Codex plugin-only installs. The config may come from a repo's `.mcp.json`, so: a marker must be specific (no runner names, `dist`, or bare `index.js`); only the user's own runtime processes (node/bun/deno/python) are candidates and only their **script** argument is compared (relative scripts resolved against that process's cwd via `/proc` or `lsof`), never a command-line substring — shells and `npm exec`/`npx`/`cmd` wrappers exit with their child; the default name `mimi-seed` requires every marker to be the `@yoonion/mimi-seed-mcp` package/bin or that package's server entry script (`dist/index.js` / `src/index.ts`, found through its nearest `package.json`); a package match must be that bin's entry file (not the package's other CLIs); and more than 10 matching server processes kill nothing. Docker and native-binary servers are out of scope. Claude Code may reconnect on the next call; a closed Codex transport requires a new thread/client reload because the CLI cannot reattach the current thread |
+| `restart` | `mcp-restart.ts` | Stop matching local stdio servers and show [client recovery steps](#restarting-a-local-mcp-server). |
 | `logout` | `index.ts` (`cmdLogout`) | delete local `config.json` |
 | `--version` / `-v` / `version` | `index.ts` (`main`) | print the CLI's `package.json` version and exit 0 |
 
@@ -38,6 +38,23 @@ Per-command options are the SSOT in the `usage.<command>` entries of the `catalo
 summaries next to it in `help` are what a bare `mimi-seed` prints. `auth` is the exception: it owns its own
 detailed help in `auth.ts`. Adding a command means touching three places: the `switch` case in `index.ts`, and the
 `usage` entry and `help` line in `help.ts` — checklist in [[recipes]] §3.
+
+### Restarting a local MCP server
+
+1. `mcp-restart-config.ts` looks up the server name in the project’s `.mcp.json`, the current project in
+   `~/.claude.json`, and the user-wide entries in that file, in that order. Only `mimi-seed` has a built-in
+   package fallback for Codex plugin-only installs.
+2. `mcp-restart-match.ts` identifies a specific script or package entry point. Generic names such as `node`,
+   `dist`, or a bare `index.js` are insufficient. For the default name, every marker must identify the
+   `@yoonion/mimi-seed-mcp` package, its bin, or its server entry script. The nearest `package.json`
+   distinguishes the server from setup commands in the same package.
+3. `mcp-restart-processes.ts` reads Windows and POSIX process lists. The matcher checks the script argument
+   of Node, Bun, Deno, and Python runtimes, resolving relative paths against each process’s working directory
+   when available. It excludes the current process, its parent, other users on POSIX, and shell wrappers.
+   Docker and native binaries are outside the supported set. More than ten matches abort the whole operation.
+4. `mcp-restart.ts` requests termination only for the selected processes and reports recovery steps without
+   printing raw configuration or command arguments. Claude Code may reconnect on the next tool call.
+   A closed Codex transport requires a new thread or client reload.
 
 ### Output language
 
@@ -63,11 +80,14 @@ and `review.ts`'s sentiment-matching keywords (translating those would break the
 
 ### The credential registry — one list, three consumers
 
-`cli/src/credentials.ts` is the **SSOT for what credentials exist**. `doctor`, `auth status --all`, and `setup`
-all iterate it; previously `doctor` and `auth` each hand-maintained a 4-row list and neither could see Jenkins,
-CI, Google Ads, Facebook, Instagram, Threads, or TikTok Business at all. Each `CredSpec` carries its `detect()` (pure fs/env, no network),
-`fix` command, `obtain` steps (the out-of-band vendor-console knowledge), and a `docsAnchor` into
-[`../credentials.md`](../credentials.md).
+`cli/src/credentials.ts` owns the **single credential registry** used by `doctor`, `auth status --all`, and
+`setup`. Each `CredSpec` pairs a `detect()` function with its `fix` command, `obtain` steps, and `docsAnchor`
+into [`../credentials.md`](../credentials.md). The registry also determines which credentials a project
+requires and the order in which setup offers them.
+
+`cli/src/credential-detection.ts` implements the individual checks using local files and environment
+variables. It also distinguishes missing, locked, and damaged files so the status table and recovery
+messages agree. Detection works offline.
 
 **Who writes a credential file is a hard rule: exactly one owner per credential.** The CLI does not write
 `jenkins.json` / `google-ads.json` / `facebook.json` / `instagram.json` / `threads.json` / `tiktok-business.json` — it shells out to the mcp-server bins,

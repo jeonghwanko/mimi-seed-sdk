@@ -245,6 +245,30 @@ describe('도구 호출 — 깨진 파일을 밝히는 진단·상태 도구', (
     }
   });
 
+  it('프로젝트별 Play 키가 깨지면 기본 키로 연결됨을 표시하지 않는다', async () => {
+    const project = path.join(h.home, 'project');
+    mkdirSync(project);
+    const packageName = 'com.example.app';
+    writeFileSync(path.join(project, '.mimi-seed.json'), JSON.stringify({
+      services: { playstore: { packageName }, onestore: { required: false, note: 'optional-store' } },
+    }));
+    write('play-service-account.json', JSON.stringify({ client_email: 'default@example.com' }));
+    const cwd = process.cwd();
+    process.chdir(project);
+    try {
+      const fallback = await call('mimi_seed_status');
+      expect(fallback).toMatch(/✅ playstore\s+— 연결됨 \(com\.example\.app\)/);
+      expect(fallback).toMatch(/ℹ️ {2}onestore\s+— \(선택\) — optional-store/);
+
+      write('play-service-accounts/com.example.app.json', '{');
+      const broken = await call('mimi_seed_status');
+      expect(broken).toMatch(/❌ playstore\s+— 미설정 \(com\.example\.app\)/);
+      expect(broken).toContain('setup_playstore_connection(packageName="com.example.app")');
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+
   // 파일이 있다는 이유로 ✅ 로 보이면 안 된다 — 그 키로 부르는 순간 실패한다.
   it('깨진 Play SA 키는 ⚠️ 로, 깨진 BigQuery SA 키는 원인과 함께 ❌ 로 보인다', async () => {
     write('play-service-accounts/com.example.app.json', '{"type":"service_account",');
@@ -321,5 +345,36 @@ describe('도구 호출 — 깨진 파일을 밝히는 진단·상태 도구', (
     const text = await call('mimi_seed_auth_status');
     expect(text).toContain('Run in a terminal');
     expect(text).not.toMatch(/[가-힣]/);
+  });
+
+  it('로그인 도구가 선택한 도메인과 프로필을 전달하고 콜백을 기다리지 않고 링크를 반환한다', async () => {
+    vi.stubEnv('MIMI_SEED_LANG', 'en');
+    const constants = await import('../auth/constants.js');
+    const google = await import('../auth/google-auth.js');
+    const client = { clientId: 'example-client', clientSecret: 'example-value' };
+    const url = 'https://example.com/oauth';
+    const lookup = vi.spyOn(constants, 'getMcpOAuthClient').mockResolvedValue(client);
+    const start = vi.spyOn(google, 'startAuth').mockReturnValue({ url, wait: new Promise<never>(() => {}) });
+    try {
+      const text = await call('mimi_seed_auth_start', { domains: ['ga4'], profile: 'work' });
+      expect(start).toHaveBeenCalledWith(client.clientId, client.clientSecret, { domains: ['ga4'], profile: 'work' });
+      expect(text).toContain(url);
+      expect(text).toContain('Requested domains: ga4');
+      expect(text).toContain('Login profile: work');
+      expect(text).not.toContain(client.clientSecret);
+    } finally {
+      start.mockRestore();
+      lookup.mockRestore();
+    }
+  });
+
+  it('이름 있는 Google 프로필은 실패해도 JSON 상태를 반환하고 파일 내용은 노출하지 않는다', async () => {
+    write('google-profiles/work.json', '{"field": LEAKMARKER}');
+    const text = await call('mimi_seed_auth_status', { profile: 'work' });
+    expect(JSON.parse(text)).toMatchObject({
+      profile: 'work', status: 'unauthenticated', loginAttempt: null,
+      error: { code: 'UNAUTHENTICATED' }, profiles: [{ profile: 'work', connected: false }],
+    });
+    expect(text).not.toContain('LEAKMARKER');
   });
 });

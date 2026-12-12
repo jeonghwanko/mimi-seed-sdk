@@ -18,6 +18,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.38.1] - 2026-12-12
+
+### Fixed
+
+- `mimi-seed restart` continues looking for server registrations when a configuration file contains `null`. Its diagnostics no longer print server arguments or environment values.
+- `mimi_seed_status` no longer marks Play as connected when the app-specific service account key is damaged and a default key is available.
+- `social_publish` stops sending to remaining platforms if the publish record cannot be saved, even when the error message is empty.
+- `naver_indexnow_submit` rejects a key file that exceeds the verification limit, even when the portion read matches the key.
+
+### Tool changes
+
+- none
+
 ## [0.38.0] - 2026-12-10
 
 ### Added

@@ -120,7 +120,7 @@ function windowsNodeTarget(command: string, shimPath: string | null): string | n
  *    (`version:set` 직후, 릴리스 전) 고정 스펙은 ETARGET 으로 실패한다. 이때는 한 줄 경고와 함께
  *    `@latest` 로 물러난다. npm 에서 설치한 CLI 는 언제나 `node_modules` 아래에서 돈다.
  *
- * MCP **서버 등록** 스펙(`mcp-restart.ts` 의 fallback, `init --local` 안내)은 일부러 `@latest` 다.
+ * MCP **서버 등록** 스펙(`mcp-restart-config.ts` 의 fallback, `init --local` 안내)은 일부러 `@latest` 다.
  * 그건 사용자가 한 번 등록해 두고 계속 쓰는 장기 설정이라 CLI 버전에 묶으면 CLI 를 올릴 때마다
  * 등록이 낡는다. 반면 여기는 **이 CLI 가 지금 호출하는** 일회성 setup bin 이라 짝이 맞아야 한다.
  */

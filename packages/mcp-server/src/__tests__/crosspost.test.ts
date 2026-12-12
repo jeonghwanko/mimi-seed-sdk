@@ -163,7 +163,7 @@ describe('planPublish', () => {
 });
 
 /**
- * The single rule, one test per row of the table at the top of crosspost/tools.ts. Every behavior below (plan,
+ * The single rule, one test per row of the table at the top of crosspost/decisions.ts. Every behavior below (plan,
  * execute, resend) goes through decide(); a change to the rule must change a row here.
  */
 describe('decide() — the table', () => {
@@ -233,6 +233,23 @@ describe('targetKey — what makes two posts the same', () => {
 
 describe('executePublish', () => {
   const run = async (input: SocialPublishInput) => executePublish(input, planPublish(input));
+
+  it('rechecks a stale preview and skips both preflight and delivery for a target published since then', async () => {
+    const input: SocialPublishInput = { targets: ['facebook', 'threads'], text: 'Launch', imageUrls: [IMG[0]] };
+    const preview = planPublish(input);
+    expect(preview.ok).toBe(true);
+    expect(api.fbPage).not.toHaveBeenCalled();
+    expect(api.thAccount).not.toHaveBeenCalled();
+
+    await run({ ...input, targets: ['facebook'] });
+    api.fbPage.mockRejectedValueOnce(new Error('expired after posting'));
+    const outcomes = await executePublish(input, preview);
+    expect(outcomes.map((o) => o.status)).toEqual(['already_posted', 'posted']);
+    expect(api.fbPage).toHaveBeenCalledTimes(1);
+    expect(api.fbPhoto).toHaveBeenCalledTimes(1);
+    expect(api.thAccount).toHaveBeenCalledTimes(1);
+    expect(api.thText).toHaveBeenCalledTimes(1);
+  });
 
   it('posts each target in order; sending the same post again posts nothing', async () => {
     const input: SocialPublishInput = { targets: ['facebook', 'threads'], text: 'hi', imageUrls: [IMG[0]] };
@@ -391,6 +408,14 @@ describe('executePublish', () => {
     expect(outcomes.map((o) => o.status)).toEqual(['failed', 'failed']);
     expect(outcomes[0]).toMatchObject({ error: expect.stringMatching(/Not sent: the publish record cannot be written \(EACCES\)/) });
     expect(api.fbPhoto).not.toHaveBeenCalled();
+  });
+
+  it('게시 기록 쓰기 오류에 메시지가 없어도 다음 플랫폼에 전송하지 않는다', async () => {
+    vi.mocked(writeRecord).mockImplementationOnce(() => { throw new Error(''); });
+    const outcomes = await run({ targets: ['facebook', 'threads'], text: 'hi', imageUrls: [IMG[0]] });
+    expect(outcomes.map((o) => o.status)).toEqual(['failed', 'failed']);
+    expect(api.fbPhoto).not.toHaveBeenCalled();
+    expect(api.thText).not.toHaveBeenCalled();
   });
 
   it('if "posted" cannot be written, it is still reported posted and is never sent again', async () => {

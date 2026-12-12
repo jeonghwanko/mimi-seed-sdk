@@ -64,6 +64,18 @@ mcp-server/src/server.ts   buildServer(version, { env })   ← the single assemb
   registrar, toolset filter, catalog, menu and status need no server awareness. Social register modules are wired
   into `social-server.ts`, never `server.ts` — `social-boundary.test.ts` walks `server.ts`'s static imports and
   fails if any reaches social code. Why: app-operations agents should not carry posting tools or their code.
+
+### Cross-posting
+
+`registers/crosspost.ts` calls `crosspost/tools.ts` for both preview and execution. Within `crosspost/`,
+`plan.ts` builds the offline preview. Both paths use `identity.ts` for post and account keys and
+`decisions.ts` for duplicate checks and user approvals. Keep the decision table there in sync with
+`crosspost.test.ts`.
+
+`tools.ts` locks the accounts and completes all preflight checks before starting the first send.
+`attempt.ts` rechecks the lock and decision for each send and records its outcome through `ledger.ts`.
+`delivery.ts` calls the platform APIs and distinguishes a definite rejection from a lost response.
+An unknown outcome blocks further sends to that account until a person checks the platform.
 - Each `registers/<domain>.ts` (App Store / Google Play: `registers/<store>/<part>.ts`) declares tools with
   `server.tool(...)` — but `server` is a `ToolRegistrar`, not the SDK's deprecated `McpServer.tool`. Input
   validation is **zod** schemas; there is no separate schema file.
