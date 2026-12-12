@@ -18,10 +18,17 @@ function propertyEntries(text: string): Array<readonly [string, string]> {
  */
 export type PropertyScope = (file: ProjectFile) => Map<string, { value: string; file: string } | null>;
 
-function gradlePropertyScope(files: ProjectFile[]): PropertyScope {
+/** Property lookup and inherited scripts both stop at the nearest settings directory. */
+export function createBuildRootResolver(files: ProjectFile[]) {
   const settingsDirs = files
     .filter((file) => /(?:^|\/)settings\.gradle(?:\.kts)?$/.test(file.relative))
-    .map((file) => path.dirname(file.absolute));
+    .map((file) => path.dirname(file.absolute))
+    .sort((left, right) => right.length - left.length);
+  return (file: ProjectFile) => settingsDirs.find((dir) => isWithin(dir, file.absolute));
+}
+
+function gradlePropertyScope(files: ProjectFile[]): PropertyScope {
+  const buildRootOf = createBuildRootResolver(files);
   const propertyFiles = files
     .filter((file) => path.posix.basename(file.relative) === 'gradle.properties')
     .map((file) => ({
@@ -31,9 +38,7 @@ function gradlePropertyScope(files: ProjectFile[]): PropertyScope {
       rows: new Map(propertyEntries(file.text)),
     }));
   return (file) => {
-    const build = settingsDirs
-      .filter((dir) => isWithin(dir, file.absolute))
-      .sort((left, right) => right.length - left.length)[0];
+    const build = buildRootOf(file);
     const result = new Map<string, { value: string; file: string } | null>();
     for (const properties of propertyFiles) {
       if (!isWithin(properties.dir, file.absolute) || (build !== undefined && !isWithin(build, properties.dir))) continue;

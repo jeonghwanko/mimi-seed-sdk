@@ -1,5 +1,6 @@
 // Convert the evidence from all modules and the script inventory into one policy finding.
 import type { ReleaseDoctorFinding, TargetSdkModuleVerdict } from './types.js';
+import { summarizeList } from './util.js';
 
 const TARGET_SDK_POLICY = [
   { effectiveDate: '2025-08-31', minimum: 35 },
@@ -70,7 +71,7 @@ export function targetSdkFinding(
       ...unresolvedModules.flatMap((verdict) => verdict.unresolved.map((reason) => `${verdict.module}: ${reason}`)),
       ...netIssues,
     ];
-    const listed = reasons.length > 3 ? `${reasons.slice(0, 3).join('; ')}; +${reasons.length - 3}` : reasons.join('; ');
+    const listed = summarizeList(reasons, '; ');
     return {
       code: 'TARGET_SDK_UNRESOLVED',
       severity: 'warning',

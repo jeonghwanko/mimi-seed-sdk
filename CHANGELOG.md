@@ -18,11 +18,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.38.2] - 2026-12-12
+
 ### Fixed
 
+- Play Store submission checks now list lookup failures and blocking codes in a consistent order even when parallel requests finish in a different order.
+- CLI deployments stop before submission when Jenkins or GitHub Actions returns a missing or unrecognized build result. The deployment record stays in `building` for verification.
+- GitHub.com deployments use the run ID returned by the workflow dispatch. Enterprise lookups reject older runs, unrelated events, other branches and ambiguous matches.
+- Release Doctor now links to the first sample app below the Target API minimum when other sample apps meet the requirement.
 - Release Doctor no longer reports that Android meets the target API requirement based on Gradle declarations inside strings or local variables declared after an alias reads them.
 - Release Doctor resolves Android application IDs within each Gradle build so sibling modules and sample projects cannot supply another app's ID.
 - Billing checks ignore commented-out Gradle dependencies and keep scanning when a package manifest contains `null`. A supported dependency can no longer hide a version whose major cannot be determined.
+
+### Tool changes
+
+- none
 
 ## [0.38.1] - 2026-12-12
 

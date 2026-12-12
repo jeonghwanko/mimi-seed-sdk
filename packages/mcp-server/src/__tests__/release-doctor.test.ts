@@ -130,6 +130,29 @@ afterEach(async () => {
 
 describe('Release Doctor local scan', () => {
   describe('Android targetSdk · Billing 기본 판정', () => {
+    it('두 플랫폼이 함께 있으면 Android·Billing·iOS·FCM 순서로 진단하고 심각도를 합산한다', async () => {
+      const root = await fixture({
+        'android/app/build.gradle': [
+          'android { defaultConfig { applicationId "com.example.app"; targetSdkVersion 36 } }',
+          'dependencies { implementation "com.android.billingclient:billing:7.1.1" }',
+        ].join('\n'),
+        'ios/App.xcodeproj/project.pbxproj': 'SDKROOT = iphoneos;\nPRODUCT_BUNDLE_IDENTIFIER = com.example.ios;',
+        '.xcode-version': '16.4\n',
+        'server/push.ts': "await fetch('https://fcm.googleapis.com/fcm/send', { method: 'POST' });",
+      });
+
+      const report = await scanReleaseDoctor(root, new Date('2026-09-04T00:00:00Z'));
+
+      expect(report.platforms).toEqual(['android', 'ios']);
+      expect(report.findings.map(({ code }) => code)).toEqual([
+        'ANDROID_PACKAGE_FOUND', 'TARGET_SDK_OK', 'BILLING_BLOCKER',
+        'IOS_BUNDLE_ID_FOUND', 'IOS_XCODE_BELOW_MINIMUM', 'FCM_LEGACY_SEND_API',
+      ]);
+      expect(report.counts).toEqual({ blocker: 2, warning: 1, info: 3 });
+      expect(report.targetSdkModules).toHaveLength(1);
+      expect(report.targetSdkTokens).toContainEqual(expect.objectContaining({ value: 36, attributed: true }));
+    });
+
     it('로그인 없이 오래된 targetSdk와 Billing 제출 블로커를 함께 찾는다', async () => {
       const root = await fixture({
         'app/build.gradle.kts': [
@@ -463,6 +486,8 @@ describe('Release Doctor local scan', () => {
         code: 'TARGET_SDK_SPECIALIZED_APP_REVIEW',
         severity: 'warning',
       }));
+      expect(report).not.toHaveProperty('targetSdkModules');
+      expect(report).not.toHaveProperty('targetSdkTokens');
       expect(report.findings).not.toContainEqual(expect.objectContaining({ code: 'TARGET_SDK_BELOW_MINIMUM' }));
     });
   });
@@ -1233,6 +1258,21 @@ describe('Release Doctor local scan', () => {
           file: 'common.gradle',
         }));
       });
+    });
+
+    it('샘플 앱 안내는 기준을 충족한 첫 파일 대신 실제 미달 파일을 가리킨다', async () => {
+      const app = (sdk: number) => `android { defaultConfig { applicationId "com.example.app"; targetSdkVersion ${sdk} } }`;
+      const root = await fixture({
+        'app/build.gradle': app(36),
+        'sample/a/build.gradle': app(36),
+        'sample/b/build.gradle': app(33),
+      });
+      const report = await scanReleaseDoctor(root, at);
+      expect(report.findings).toContainEqual(expect.objectContaining({
+        code: 'TARGET_SDK_SAMPLE_APPS_NOT_CHECKED',
+        file: 'sample/b/build.gradle',
+        detail: expect.stringContaining('sample/b (33)'),
+      }));
     });
 
     it('example 앱의 Gradle·Xcode 근거는 실제 앱이 있으면 판정과 인용에 쓰지 않는다 (AppFlowy)', async () => {

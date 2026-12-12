@@ -4,7 +4,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "@yoonion/mimi-seed-mcp@0.38.1"
+        "@yoonion/mimi-seed-mcp@0.38.2"
       ]
     }
   }

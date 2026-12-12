@@ -6,6 +6,13 @@ import type { ProjectFile } from './types.js';
 
 export { isWithin } from '../project-path.js';
 
+/** Keep the first three entries in a finding, with the number of additional entries. */
+export function summarizeList(items: string[], separator = ', '): string {
+  const visible = items.slice(0, 3);
+  if (items.length > visible.length) visible.push(`+${items.length - visible.length}`);
+  return visible.join(separator);
+}
+
 /** Drops comments so a commented-out URL or pin never counts as live evidence. */
 export function stripComments(text: string, style: { slash: boolean; hash: boolean }): string {
   return text.split(/\r?\n/).map((line) => {

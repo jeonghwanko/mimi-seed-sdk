@@ -34,10 +34,12 @@ function requestBody(call: Parameters<typeof fetch>): unknown {
 
 beforeEach(() => {
   fetchMock = vi.fn<typeof fetch>();
-  globalThis.fetch = fetchMock;
+  vi.stubGlobal('fetch', fetchMock);
 });
 
 afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -55,7 +57,37 @@ function noContent(): Response {
 // ── ghTriggerWorkflow ──
 
 describe('ghTriggerWorkflow', () => {
-  it('returns runId + url after dispatch', async () => {
+  const enterprise = { ...ghCfg, host: 'https://github.example.com' };
+  beforeEach(() => {
+    // 워크플로 등록 대기는 가상 시간으로 진행하고 요청 순서는 그대로 검증한다.
+    vi.useFakeTimers();
+    vi.setTimerTickMode('nextTimerAsync');
+  });
+
+  it('GitHub가 반환한 실행 ID를 사용하고 다른 실행을 조회하지 않는다', async () => {
+    const url = 'https://github.com/example/app/actions/runs/42';
+    fetchMock.mockResolvedValueOnce(jsonResp({ workflow_run_id: 42, html_url: url }))
+      .mockResolvedValueOnce(jsonResp({ workflow_runs: [{ id: 99, html_url: 'other', created_at: new Date().toISOString() }] }));
+    await expect(ghTriggerWorkflow(ghCfg, 'deploy.yml', 'main')).resolves.toEqual({ runId: 42, url });
+    expect(requestBody(fetchMock.mock.calls[0])).toMatchObject({ return_run_details: true });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([null, { workflow_run_id: -1, html_url: 'invalid' }, { workflow_run_id: 42 }])(
+    'GitHub가 실행 정보를 확인해 주지 않으면 재요청하지 않는다 (%j)', async body => {
+      fetchMock.mockResolvedValueOnce(body ? jsonResp(body) : noContent());
+      await expect(ghTriggerWorkflow(ghCfg, 'deploy.yml', 'main')).resolves.toBeNull();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('Enterprise에서 다른 브랜치의 동시 실행은 선택하지 않는다', async () => {
+    const run = { id: 42, html_url: 'https://ci.example.com/run/42', created_at: new Date().toISOString(), head_branch: 'other' };
+    fetchMock.mockResolvedValueOnce(noContent()).mockResolvedValueOnce(jsonResp({ workflow_runs: [run] }));
+    await expect(ghTriggerWorkflow(enterprise, 'deploy.yml', 'main')).resolves.toBeNull();
+  });
+
+  it('returns runId + url after Enterprise dispatch', async () => {
     fetchMock
       .mockResolvedValueOnce(noContent())
       .mockResolvedValueOnce(
@@ -69,7 +101,7 @@ describe('ghTriggerWorkflow', () => {
           ],
         }),
       );
-    const result = await ghTriggerWorkflow(ghCfg, 'deploy.yml', 'main');
+    const result = await ghTriggerWorkflow(enterprise, 'deploy.yml', 'main');
     expect(result).toEqual({ runId: 42, url: 'https://gh/run/42' });
   });
 
@@ -92,7 +124,7 @@ describe('ghTriggerWorkflow', () => {
           ],
         }),
       );
-    const result = await ghTriggerWorkflow(ghCfg, 'deploy.yml', 'main');
+    const result = await ghTriggerWorkflow(enterprise, 'deploy.yml', 'main');
     expect(result?.runId).toBe(100);
   });
 
@@ -100,7 +132,24 @@ describe('ghTriggerWorkflow', () => {
     fetchMock
       .mockResolvedValueOnce(noContent())
       .mockResolvedValueOnce(jsonResp({ workflow_runs: [{ id: 1, html_url: 'run' }, null] }));
-    await expect(ghTriggerWorkflow(ghCfg, 'deploy.yml', 'main')).resolves.toBeNull();
+    await expect(ghTriggerWorkflow(enterprise, 'deploy.yml', 'main')).resolves.toBeNull();
+  });
+
+  it.each(['stale', 'multiple', 'push'] as const)('이번 요청의 실행을 구분할 수 없으면 중단한다 (%s)', async scenario => {
+    const run = { id: 42, html_url: 'https://ci.example.com/run/42', created_at: new Date().toISOString() };
+    const runs = scenario === 'stale' ? [{ ...run, created_at: '2020-01-01T00:00:00Z' }]
+      : scenario === 'push' ? [{ ...run, event: 'push' }] : [run, { ...run, id: 43 }];
+    fetchMock.mockResolvedValueOnce(noContent()).mockResolvedValueOnce(jsonResp({ workflow_runs: runs }));
+    await expect(ghTriggerWorkflow(enterprise, 'deploy.yml', 'main')).resolves.toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('초 단위로 기록된 같은 시각의 실행은 후보에 포함한다', async () => {
+    vi.setSystemTime(new Date('2026-01-01T12:00:00.456Z'));
+    const run = { id: 42, html_url: 'https://ci.example.com/run/42', created_at: '2026-01-01T12:00:00Z',
+      event: 'workflow_dispatch' };
+    fetchMock.mockResolvedValueOnce(noContent()).mockResolvedValueOnce(jsonResp({ workflow_runs: [run] }));
+    await expect(ghTriggerWorkflow(enterprise, 'deploy.yml', 'main')).resolves.toEqual({ runId: 42, url: run.html_url });
   });
 
   it('throws on non-2xx dispatch', async () => {
@@ -112,7 +161,7 @@ describe('ghTriggerWorkflow', () => {
     fetchMock
       .mockResolvedValueOnce(noContent())
       .mockResolvedValueOnce(new Response('err', { status: 500 }));
-    const result = await ghTriggerWorkflow(ghCfg, 'deploy.yml', 'main');
+    const result = await ghTriggerWorkflow(enterprise, 'deploy.yml', 'main');
     expect(result).toBeNull();
   });
 
@@ -120,7 +169,7 @@ describe('ghTriggerWorkflow', () => {
     fetchMock
       .mockResolvedValueOnce(noContent())
       .mockResolvedValueOnce(jsonResp({ workflow_runs: [] }));
-    await ghTriggerWorkflow(ghCfg, 'deploy.yml', 'release', { ENV: 'prod' });
+    await ghTriggerWorkflow(enterprise, 'deploy.yml', 'release', { ENV: 'prod' });
     const body = requestBody(fetchMock.mock.calls[0]);
     expect(body).toEqual({ ref: 'release', inputs: { ENV: 'prod' } });
   });
@@ -130,7 +179,7 @@ describe('ghTriggerWorkflow', () => {
       .mockResolvedValueOnce(noContent())
       .mockResolvedValueOnce(jsonResp({ workflow_runs: [] }));
     await ghTriggerWorkflow(
-      { ...ghCfg, host: 'https://github.example.com' },
+      enterprise,
       'deploy.yml',
       'main',
     );
@@ -147,10 +196,16 @@ describe('ghPollRun', () => {
     expect(result).toBe('success');
   });
 
-  it('returns failure when conclusion=failure', async () => {
-    fetchMock.mockResolvedValueOnce(jsonResp({ status: 'completed', conclusion: 'failure' }));
+  it.each(['failure', 'timed_out'])('GitHub에서 확정한 %s는 실패로 반환한다', async conclusion => {
+    fetchMock.mockResolvedValueOnce(jsonResp({ status: 'completed', conclusion }));
     const result = await ghPollRun(ghCfg, 1, undefined, 60_000, 0);
     expect(result).toBe('failure');
+  });
+
+  it.each([null, 'unexpected'])('완료 응답의 결론이 %s이면 실패로 단정하지 않는다', async conclusion => {
+    fetchMock.mockResolvedValueOnce(jsonResp({ status: 'completed', conclusion }));
+    expect(await ghPollRun(ghCfg, 1, undefined, 60_000, 0)).toBe('unknown');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('returns cancelled when conclusion=cancelled', async () => {

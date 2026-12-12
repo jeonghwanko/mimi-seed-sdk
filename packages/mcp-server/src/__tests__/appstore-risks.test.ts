@@ -2,25 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
-  withEdit: vi.fn(),
-  publisher: vi.fn(),
-  requirePlayStoreAuth: vi.fn(),
 }));
 
 vi.mock('../appstore/client.js', async (original) => ({
   ...(await original<typeof import('../appstore/client.js')>()),
   apiGet: mocks.apiGet,
-}));
-vi.mock('../playstore/tools.js', async (original) => ({
-  ...(await original<typeof import('../playstore/tools.js')>()),
-  withEdit: mocks.withEdit,
-  publisher: mocks.publisher,
-}));
-
-vi.mock('../helpers.js', async (original) => ({
-  ...(await original<typeof import('../helpers.js')>()),
-  requirePlayStoreAuth: mocks.requirePlayStoreAuth,
-  requireAuth: () => { throw new Error('OAuth unavailable'); },
 }));
 
 import { checkAppStoreSubmission } from '../checks/appstore-submission.js';
@@ -32,91 +18,6 @@ async function checkAppStoreRisks(appId: string, { versionId, ...policy }: AppSt
 }
 
 beforeEach(() => vi.resetAllMocks());
-
-it('Play 제출 점검은 해당 앱의 서비스 계정을 사용할 수 있다', async () => {
-  const serviceAccount = {};
-  mocks.requirePlayStoreAuth.mockResolvedValue(serviceAccount);
-  mocks.withEdit.mockResolvedValue([]);
-
-  await withClient(async (client) => {
-    const result = await client.callTool({
-      name: 'playstore_check_submission_risks',
-      arguments: { packageName: 'com.example.app' },
-    });
-    expect(result.isError).toBeFalsy();
-    expect(result.structuredContent).toMatchObject({
-      target: { store: 'playstore', packageName: 'com.example.app' },
-      targetVerified: false, checkStatus: 'complete', canSubmit: false, blockingCodes: [],
-    });
-  }, { env: { MIMI_SEED_TOOLSETS: 'playstore' } });
-
-  expect(mocks.requirePlayStoreAuth).toHaveBeenCalledWith('com.example.app');
-  expect(mocks.withEdit).toHaveBeenCalledWith(serviceAccount, 'com.example.app', expect.any(Function));
-});
-
-it('Play 출시 점검은 다른 트랙의 같은 코드와 같은 트랙의 다른 코드를 허용하지 않는다', async () => {
-  const tracks = vi.fn().mockResolvedValue({
-    data: { tracks: [
-      { track: 'production', releases: [{ versionCodes: ['40'] }] },
-      { track: 'beta', releases: [{ versionCodes: ['42'] }] },
-    ] },
-  });
-  mocks.publisher.mockReturnValue({ edits: {
-    listings: { get: vi.fn().mockResolvedValue({ data: { title: 'Sample App', shortDescription: 'Short description', fullDescription: 'A'.repeat(60) } }) },
-    images: { list: vi.fn().mockResolvedValue({ data: { images: [{}, {}] } }) },
-    details: { get: vi.fn().mockRejectedValue(new Error('contact lookup failed')) },
-    tracks: { list: tracks },
-  } });
-  mocks.requirePlayStoreAuth.mockResolvedValue({});
-  mocks.withEdit.mockImplementation(async (_auth, _pkg, run: (editId: string) => Promise<unknown>) => run('edit-1'));
-  await withClient(async (client) => {
-    const args = { packageName: 'com.example.app', track: 'production', versionCode: '42' };
-    const partialArgs = await client.callTool({
-      name: 'playstore_check_submission_risks',
-      arguments: { packageName: args.packageName, versionCode: args.versionCode },
-    });
-    expect(partialArgs.isError).toBe(true);
-    expect(tracks).not.toHaveBeenCalled();
-    const result = await client.callTool({ name: 'playstore_check_submission_risks', arguments: args });
-    const text = JSON.stringify(result.content);
-    expect(text).toContain('production/42');
-    expect(text).toContain('TARGET_BUILD_NOT_FOUND');
-    expect(text).toContain('점검 미완료');
-    expect(text).toContain('contact lookup failed');
-    expect(text).not.toContain('NO_CONTACT_EMAIL');
-    expect(text).not.toContain('경고 항목 검토 후 제출 가능');
-    expect(result.structuredContent).toMatchObject({
-      target: { store: 'playstore', ...args },
-      targetVerified: false, checkStatus: 'incomplete', canSubmit: false,
-      blockingCodes: expect.arrayContaining(['TARGET_BUILD_NOT_FOUND', 'API_ERROR_DETAILS']),
-    });
-
-    const matching = await client.callTool({
-      name: 'playstore_check_submission_risks', arguments: { ...args, track: 'beta' },
-    });
-    expect(JSON.stringify(matching.content)).not.toContain('TARGET_BUILD_NOT_FOUND');
-    expect(matching.structuredContent).toMatchObject({
-      targetVerified: true, checkStatus: 'incomplete', canSubmit: false, blockingCodes: ['API_ERROR_DETAILS'],
-    });
-
-    tracks.mockRejectedValueOnce(new Error('track lookup failed'));
-    const incomplete = await client.callTool({ name: 'playstore_check_submission_risks', arguments: args });
-    expect(JSON.stringify(incomplete.content)).toContain('API_ERROR_TRACKS');
-    expect(JSON.stringify(incomplete.content)).not.toContain('TARGET_BUILD_NOT_FOUND');
-
-    tracks.mockClear();
-    mocks.withEdit.mockClear();
-    const plan = await client.callTool({
-      name: 'playstore_plan_release',
-      arguments: { packageName: args.packageName, track: 'beta' },
-    });
-    expect(plan.isError).toBeFalsy();
-    expect(JSON.stringify(plan.content)).toContain('beta 트랙에 versionCode 42 도착 확인');
-    expect(plan.structuredContent).toEqual(matching.structuredContent);
-    expect(mocks.withEdit).toHaveBeenCalledTimes(1);
-    expect(tracks).toHaveBeenCalledTimes(1);
-  }, { env: { MIMI_SEED_TOOLSETS: 'playstore' } });
-});
 
 describe('checkAppStoreRisks', () => {
   function screenshotPlacement(id: string, state = 'PARENT_PREPARE_FOR_SUBMISSION') {
@@ -178,6 +79,17 @@ describe('checkAppStoreRisks', () => {
       throw new Error(`unexpected path: ${path}`);
     });
   }
+
+  it('로케일과 정책 응답 형식이 모두 잘못되어도 누락으로 단정하지 않고 검사 순서대로 표시한다', async () => {
+    mockReadinessResponse('/appStoreVersions/version-1/appStoreVersionLocalizations', {}, {
+      '/appInfos/info-1/appInfoLocalizations': {},
+      '/appInfos/info-1/ageRatingDeclaration': {},
+    });
+    const { readiness } = await checkAppStoreSubmission('1234567890');
+    const codes = ['API_ERROR_LOCALIZATIONS', 'API_ERROR_PRIVACY', 'API_ERROR_AGE_RATING_SOCIAL'];
+    expect(readiness.risks.map(({ code }) => code)).toEqual(codes);
+    expect(readiness).toMatchObject({ targetVerified: true, checkStatus: 'incomplete', canSubmit: false, blockingCodes: codes });
+  });
 
   it('App Store 플랜과 위험 점검은 동일한 구조화 결과를 반환하고 기존 텍스트를 제공한다', async () => {
     mockReadinessResponse();

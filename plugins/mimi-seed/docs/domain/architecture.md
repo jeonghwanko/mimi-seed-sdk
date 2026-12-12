@@ -115,6 +115,11 @@ classified — nobody has to remember to hand-write a preview branch.
   store's `tools/list` order. File IO (reading a CSV or a key
   file the caller named) belongs to the domain module too — e.g. `playstore/data-safety.ts`,
   `android/playstore-sa.ts`.
+- Submission checks and release plans import `checks/risks.ts` for the store checks and report formatting.
+  `playstore-risks.ts` checks one edit and can reuse the plan's track snapshot. `appstore-risks.ts` combines
+  build checks with `appstore-localization-risks.ts` and `appstore-policy-risks.ts`. Both stores use
+  `risk-lookup.ts` to report failed reads in check order. `release-readiness.ts` decides whether the
+  verified target can proceed.
 - Responses go through `lib/mcp-response.ts`: `jsonResult(value)` for structured output, `textResult(str | lines)`
   for prose, `errorResult(str | lines)` for a pre-call rejection (`isError: true`). Don't hand-write
   `{ content: [{ type: 'text', … }] }` — that wrapper was repeated 250 times and made it impossible to see at a
@@ -214,6 +219,7 @@ never `npm install`ed, and has no build of its own.
 |---|---|
 | `checks/{billing,release-doctor,release-doctor-render,lockfile,gradle-text}.ts` | Release Doctor — the MCP bin/tools and `mimi-seed check --local` run the same scanner in-process (`lockfile.ts`: npm/pnpm/Yarn lockfile and repository-root lookups; `gradle-text.ts`: string-aware Gradle comment removal) |
 | `checks/billing.ts` | Coordinates the Billing scan. In `billing/`, `files.ts` tracks unread paths, `gradle.ts` reads direct dependencies and `react-native-iap.ts` resolves wrapper dependencies using `iap-android.ts`, `iap-versions.ts` and `openiap.ts`. Only `policy.ts` decides compliance. The CLI and MCP server share the report types in `types.ts`. |
+| `checks/release-doctor.ts` | Coordinates the scan and assembles the report. Under `checks/release-doctor/`, `android-findings.ts`, `billing-finding.ts` and `ios-findings.ts` produce findings in report order. `target-sdk-inputs.ts` collects per-module Gradle scripts and the wider script inventory for the Android check. |
 | `checks/release-doctor/project.ts` | Combines Android, iOS and Expo/Unity evidence from `project-android.ts`, `project-ios.ts` and `project-frameworks.ts`. The Android detector uses `gradle-plugins.ts`, `gradle-catalogs.ts` and `gradle-properties.ts` to identify app modules and resolve their settings. |
 | `checks/release-doctor/target-sdk.ts` | Combines per-module evidence with the full Gradle token inventory. Its siblings `target-sdk-tokens.ts`, `target-sdk-scope.ts`, `target-sdk-resolver.ts` and `target-sdk-policy.ts` identify settings, determine which projects they affect, resolve values and apply the Target API policy respectively. |
 | `project-manifest.ts` | the `.mimi-seed.json` schema + reader. `lookupProjectManifest` returns missing / ok / invalid(reason), so a corrupt file is never read as "no manifest"; the caller passes in the wording of validation errors |

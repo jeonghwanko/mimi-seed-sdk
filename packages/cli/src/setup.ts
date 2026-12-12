@@ -28,7 +28,7 @@ import {
 import { runMcpBin } from "./mcp-bin.js";
 import { migrateLegacyJenkins } from "./jenkins-config.js";
 import { detectHints } from "./detect.js";
-import { promptGitProviderSetup } from "./deploy.js";
+import { promptGitProviderSetup } from "./deploy-git.js";
 import { saveCiProviderConfig, verifyCiToken } from "./ci-providers.js";
 import { t } from "./i18n.js";
 import { resolveLang, type Lang } from "#core/lang.js";

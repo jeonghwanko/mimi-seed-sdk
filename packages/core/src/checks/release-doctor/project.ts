@@ -13,6 +13,8 @@ export type { PropertyScope } from './gradle-properties.js';
 export { specializedAndroidModules } from './project-android.js';
 export { isOneAppWithExtensions } from './project-ios.js';
 
+export type DetectedProject = Awaited<ReturnType<typeof detectProject>>;
+
 export async function detectProject(files: ProjectFile[], root: string) {
   const expo = await detectExpo(files, root);
   const unity = detectUnity(files);

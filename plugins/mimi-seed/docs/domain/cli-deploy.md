@@ -161,9 +161,10 @@ social tokens in its reconnect plan; the setup bin still performs the authoritat
 CI build (ci-providers.ts)  →  check (readiness)  →  notes (git → AI)  →  apply to store
 ```
 
-- CI providers (`ci-providers.ts`) detect/trigger **GitHub Actions or GitLab**; `--ci jenkins|github|gitlab`
-  forces one, and `setup-jenkins|setup-github|setup-gitlab` run interactive config. Git range for notes comes
-  from `git.ts`.
+- `deploy-args.ts` parses options. `deploy-ci.ts` selects the provider and validates the build plan before
+  creating a run. `deploy-jenkins.ts` manages the Jenkins queue and build. `deploy-git.ts` handles GitHub
+  Actions and GitLab setup and builds through `ci-providers.ts`. `deploy.ts` owns run transitions and calls
+  `deploy-submit.ts` to submit and display events parsed by `deploy-stream.ts`.
 - Dry-run returns a **local execution plan before authentication, config migration, setup, CI, AI or remote
   deployment calls**. It does not exercise the remote pipeline. Real execution requires `--yes` and either
   `--app` or a matching project link before CI, since a CI job can itself upload to a store. The linked web
@@ -172,8 +173,12 @@ CI build (ci-providers.ts)  →  check (readiness)  →  notes (git → AI)  →
   triggering CI, advances it through building and ready, then submits with the same run ID. It prints the record
   link as soon as the run exists. `--prepare-only` stops at ready; `--resume <runId> --yes` reads that ready record
   and submits without building again. A failed or truncated server event stream does not report success.
-- Confirmed CI failure marks the run failed. When a trigger, queue lookup, or poll has an uncertain outcome,
-  the run stays building for manual reconciliation; the CLI does not retry a possibly accepted build.
+- Confirmed CI failure marks the run failed, including a timeout reported by GitHub Actions. When the CLI
+  stops waiting or cannot confirm the outcome of a trigger, queue lookup, or poll, the run stays building
+  for manual reconciliation. The CLI does not retry a possibly accepted build.
+- GitHub.com builds use the run ID from the [workflow dispatch response](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event).
+  For an Enterprise host returning an empty response, the CLI checks recent dispatches and stops unless
+  one candidate remains after filtering by event, timestamp and available branch information.
 - Jenkins credentials stay in the local credential file. Project-specific job selection lives in
   `.mimi-seed.json` under `services.jenkins.jobAndroid` / `jobIos`. A project manifest blocks fallback to a
   global job; invalid/missing mappings fail closed. Its optional controller URL must match the authenticated

@@ -114,7 +114,7 @@ export async function verifyCiToken(
   }
 }
 
-export type BuildResult = "success" | "failure" | "cancelled" | "timeout";
+export type BuildResult = "success" | "failure" | "cancelled" | "timeout" | "unknown";
 
 // ── GitHub Actions ──
 
@@ -122,6 +122,8 @@ interface GitHubWorkflowRun {
   id: number;
   html_url: string;
   created_at: string;
+  event?: string;
+  head_branch?: string;
 }
 
 function isGitHubWorkflowRun(value: unknown): value is GitHubWorkflowRun {
@@ -138,31 +140,47 @@ export async function ghTriggerWorkflow(
   ref: string,
   inputs: Record<string, string> = {},
 ): Promise<{ runId: number; url: string } | null> {
-  const startTime = new Date();
+  // Compare at the precision of created_at, which may omit milliseconds.
+  const dispatchSecond = Math.floor(Date.now() / 1000);
   const wfId = /^\d+$/.test(workflow) ? Number(workflow) : workflow;
   const dispatchRes = await fetchWithTimeout(
     `${githubApiBase(cfg)}/repos/${cfg.owner}/${cfg.repo}/actions/workflows/${wfId}/dispatches`,
     {
       method: "POST",
       headers: githubHeaders(cfg.token),
-      body: JSON.stringify({ ref, inputs }),
+      // GitHub.com can identify this dispatch directly. Older Enterprise hosts expect the original body.
+      body: JSON.stringify(cfg.host ? { ref, inputs } : { ref, inputs, return_run_details: true }),
     },
   );
   if (!dispatchRes.ok) {
     throw new Error(`GitHub dispatch ${dispatchRes.status}: ${await dispatchRes.text()}`);
   }
+  if (dispatchRes.status === 200) {
+    const run: unknown = await dispatchRes.json().catch(() => null);
+    if (!run || typeof run !== "object" || !("workflow_run_id" in run) || !("html_url" in run)) return null;
+    const { workflow_run_id: runId, html_url: url } = run;
+    if (typeof runId !== "number" || !Number.isSafeInteger(runId) || runId < 1 || typeof url !== "string" || !url.trim()) return null;
+    return { runId, url };
+  }
+  // An accepted dispatch must never be retried to recover an ID.
+  if (!cfg.host || dispatchRes.status !== 204) return null;
   await new Promise((r) => setTimeout(r, 3000));
   const runsRes = await fetchWithTimeout(
-    `${githubApiBase(cfg)}/repos/${cfg.owner}/${cfg.repo}/actions/workflows/${wfId}/runs?per_page=5`,
+    `${githubApiBase(cfg)}/repos/${cfg.owner}/${cfg.repo}/actions/workflows/${wfId}/runs?event=workflow_dispatch&per_page=5`,
     { headers: githubHeaders(cfg.token) },
   );
   if (!runsRes.ok) return null;
   const data: unknown = await runsRes.json();
   if (typeof data !== "object" || data === null || !("workflow_runs" in data)
       || !Array.isArray(data.workflow_runs)) return null;
-  const runs = data.workflow_runs.filter(isGitHubWorkflowRun);
-  const run = runs.find((entry) => new Date(entry.created_at) >= startTime) ?? runs[0];
-  if (!run) return null;
+  const branch = ref.replace(/^refs\/(heads|tags)\//, "");
+  const candidates = data.workflow_runs.filter(isGitHubWorkflowRun).filter(run =>
+    (run.event === undefined || run.event === "workflow_dispatch") &&
+    (run.head_branch === undefined || run.head_branch === branch) &&
+    Date.parse(run.created_at) >= dispatchSecond * 1000);
+  // Dispatch may already have succeeded. Do not guess a run ID or dispatch again.
+  if (candidates.length !== 1) return null;
+  const [run] = candidates;
   return { runId: run.id, url: run.html_url };
 }
 
@@ -199,7 +217,11 @@ export async function ghPollRun(
     if (data.status === "completed") {
       if (data.conclusion === "success") return "success";
       if (data.conclusion === "cancelled") return "cancelled";
-      return "failure";
+      // A provider-confirmed timeout is final. A local poll timeout is not.
+      if (data.conclusion === "failure" || data.conclusion === "timed_out" || data.conclusion === "startup_failure") {
+        return "failure";
+      }
+      return "unknown";
     }
   }
   return "timeout";
