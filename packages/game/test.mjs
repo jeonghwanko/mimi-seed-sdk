@@ -212,12 +212,13 @@ test('Gateway path prefixes and unrelated catalog failures do not block paid gra
 
 function operations() {
   const game = setup();
-  Object.assign(game.env, { ADMIN_TOKEN: 'test-admin', AD_TOKEN: 'test-ad',
+  const adToken = crypto.randomUUID();
+  Object.assign(game.env, { ADMIN_TOKEN: crypto.randomUUID(), AD_TOKEN: adToken,
     ADS: { energy: { energy: 25 } }, DAILY: [{ gold: 5 }, { gold: 10 }] });
-  const post = (path, body, token = 'test-admin') => game.worker.fetch(new Request('https://game.invalid/v1/'+path, {
+  const post = (path, body, token = game.env.ADMIN_TOKEN) => game.worker.fetch(new Request('https://game.invalid/v1/'+path, {
     method: 'POST', headers: { Authorization: 'Bearer '+token }, body: JSON.stringify(body),
   }), game.env);
-  return { ...game, post };
+  return { ...game, post, adToken };
 }
 
 test('우편 수신자, 만료, 동시 수령 및 중복 발송', async () => {
@@ -255,14 +256,14 @@ test('출석 연속 보상 및 결석 초기화, 쿠폰 만료와 계정당 1회
 });
 
 test('광고 콜백 거래 중복 및 관리자 권한 분리', async () => {
-  const { a,b,post } = operations();
+  const { a,b,post,adToken } = operations();
   const { customer } = await a.session();
   const event = { customer, transaction: 'test-id', placement: 'energy', rewards: { energy: 999 } };
   assert.equal((await post('ads/verified',event)).status,403);
-  for (let i=0;i<2;i++) assert.equal((await post('ads/verified',event,'test-ad')).status,200);
-  assert.equal((await post('ads/verified',{...event,...await b.session()},'test-ad')).status,409);
+  for (let i=0;i<2;i++) assert.equal((await post('ads/verified',event,adToken)).status,200);
+  assert.equal((await post('ads/verified',{...event,...await b.session()},adToken)).status,409);
   const grant = { uid: 'alpha', id: 'request01', rewards: { gold: 2 } };
-  assert.equal((await post('admin/grant',grant,'test-ad')).status,403);
+  assert.equal((await post('admin/grant',grant,adToken)).status,403);
   assert.equal((await post('admin/grant',{...grant,rewards:{paidDiamonds:1}})).status,400);
   for (let i=0;i<2;i++) assert.equal((await post('admin/grant',grant)).status,200);
   const { economy } = await (await post('admin/player',{uid:'alpha'})).json();
