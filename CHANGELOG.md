@@ -20,6 +20,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Game SDK account handles now track Supabase sign-out and account changes. The Node host supports
+  private reward operations, tenant-bound reversals and repeatable local integration checks.
+
 - Operators of standalone game Workers can inspect a player, send mail and grant rewards
   through authenticated MCP tools. Preview and confirm each write.
 

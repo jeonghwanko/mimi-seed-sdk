@@ -32,7 +32,16 @@ test('OneSub tenant + PostgreSQL grant, spend, reversal, replay and debt settlem
   const pool = { query: (sql, params) => pg.query(sql, params), connect: async () => ({ query: pool.query, release() {} }) };
   const { createTenantMiddleware, generateTenantKey } = load('@onesub/server');
   const key = generateTenantKey();
-  const reverse = reversalHandler(pool);
+  const {bindTenant,configureSales}=await import('./billing.mjs');
+  const env=configureSales({DB:postgres(pool),APP_ID:'demo'},{
+    enabled:true,origin:'https://example.invalid/api/demo',products:{gems:10},reversalsReady:true
+  },key);
+  assert.throws(()=>bindTenant({id:'wrong',apiKey:key},env,pool));
+  const settings={enabled:true,origin:'https://example.invalid/api/demo',products:{gems:10},reversalsReady:true};
+  for (const override of [{enabled:false},{reversalsReady:false},{products:{' ':10}},{origin:'https://example.invalid/api/other'}])
+    assert.throws(()=>configureSales(env,{...settings,...override},key));
+  assert.throws(()=>bindTenant({id:'demo',apiKey:key},env,{...pool}),/Mismatched reversal pool/);
+  const reverse=bindTenant({id:'demo',apiKey:key},env,pool).onPurchaseReversal;
   const service = await createTenantMiddleware({ apps: [{
     id: 'demo', apiKey: key, adminSecret: generateTenantKey(), storage: { kind: 'memory' },
     google: { packageName: 'example.game', mockMode: true }, apple: { bundleId: 'example.game', mockMode: true },
@@ -40,8 +49,6 @@ test('OneSub tenant + PostgreSQL grant, spend, reversal, replay and debt settlem
   }] });
   t.after(() => service.close());
   const api = load('supertest')(load('express')().use('/api', service.router));
-  const env = { DB: postgres(pool), APP_ID: 'demo', ONESUB_ORIGIN: 'https://example.invalid/api/demo',
-    ONESUB_TENANT_KEY: key, PRODUCTS: { gems: 10 } };
   let orderId;
   const worker = makeWorker(async token => token, async (url, options) => {
     assert.equal(options.headers.Authorization, undefined);
@@ -107,6 +114,17 @@ test('Godot and SDK share one HTTP contract with atomic PostgreSQL rewards', asy
   const bearer = await token();
   const a = sdk(bearer), b = sdk(await token());
   const { customer } = await a.session();
+  const {operate} = await import('./operator.mjs');
+  const staff = new Map([['test',{...env,SUPABASE_URL:origin}]]);
+  const op = { action:'grant',game:'test',body:{uid:await auth(bearer),id:'preview01',rewards:{gold:3}} };
+  await assert.rejects(operate(staff,{...op,body:{...op.body,rewards:{paidDiamonds:1}}}),/Invalid reward/);
+  await assert.rejects(operate(staff,{...op,action:'mail'}),/Invalid mail/);
+  const {confirm}=await operate(staff,op);
+  assert.equal((await a.economy()).assets.gold,0);
+  await assert.rejects(operate(staff,{...op,confirm,body:{...op.body,id:'different'}}),/Confirmation/);
+  await assert.rejects(operate(staff,{...op,game:'missing'}),/Unknown/);
+  await assert.rejects(operate(staff,{...op,body:{...op.body,uid:'other'}}),/Invalid/);
+  assert.equal((await fetch(root+'/api/test/v1/admin/player',{method:'POST'})).status,404);
   assert.notEqual((await b.session()).customer,customer);
   assert.deepEqual(await a.load(),{revision:0,state:null});
   const state = {version:21,state:{coins:123,energy:7}};
@@ -142,4 +160,20 @@ test('Godot and SDK share one HTTP contract with atomic PostgreSQL rewards', asy
   for (let i=0;i<2;i++) await reverse({platform:'apple',transactionId:'order'});
   await assert.rejects(env.DB.grant(env,uid,id,'gems',{paidDiamonds:5}),{status:409});
   assert.equal((await a.wallet()).diamonds,0);
+  const before = (await a.economy()).assets.gold;
+  await pg.exec('RESET ROLE; CREATE ROLE game_test_operator LOGIN NOINHERIT');
+  await pg.exec(readFileSync('operator.sql','utf8'));
+  await pg.exec('SET ROLE game_test_operator');
+  await assert.rejects(pg.query('SELECT snapshot FROM players'),{code:'42501'});
+  await assert.rejects(pg.query('SELECT * FROM game_orders'),{code:'42501'});
+  const gift={game:'test',action:'mail',body:{uid,id:'mail_002',title:'Reward',rewards:{gold:1},expires:4000000000}};
+  const mailPreview=await operate(staff,gift);
+  await operate(staff,{...gift,confirm:mailPreview.confirm});
+  await operate(staff,{...gift,confirm:mailPreview.confirm});
+  await operate(staff,{...op,confirm});
+  await operate(staff,{...op,confirm});
+  await pg.exec('RESET ROLE; SET ROLE game_test_api');
+  assert.equal((await a.mail()).length,1);
+  assert.equal((await a.economy()).assets.gold,before+3);
+  assert.equal((await b.economy()).assets.gold,0);
 });
