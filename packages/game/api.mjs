@@ -7,7 +7,7 @@ export const routes = new Map([
   ['exchange',['POST']], ['energy',['POST']], ['purchase',['POST']],
 ]);
 
-export function gameApi(games, ready, worker = makeWorker()) {
+export function gameApi(games, ready, worker = makeWorker(), routeTable = routes) {
   const limits = new Map();
   let active = 0;
   const server = createServer({ requestTimeout: 12000, headersTimeout: 6000 }, async (req,res) => {
@@ -36,7 +36,7 @@ export function gameApi(games, ready, worker = makeWorker()) {
       const game = match && games.get(match[1]);
       if (!game) return reply(404,{error:'not_found'});
       const op = match[2];
-      const methods = routes.get(op);
+      const methods = routeTable.get(op);
       if (!methods) return reply(404,{error:'not_found'});
       if (!methods.includes(req.method))
         return reply(405,{error:'method'});

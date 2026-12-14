@@ -26,7 +26,7 @@ interface Pool {
   query: Connection['query'];
 }
 
-async function transaction(pool: Pool, fn: (db: Env['DB']) => Promise<void>) {
+export async function transaction(pool: Pool, fn: (db: Env['DB']) => Promise<void>) {
   const client = await pool.connect();
   let broken = false;
   try {

@@ -8,7 +8,7 @@
     "load": "node load.mjs",
     "verify": "node verify.mjs",
     "build": "tsc",
-    "test": "npm run build && node --test test.mjs api.test.mjs postgres.test.mjs"
+    "test": "npm run build && node --test test.mjs api.test.mjs postgres.test.mjs sandbox.test.mjs"
   },
   "dependencies": {
     "jose": "^6.3.1",

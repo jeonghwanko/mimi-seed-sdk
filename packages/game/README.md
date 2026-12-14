@@ -195,3 +195,7 @@ the server. Absent campaigns are disabled. Example sandbox values:
 - The corresponding admin routes accept POST /v1/admin/player (uid), grant
   (uid, id, rewards) and mail (same plus title and expires) with Bearer auth.
   Restrict these routes to trusted networks and rate limit before production.
+
+## Isolated payment QA
+
+See [the sandbox contract](SANDBOX.md) for the optional PostgreSQL test host. The normal runtime never imports this host.
