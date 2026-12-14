@@ -1,0 +1,14 @@
+{
+  "name": "example-game-sandbox",
+  "main": "src/worker.ts",
+  "compatibility_date": "2025-09-01",
+  "d1_databases": [
+    { "binding": "DB", "database_name": "example-game-sandbox", "database_id": "REPLACE_ME" }
+  ],
+  "vars": {
+    "APP_ID": "example",
+    "FIREBASE_PROJECT": "example",
+    "ONESUB_ORIGIN": "https://example.invalid",
+    "PRODUCTS": { "example.diamonds.100": 100 }
+  }
+}
