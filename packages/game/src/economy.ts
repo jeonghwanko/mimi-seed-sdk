@@ -11,6 +11,7 @@ export interface Offer {
 }
 interface State {
   assets: Assets;
+  debt?: Assets;
   counts: Record<string, number>;
   tick: number;
   day: number;
@@ -32,7 +33,7 @@ const asset = /^(gold|paidDiamonds|freeDiamonds|mana|cores|energy|slots|item:[a-
 const invalid = () => { throw new Response('Invalid catalog', { status: 503 }); };
 function conflict(message: string): never { throw new Response(message, { status: 409 }); }
 
-function validate(values: Assets, cost = false) {
+export function validate(values: Assets, cost = false) {
   if (!values || typeof values !== 'object' || Array.isArray(values)) invalid();
   for (const [key, n] of Object.entries(values)) {
     if (!(cost && key === 'diamonds') && !asset.test(key)) invalid();
@@ -91,7 +92,10 @@ function apply(s: State, cost: Assets, rewards: Assets, now: number) {
     }
   }
   for (const [key, n] of Object.entries(rewards)) {
-    a[key] = (a[key] ?? 0) + n;
+    const offset = Math.min(s.debt?.[key] ?? 0, n);
+    if (offset && s.debt) s.debt[key] -= offset;
+    if (offset === n) continue;
+    a[key] = (a[key] ?? 0) + (n - offset);
     if (!Number.isSafeInteger(a[key])) conflict('Balance overflow');
   }
   if (before >= cap || a.energy >= cap) s.tick = now;
@@ -101,7 +105,7 @@ function apply(s: State, cost: Assets, rewards: Assets, now: number) {
 }
 
 type Exchange = { id: string; product: string; price?: number; purchase?: never };
-type Grant = { id: string; product: string; purchase: Assets };
+type Grant = { id: string; product: string; purchase: Assets; reverse?: boolean };
 export function economy(env: Env, uid: string, command: Grant): Promise<void>;
 export function economy(env: Env, uid: string, command?: Exchange): Promise<Economy>;
 export async function economy(env: Env, uid: string, command?: Grant | Exchange): Promise<Economy | void> {
@@ -119,8 +123,8 @@ export async function economy(env: Env, uid: string, command?: Grant | Exchange)
         .bind(uid).first<{ paid: number | null; energy: number | null }>();
       if (!old) throw new Response('Start session', { status: 404 });
       s = { tick: now, day, charges: 0, counts: {}, assets: {
-        gold: 0, paidDiamonds: old.paid ?? 0, freeDiamonds: 0, mana: 0, cores: 0,
-        slots: 0, energy: cap + (old.energy ?? 0),
+        gold: 0, paidDiamonds: Number(old.paid ?? 0), freeDiamonds: 0, mana: 0, cores: 0,
+        slots: 0, energy: cap + Number(old.energy ?? 0),
       }};
     }
     if (s.day !== day) { s.day = day; s.charges = 0; }
@@ -142,7 +146,18 @@ export async function economy(env: Env, uid: string, command?: Grant | Exchange)
         if (purchase) return;
         return economy(env, uid);
       }
-      if (purchase) apply(s, {}, purchase, now);
+      if (purchase && command.reverse) {
+        const before = s.assets.energy;
+        const debt = s.debt ??= {};
+        for (const [key, amount] of Object.entries(purchase)) {
+          const balance = s.assets[key] ?? 0;
+          debt[key] = (debt[key] ?? 0) + Math.max(0, amount - balance);
+          if (!Number.isSafeInteger(debt[key])) conflict('Debt overflow');
+          s.assets[key] = Math.max(0, balance - amount);
+          if (!s.assets[key] && key.startsWith('item:')) delete s.assets[key];
+        }
+        if (before >= cap && s.assets.energy < cap) s.tick = now;
+      } else if (purchase) apply(s, {}, purchase, now);
       else {
         const offer = offers.find(o => o.id === product);
         if (!offer) throw new Response('Offer unavailable', { status: 404 });

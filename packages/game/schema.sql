@@ -25,3 +25,12 @@ CREATE TABLE IF NOT EXISTS economy_events (
   created INTEGER NOT NULL,
   UNIQUE(uid, version)
 );
+
+CREATE TABLE IF NOT EXISTS reward_mail (
+  id TEXT PRIMARY KEY NOT NULL,
+  uid TEXT NOT NULL REFERENCES players(uid),
+  title TEXT NOT NULL,
+  rewards TEXT NOT NULL,
+  expires INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS reward_inbox ON reward_mail(uid, expires);
