@@ -100,8 +100,11 @@ function apply(s: State, cost: Assets, rewards: Assets, now: number) {
   return stacks(a);
 }
 
-type Command = { id: string; product: string; purchase?: Assets; price?: number };
-export async function economy(env: Env, uid: string, command?: Command): Promise<Economy> {
+type Exchange = { id: string; product: string; price?: number; purchase?: never };
+type Grant = { id: string; product: string; purchase: Assets };
+export function economy(env: Env, uid: string, command: Grant): Promise<void>;
+export function economy(env: Env, uid: string, command?: Exchange): Promise<Economy>;
+export async function economy(env: Env, uid: string, command?: Grant | Exchange): Promise<Economy | void> {
   const db = env.DB;
   for (let attempt = 0; attempt < 6; attempt++) {
     const now = Math.floor(Date.now() / 1000);
@@ -126,14 +129,17 @@ export async function economy(env: Env, uid: string, command?: Command): Promise
       s.assets.energy = Math.min(cap, s.assets.energy + ticks);
       s.tick += ticks * interval;
     }
-    const purchases = Object.keys(env.PRODUCTS).map(productId => ({ productId, rewards: sku(env, productId) }));
-    const offers = catalog(env, s, now);
+    // A verified receipt must not depend on unrelated store configuration.
+    const purchases = command?.purchase ? [] : Object.keys(env.PRODUCTS)
+      .map(productId => ({ productId, rewards: sku(env, productId) }));
+    const offers = command?.purchase ? [] : catalog(env, s, now);
     if (command) {
       const { id, product, purchase } = command;
       const prior = await db.prepare(`SELECT uid,product FROM economy_events WHERE id=?
         UNION ALL SELECT uid,product FROM ledger WHERE id=?`).bind(id,id).first<{uid:string;product:string}>();
       if (prior) {
         if (prior.uid !== uid || prior.product !== product) conflict('Transaction conflict');
+        if (purchase) return;
         return economy(env, uid);
       }
       if (purchase) apply(s, {}, purchase, now);
@@ -154,6 +160,7 @@ export async function economy(env: Env, uid: string, command?: Command): Promise
         VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING version`)
         .bind(id, uid, (row?.version ?? 0) + 1, product, JSON.stringify(s), now).first();
       if (!saved) continue;
+      if (purchase) return;
     }
     return { assets: s.assets, capacity: 20 + s.assets.slots, serverTime: now,
       nextEnergyAt: s.assets.energy >= cap ? null : s.tick + interval,

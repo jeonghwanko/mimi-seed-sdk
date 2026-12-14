@@ -8,7 +8,7 @@ import { createGame } from './dist/client.js';
 
 function setup(validate = body => ({ valid: true, action: 'new', purchase: {
   ...body, transactionId: 'test-order', quantity: 1,
-} })) {
+} }), expectedBase = 'https://example.invalid') {
   const db = new DatabaseSync(':memory:');
   db.exec(readFileSync('schema.sql', 'utf8'));
   const env = {
@@ -23,7 +23,7 @@ function setup(validate = body => ({ valid: true, action: 'new', purchase: {
     ONESUB_ORIGIN: 'https://example.invalid', ONESUB_GATEWAY_TOKEN: 'test',
   };
   const worker = makeWorker(async token => token, async (url, options) => {
-    assert.equal(url.href, 'https://example.invalid/onesub/purchase/validate');
+    assert.equal(url.href, expectedBase + '/onesub/purchase/validate');
     assert.equal(options.headers.Authorization, 'Bearer test');
     return Response.json(validate(JSON.parse(options.body)));
   });
@@ -75,11 +75,16 @@ test('OneSub 복원 재시도, 타 계정 중복 지급, 이중 차감 방지', 
 
 test('OneSub 검증 후 로컬 지급 실패 시 복원 응답으로 복구', async () => {
   let sent;
-  const { a } = setup(body => {
+  const { a, db } = setup(body => {
+    const action = sent ? 'restored' : 'new';
     sent = body;
-    return { valid: true, action: 'restored', purchase: { ...body, transactionId: 'order', quantity: 1 } };
+    return { valid: true, action, purchase: { ...body, transactionId: 'order', quantity: 1 } };
   });
   const { customer } = await a.session();
+  db.exec("CREATE TRIGGER unavailable BEFORE INSERT ON economy_events BEGIN SELECT RAISE(ABORT, 'write failed'); END");
+  await assert.rejects(a.validatePurchase('apple', 'gems', 'signed'), /write failed/);
+  assert.equal((await a.wallet()).diamonds, 0);
+  db.exec('DROP TRIGGER unavailable');
   await a.validatePurchase('apple', 'gems', 'signed');
   assert.deepEqual(sent, { platform: 'apple', userId: customer, type: 'consumable',
     productId: 'gems', receipt: 'signed', appId: 'example' });
@@ -89,7 +94,8 @@ test('OneSub 검증 후 로컬 지급 실패 시 복원 응답으로 복구', as
 test('검증 거절, 상품 불일치 및 서비스 오류 시 미지급', async () => {
   for (const [validate, status] of [
     [() => ({ valid: false }), 422],
-    [body => ({ valid: true, purchase: { ...body, transactionId: 'order', quantity: 1, productId: 'other' } }), 422],
+    [body => ({ valid: true, action: 'pending', purchase: { ...body, transactionId: 'order', quantity: 1 } }), 422],
+    [body => ({ valid: true, action: 'new', purchase: { ...body, transactionId: 'order', quantity: 1, productId: 'other' } }), 422],
     [() => { throw Error('offline'); }, 503],
   ]) {
     const { a } = setup(validate);
@@ -186,4 +192,20 @@ test('예시 설정으로 환영 보상 → 채광 → 제작 → 창고 확장'
   assert.equal(state.assets.gold, 95);
   assert.equal(state.assets.energy, 98);
   assert.equal(state.capacity, 21);
+});
+
+test('Gateway path prefixes and unrelated catalog failures do not block paid grants', async () => {
+  for (const suffix of ['/api', '/api/']) {
+    const { a, env } = setup(undefined, 'https://example.invalid/api');
+    env.ONESUB_ORIGIN += suffix;
+    env.PRODUCTS.broken = -1;
+    env.OFFERS = [{ id: 'bad', cost: {}, rewards: {} }];
+    await a.session();
+    await a.validatePurchase('google', 'gems', 'receipt');
+    await a.validatePurchase('google', 'gems', 'receipt');
+    await assert.rejects(a.economy(), { status: 503 });
+    delete env.PRODUCTS.broken;
+    delete env.OFFERS;
+    assert.equal((await a.wallet()).diamonds, 10);
+  }
 });

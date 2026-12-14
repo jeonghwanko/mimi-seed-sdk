@@ -13,7 +13,10 @@ and test scripts do not install this package.
   Use Firebase Auth on the client, including anonymous sign-in if desired. Link a
   permanent identity before purchases to preserve access after reinstall.
 - Provide ONESUB_GATEWAY_TOKEN as a Worker secret. The HTTPS gateway in front of
-  OneSub must enforce this Bearer token. This is a gateway requirement, not a built-in
+  OneSub must enforce this Bearer token. ONESUB_ORIGIN is the HTTPS base URL
+  including any gateway prefix (e.g. https://example.invalid/api/). The Worker
+  appends onesub/purchase/validate. Configure any upstream tenant headers at the
+  gateway. This is a gateway requirement, not a built-in
   OneSub header. Restrict direct origin access and use persistent purchase storage.
   Configure OneSub for the matching app, store environment and account binding.
 - The client entry is dist/client.js after npm run build. Supply a fresh ID token

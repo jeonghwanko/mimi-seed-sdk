@@ -65,8 +65,12 @@ async function purchase(req: Request, env: Env, uid: string, send: typeof fetch)
     .bind(uid).first<{ customer: string }>() ?? fail(404, 'Start session');
   if (!env.APP_ID || !env.ONESUB_GATEWAY_TOKEN || !env.ONESUB_ORIGIN)
     fail(503, 'Purchase service not configured');
-  const url = new URL('/onesub/purchase/validate', env.ONESUB_ORIGIN);
-  if (url.protocol !== 'https:') fail(503, 'HTTPS required');
+  let url: URL;
+  try { url = new URL(env.ONESUB_ORIGIN); }
+  catch { fail(503, 'Invalid purchase gateway'); }
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash)
+    fail(503, 'Invalid purchase gateway');
+  url.pathname = url.pathname.replace(/\/+$/, '') + '/onesub/purchase/validate';
   const body = { platform, receipt, userId: player.customer, productId, type: 'consumable', appId: env.APP_ID };
   const response = await send(url, {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
@@ -75,10 +79,11 @@ async function purchase(req: Request, env: Env, uid: string, send: typeof fetch)
   }).catch(() => fail(503, 'OneSub unavailable'));
   if (!response.ok) fail([400,409,422].includes(response.status) ? 422 : 503, 'Validation failed');
   const result = await response.json().catch(() => null) as {
-    valid?: boolean; purchase?: Record<string, unknown>
+    valid?: boolean; action?: string; purchase?: Record<string, unknown>
   } | null;
   const order = result?.purchase;
-  if (result?.valid !== true || !order || order.userId !== player.customer ||
+  if (result?.valid !== true || (result.action !== 'new' && result.action !== 'restored') ||
+      !order || order.userId !== player.customer ||
       order.platform !== platform || order.productId !== productId || order.type !== body.type ||
       order.quantity !== 1 || !validId(order.transactionId)) fail(422, 'Invalid purchase result');
   // Both new and restored receipts can recover an interrupted first write.
