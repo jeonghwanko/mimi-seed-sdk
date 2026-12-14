@@ -1,3 +1,5 @@
+import type { Economy } from './economy.js';
+export type { Economy, Assets, Offer } from './economy.js';
 export interface Snapshot { revision: number; state: unknown }
 export interface Wallet { diamonds: number; energy: number }
 
@@ -23,7 +25,10 @@ export function createGame(origin: string, getToken: () => Promise<string>, send
       request<{ recorded: boolean }>('purchase', { platform, productId, receipt }),
     load: () => request<Snapshot>('save'),
     save: (snapshot: Snapshot) => request<{ revision: number }>('save', snapshot),
+    economy: () => request<Economy>('economy'),
+    exchange: (productId: string, requestId: string, price?: number) =>
+      request<Economy>('exchange', { productId, requestId, price }),
     wallet: () => request<Wallet>('wallet'),
-    buyEnergy: (requestId: string) => request<Wallet>('energy', { requestId }),
+    buyEnergy: (requestId: string, price = 10) => request<Wallet>('energy', { requestId, price }),
   };
 }

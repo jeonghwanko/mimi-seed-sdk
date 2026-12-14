@@ -9,6 +9,15 @@
     "APP_ID": "example",
     "FIREBASE_PROJECT": "example",
     "ONESUB_ORIGIN": "https://example.invalid",
-    "PRODUCTS": { "example.diamonds.100": 100 }
+    "PRODUCTS": {
+      "example.diamonds.100": 100,
+      "example.bundle": { "paidDiamonds": 150, "energy": 200, "slots": 2, "item:hammer": 1 }
+    },
+    "OFFERS": [
+      { "id": "welcome", "limit": 1, "cost": {}, "rewards": { "gold": 100, "freeDiamonds": 10 } },
+      { "id": "mine", "cost": { "energy": 1 }, "rewards": { "item:ore": 1 } },
+      { "id": "forge", "cost": { "item:ore": 2, "gold": 5 }, "rewards": { "item:ingot": 1 } },
+      { "id": "expand", "cost": { "diamonds": 10 }, "rewards": { "slots": 1 }, "limit": 5 }
+    ]
   }
 }

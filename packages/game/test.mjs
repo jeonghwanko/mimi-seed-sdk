@@ -31,7 +31,7 @@ function setup(validate = body => ({ valid: true, action: 'new', purchase: {
     return createGame('https://game.invalid', async () => uid,
       (url, options) => worker.fetch(new Request(url, options), env));
   }
-  return { a: client('alpha'), b: client('beta'), db };
+  return { a: client('alpha'), b: client('beta'), db, env };
 }
 
 test('Firebase 서명, 프로젝트, 만료 검사', async () => {
@@ -69,7 +69,7 @@ test('OneSub 복원 재시도, 타 계정 중복 지급, 이중 차감 방지', 
   await assert.rejects(buy(b), { status: 409 });
   await Promise.all([a.buyEnergy('request-1'), a.buyEnergy('request-1')]);
   await assert.rejects(a.buyEnergy('request-2'), { status: 409 });
-  assert.deepEqual(await a.wallet(), { diamonds: 0, energy: 100 });
+  assert.deepEqual(await a.wallet(), { diamonds: 0, energy: 200 });
   assert.equal((await b.wallet()).diamonds, 0);
 });
 
@@ -98,4 +98,92 @@ test('검증 거절, 상품 불일치 및 서비스 오류 시 미지급', async
     await assert.rejects(a.validatePurchase('apple', 'unknown', 'test'), { status: 422 });
     assert.equal((await a.wallet()).diamonds, 0);
   }
+});
+
+test('무료 다이아 우선 사용, 묶음 보상, 계정별 한도 및 요청 재사용', async () => {
+  const { a, b, env } = setup();
+  env.PRODUCTS.gems = { paidDiamonds: 10, slots: 2, 'item:hammer': 1 };
+  env.OFFERS = [
+    { id: 'gift', limit: 1, cost: {}, rewards: { freeDiamonds: 6, gold: 50, mana: 7, cores: 2 } },
+    { id: 'exchange', cost: { diamonds: 8, 'item:hammer': 1 }, rewards: { slots: 1 } },
+  ];
+  await a.session();
+  await b.session();
+  await a.validatePurchase('apple', 'gems', 'test');
+  const results = await Promise.allSettled(['request-a', 'request-b'].map(id => a.exchange('gift', id)));
+  assert.deepEqual(results.map(r => r.reason?.status ?? 200).sort(), [200,409]);
+  assert.equal((await b.exchange('gift','request-a')).assets.gold, 50);
+  const result = await a.exchange('exchange', 'request-c');
+  assert.equal(result.capacity, 23);
+  assert.deepEqual(result.assets, { paidDiamonds: 8, freeDiamonds: 0, slots: 3,
+    energy: 100, gold: 50, mana: 7, cores: 2 });
+  assert.deepEqual((await a.exchange('exchange', 'request-c')).assets, result.assets);
+  await assert.rejects(a.exchange('gift', 'request-c'), { status: 409 });
+  await assert.rejects(a.exchange('exchange', 'request-d'), { status: 409 });
+  assert.equal((await a.wallet()).diamonds, 8);
+});
+
+test('서버 시간 기준 회복, 판매 종료, 가격 변경 및 UTC 초기화', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 86400000 });
+  const { a, env } = setup();
+  env.OFFERS = [{ id: 'mine', cost: { energy: 3 }, rewards: { 'item:ore': 1 },
+    startsAt: 86400, endsAt: 86520 }];
+  env.PRODUCTS.gems = 100;
+  await a.session();
+  assert.equal((await a.exchange('mine', 'request-0')).nextEnergyAt, 86520);
+  t.mock.timers.tick(119000);
+  assert.equal((await a.wallet()).energy, 97);
+  t.mock.timers.tick(1000);
+  assert.equal((await a.wallet()).energy, 98);
+  await assert.rejects(a.exchange('mine', 'request-1'), { status: 404 });
+  await a.validatePurchase('google', 'gems', 'test');
+  await a.buyEnergy('request-a');
+  await assert.rejects(a.buyEnergy('request-b'), { status: 409 });
+  assert.equal((await a.buyEnergy('request-b', 20)).diamonds, 70);
+  t.mock.timers.tick(86400000);
+  assert.deepEqual(await a.buyEnergy('request-c'), { diamonds: 60, energy: 398 });
+});
+
+test('보관함 초과 시 비용과 보상을 모두 취소', async () => {
+  const { a, env } = setup();
+  await a.session();
+  env.OFFERS = [{ id: 'large', cost: { energy: 1 },
+    rewards: Object.fromEntries(Array.from({ length: 21 }, (_, i) => ['item:stack_' + i, 1])) }];
+  await assert.rejects(a.exchange('large', 'request-a'), { status: 409 });
+  assert.equal((await a.wallet()).energy, 100);
+});
+
+test('기존 원장 잔액 및 지급 기록 승계', async () => {
+  const { a, db } = setup();
+  await a.session();
+  db.prepare("INSERT INTO ledger(id,uid,product,diamonds,energy) VALUES(?,'alpha','gems',10,0)")
+    .run(JSON.stringify(['purchase', 'google', 'test-order']));
+  await a.validatePurchase('google','gems','test');
+  assert.equal((await a.wallet()).diamonds, 10);
+  await a.buyEnergy('request-a');
+  assert.equal((await a.wallet()).diamonds, 0);
+});
+
+test('동시 차감은 잔액 범위 안에서 한 번만 성공', async () => {
+  const { a, env } = setup();
+  await a.session();
+  env.OFFERS = [{ id: 'mine', cost: { energy: 100 }, rewards: { 'item:ore': 1 } }];
+  const results = await Promise.allSettled(['request-a','request-b'].map(id => a.exchange('mine',id)));
+  assert.deepEqual(results.map(r => r.reason?.status ?? 200).sort(), [200,409]);
+  assert.equal((await a.economy()).assets['item:ore'], 1);
+});
+
+test('예시 설정으로 환영 보상 → 채광 → 제작 → 창고 확장', async () => {
+  const { a, env } = setup();
+  Object.assign(env, JSON.parse(readFileSync('wrangler.example.jsonc', 'utf8')).vars);
+  await a.session();
+  for (const id of ['welcome', 'mine', 'mine', 'forge', 'expand']) {
+    await a.exchange(id, crypto.randomUUID());
+  }
+  const state = await a.economy();
+  assert.equal(state.assets['item:ingot'], 1);
+  assert.equal(state.assets['item:ore'], undefined);
+  assert.equal(state.assets.gold, 95);
+  assert.equal(state.assets.energy, 98);
+  assert.equal(state.capacity, 21);
 });

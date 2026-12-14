@@ -1,3 +1,4 @@
+import { economy, sku, type Assets, type Offer } from './economy.js';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
 interface Statement {
@@ -5,13 +6,14 @@ interface Statement {
   first<T>(): Promise<T | null>;
   run(): Promise<unknown>;
 }
-interface Env {
+export interface Env {
   DB: { prepare(sql: string): Statement };
   FIREBASE_PROJECT: string;
   ONESUB_GATEWAY_TOKEN: string;
   APP_ID: string;
   ONESUB_ORIGIN: string;
-  PRODUCTS: Record<string, number>;
+  PRODUCTS: Record<string, number | Assets>;
+  OFFERS?: Offer[];
 }
 
 const keys = createRemoteJWKSet(new URL(
@@ -58,8 +60,7 @@ async function purchase(req: Request, env: Env, uid: string, send: typeof fetch)
   if ((platform !== 'apple' && platform !== 'google') || !validId(productId) ||
       typeof receipt !== 'string' || !receipt || receipt.length > 10000)
     fail(400, 'Invalid purchase');
-  const amount = env.PRODUCTS[productId];
-  if (!Number.isSafeInteger(amount) || amount <= 0) fail(422, 'Unknown product');
+  const rewards = sku(env, productId);
   const player = await env.DB.prepare('SELECT customer FROM players WHERE uid=?')
     .bind(uid).first<{ customer: string }>() ?? fail(404, 'Start session');
   if (!env.APP_ID || !env.ONESUB_GATEWAY_TOKEN || !env.ONESUB_ORIGIN)
@@ -82,12 +83,12 @@ async function purchase(req: Request, env: Env, uid: string, send: typeof fetch)
       order.quantity !== 1 || !validId(order.transactionId)) fail(422, 'Invalid purchase result');
   // Both new and restored receipts can recover an interrupted first write.
   const id = JSON.stringify(['purchase', platform, order.transactionId]);
-  await env.DB.prepare(`INSERT INTO ledger(id,uid,product,diamonds,energy)
-    VALUES(?,?,?,?,0) ON CONFLICT(id) DO NOTHING`).bind(id, uid, productId, amount).run();
-  const row = await env.DB.prepare('SELECT uid,product FROM ledger WHERE id=?')
-    .bind(id).first<{ uid: string; product: string }>();
-  if (row?.uid !== uid || row.product !== productId) fail(409, 'Transaction conflict');
+  await economy(env, uid, { id, product: productId, purchase: rewards });
   return Response.json({ recorded: true });
+}
+
+function wallet(a: Assets) {
+  return Response.json({ diamonds: a.freeDiamonds + a.paidDiamonds, energy: a.energy });
 }
 
 export function makeWorker(authenticate = verify, send = fetch) {
@@ -116,21 +117,22 @@ export function makeWorker(authenticate = verify, send = fetch) {
         WHERE uid=? AND revision=? RETURNING revision`).bind(JSON.stringify(state), uid, revision).first();
       return Response.json(result ?? fail(409, 'Reload save'));
     }
-    if (path === 'POST /v1/energy') {
-      const { requestId } = await read(req);
-      if (typeof requestId !== 'string' || !/^[a-zA-Z0-9_-]{8,80}$/.test(requestId))
-        fail(400, 'Invalid request ID');
+    if (path === 'GET /v1/economy') return Response.json(await economy(env, uid));
+    const exchange = path === 'POST /v1/exchange';
+    if (path === 'POST /v1/energy' || exchange) {
+      const body = await read(req);
+      const { requestId } = body;
+      const product = exchange ? body.productId : 'energy_100';
+      if (typeof requestId !== 'string' || !/^[a-zA-Z0-9_-]{8,80}$/.test(requestId) || !validId(product))
+        fail(400, 'Invalid exchange');
       const id = JSON.stringify(['energy', uid, requestId]);
-      // Balance check and debit share a single SQLite write statement.
-      await db.prepare(`INSERT INTO ledger(id,uid,product,diamonds,energy)
-        SELECT ?,?,'energy_100',-10,100 WHERE
-        (SELECT SUM(diamonds) FROM ledger WHERE uid=?) >= 10
-        ON CONFLICT(id) DO NOTHING`).bind(id, uid, uid).run();
-      if (!await db.prepare('SELECT id FROM ledger WHERE id=?').bind(id).first())
-        fail(409, 'Insufficient diamonds');
-    } else if (path !== 'GET /v1/wallet') fail(404, 'Not found');
-    return Response.json(await db.prepare(`SELECT COALESCE(SUM(diamonds),0) AS diamonds,
-      COALESCE(SUM(energy),0) AS energy FROM ledger WHERE uid=?`).bind(uid).first());
+      if (body.price !== undefined && typeof body.price !== 'number') fail(400, 'Invalid price');
+      const result = await economy(env, uid, { id, product, price: body.price });
+      if (exchange) return Response.json(result);
+      return wallet(result.assets);
+    }
+    if (path === 'GET /v1/wallet') return wallet((await economy(env, uid)).assets);
+    fail(404, 'Not found');
   }
   return { async fetch(req: Request, env: Env) {
     try {
