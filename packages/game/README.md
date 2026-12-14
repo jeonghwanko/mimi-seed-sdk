@@ -1,10 +1,70 @@
 # Mimi Seed Game
 
-Independent, unpublished Workers + D1 package. Run `npm ci && npm test` here on Node 24.
+Independent game package for Node + PostgreSQL or Workers + D1. See [Game API v1](API.md). Run `npm ci && npm test` here on Node 24.
 Tests use SQLite, a local signing key and simulated OneSub replies. The root release
 and test scripts do not install this package.
 
-## Sandbox
+## Node API on Oracle with Supabase PostgreSQL
+
+Run npm ci, npm test and npm start with Node 22 or 24. The Node service
+listens on 127.0.0.1:14200. Forward only /api/ from a trusted HTTPS tunnel,
+never expose the socket directly. No Firebase project or D1 is required.
+Keep guest progress local. Do not silently transfer Firebase saves.
+
+GET /api/ and /api/health check the process. GET /api/ready checks all pools
+with a 15-second success cache. For a game use the following base URL:
+
+```ts
+const game = createGame('https://example.invalid/api/my_game', getSupabaseAccessToken);
+const { customer } = await game.session();
+const { revision, state } = await game.load();
+```
+
+The [player contract](API.md) covers sessions, saves, rewards, economy and purchases. Supply Authorization Bearer with
+the access token, plus application/json on writes. This launch configuration
+has no sales catalog and deliberately returns 503 sales_disabled on purchase.
+A database-only integration test is insufficient to enable real sales.
+
+Use a service manager with CREDENTIALS_DIRECTORY. The games credential is
+a JSON array of objects with id, project, role, schema and host. For example,
+id my_game, project the Supabase project ref, schema game_example, role
+game_example_api and host the session pooler hostname. A second credential
+named after each id holds that game's database password. Place the pooler CA
+certificate in supabase.crt in the working directory. Use separate projects
+when games need separate authentication populations. Sharing one issuer
+permits the same authenticated account to start separate game profiles.
+
+- Use a dedicated private game_ schema for each game and environment. Keep it
+  outside Supabase Data API schemas. Set search_path to this schema only for
+  the owner and dedicated runtime role. Apply postgres.sql once with the owner
+  role on an empty schema. Apply [runtime permissions](permissions.sql)
+  with the same search path after creating the matching login role. Deny anon
+  and authenticated access. For existing pre-mail databases, add only the
+  reward_mail table and reward_inbox index from postgres.sql, enable RLS on
+  reward_mail and grant the game role SELECT with a SELECT-only policy.
+  Do not reuse OneSub tables, credentials or the project admin role.
+- Supply DB = postgres(pool) from dist/postgres.js with a TLS-verified pg.Pool
+  (start with max 2, bounded connection and statement timeouts). Use the
+  session pooler for IPv4. The Node entry derives SUPABASE_URL from project. For other hosts set it to the HTTPS project origin without
+  a trailing slash. Omit FIREBASE_PROJECT. Require ES256 signed access tokens,
+  authenticated audience and role, a session and a non-anonymous user.
+- For future purchase activation in a custom host, set APP_ID to the tenant slug, ONESUB_ORIGIN to the exact HTTPS base including
+  the tenant slug, and ONESUB_TENANT_KEY to the server-only tenant key. Omit
+  ONESUB_GATEWAY_TOKEN. Set PRODUCTS and OFFERS on the server. Do not expose
+  either database credentials or the tenant key to the game.
+- In a trusted Node host with the matching OneSub server version, bind
+  TenantApp.onPurchaseReversal to reversalHandler(pool) for this game only.
+  For separate processes use an authenticated private relay with durable retries.
+  Never expose this handler as a player endpoint. Each transaction stores the
+  original grant. Full refunds reclaim remaining assets and offset any shortfall
+  against future grants of the same asset. Approve this policy before production.
+  No automated partial refunds or legacy order imports. Reconcile before cutover.
+- Run npm test. Set ONESUB_ROOT to a built OneSub checkout with the tenant
+  reversal callback to also run the optional cross-repository test. The
+  default tests use local PostgreSQL WebAssembly and simulated stores. Test against staging with independent connections before
+  live traffic. Monitor event storage as each event includes a full snapshot.
+
+## Workers sandbox
 
 - Use a separate Worker, D1 database, Firebase project and OneSub purchase store per game
   and environment. Apply schema.sql to D1. Use wrangler.example.jsonc as an external

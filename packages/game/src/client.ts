@@ -10,8 +10,11 @@ export class GameError extends Error {
 export function createGame(origin: string, getToken: () => Promise<string>, send = fetch) {
   const url = new URL(origin);
   if (url.protocol !== 'https:' && url.hostname !== 'localhost') throw Error('HTTPS required');
+  const base = url.pathname.replace(/\/+$/, '');
+  if (base && !/^\/api\/[a-z][a-z0-9_]{0,47}$/.test(base)) throw Error('Expected /api/{game_id} or a bare Worker origin');
+  const prefix = base + '/v1';
   async function request<T>(path: string, body?: object): Promise<T> {
-    const response = await send(new URL('/v1/' + path, url), {
+    const response = await send(new URL(prefix + '/' + path, url), {
       method: body ? 'POST' : 'GET', redirect: 'error',
       headers: { Authorization: 'Bearer ' + await getToken(), 'Content-Type': 'application/json' },
       body: body && JSON.stringify(body),
@@ -20,6 +23,11 @@ export function createGame(origin: string, getToken: () => Promise<string>, send
     return response.json() as Promise<T>;
   }
   return {
+    mail: () => request<{ id: string; title: string; expires: number; rewards: Economy["assets"] }[]>("mail"),
+    claimMail: (id: string) => request<{ recorded: boolean }>("mail/claim", { id }),
+    attendance: () => request<{ day: number; claimed: boolean; streak: number; rewards: Economy["assets"] | null }>("daily"),
+    claimDaily: () => request<{ recorded: boolean }>("daily", {}),
+    redeemCoupon: (code: string) => request<{ recorded: boolean }>("coupon", { code }),
     session: () => request<{ customer: string }>('session', {}),
     validatePurchase: (platform: 'apple' | 'google', productId: string, receipt: string) =>
       request<{ recorded: boolean }>('purchase', { platform, productId, receipt }),
