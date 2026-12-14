@@ -182,10 +182,11 @@ the server. Absent campaigns are disabled. Example sandbox values:
   network signature and bind the placement, transaction and session customer
   before POST /v1/ads/verified with AD_TOKEN as Bearer and JSON
   `{ "customer": "...", "transaction": "...", "placement": "energy" }`.
-  Use a globally unique transaction per impression. The Worker uses configured
+  Use a globally unique transaction per impression without surrounding whitespace. The Worker uses configured
   rewards only. This endpoint does not accept raw ad network notifications.
 - Run the local Mimi Seed MCP with MIMI_GAME_ORIGIN set to the HTTPS Worker
-  origin and MIMI_GAME_ADMIN_TOKEN matching ADMIN_TOKEN. Select the game domain
+  origin (canonical HTTPS URL without credentials, query, fragment or dot segments)
+  and MIMI_GAME_ADMIN_TOKEN matching ADMIN_TOKEN. Select the game domain
   if filtering tools. Inspect game_get_player before game_send_mail or
   game_grant_reward. Each write uses the standard MCP preview and confirmation
   flow. Reuse the same globally unique operation ID for retries.

@@ -4,7 +4,8 @@ export async function gameAdmin(action: 'player' | 'mail' | 'grant', input: obje
   const token = process.env.MIMI_GAME_ADMIN_TOKEN;
   if (!origin || !token) throw new Error('Set MIMI_GAME_ORIGIN and MIMI_GAME_ADMIN_TOKEN');
   const url = new URL(origin);
-  if (url.username || url.password || url.search || url.hash ||
+  if (origin !== url.origin + (url.pathname === '/' && !origin.endsWith('/') ? '' : url.pathname) ||
+      url.username || url.password || url.search || url.hash ||
       !/^(?:\/api\/[a-z][a-z0-9_]{0,47})?\/?$/.test(url.pathname))
     throw new Error('Invalid game origin');
   url.pathname = url.pathname.replace(/\/$/, '') + '/v1/admin/' + action;

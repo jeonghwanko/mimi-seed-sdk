@@ -260,12 +260,15 @@ test('광고 콜백 거래 중복 및 관리자 권한 분리', async () => {
   const { customer } = await a.session();
   const event = { customer, transaction: 'test-id', placement: 'energy', rewards: { energy: 999 } };
   assert.equal((await post('ads/verified',event)).status,403);
+  assert.equal((await post('ads/verified',{...event,transaction:' test-id'},adToken)).status,400);
+  assert.equal((await post('admin/player',{uid:'missing'})).status,404);
   for (let i=0;i<2;i++) assert.equal((await post('ads/verified',event,adToken)).status,200);
   assert.equal((await post('ads/verified',{...event,...await b.session()},adToken)).status,409);
   const grant = { uid: 'alpha', id: 'request01', rewards: { gold: 2 } };
   assert.equal((await post('admin/grant',grant,adToken)).status,403);
   assert.equal((await post('admin/grant',{...grant,rewards:{paidDiamonds:1}})).status,400);
   for (let i=0;i<2;i++) assert.equal((await post('admin/grant',grant)).status,200);
+  assert.equal((await post('admin/grant',{...grant,rewards:{gold:3}})).status,409);
   const { economy } = await (await post('admin/player',{uid:'alpha'})).json();
   assert.equal(economy.assets.energy,125);
   assert.equal(economy.assets.gold,2);

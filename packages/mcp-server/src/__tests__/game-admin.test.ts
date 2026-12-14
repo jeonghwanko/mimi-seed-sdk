@@ -32,5 +32,7 @@ it('preserves the game prefix and rejects a duplicated version', async () => {
   expect(String(send.mock.calls[0][0])).toBe('https://game.invalid/api/my_game/v1/admin/player');
   vi.stubEnv('MIMI_GAME_ORIGIN', 'https://game.invalid/api/my_game/v1');
   await expect(gameAdmin('player', {})).rejects.toThrow('Invalid game origin');
+  vi.stubEnv('MIMI_GAME_ORIGIN', 'https://game.invalid/api/my_game/../..');
+  await expect(gameAdmin('player', {})).rejects.toThrow('Invalid game origin');
   expect(send).toHaveBeenCalledTimes(1);
 });

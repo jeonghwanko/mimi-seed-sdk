@@ -49,18 +49,19 @@ async function attendance(env: Env, uid: string) {
 export async function privileged(env: Env, path: string, auth: string | null, read: () => Promise<Body>) {
   const ad = path === 'POST /v1/ads/verified';
   const secret = ad ? env.AD_TOKEN : env.ADMIN_TOKEN;
-  if (!secret || secret === (ad ? env.ADMIN_TOKEN : env.AD_TOKEN) || auth !== 'Bearer '+secret) fail(403);
+  if (typeof secret !== 'string' || !secret || /\s/.test(secret) || secret === (ad ? env.ADMIN_TOKEN : env.AD_TOKEN) || auth !== 'Bearer '+secret) fail(403);
   const body = await read();
   if (ad) {
     const { placement, customer, transaction } = body;
     if (typeof placement !== 'string' || !Object.hasOwn(env.ADS ?? {}, placement) ||
-        typeof customer !== 'string' || typeof transaction !== 'string' || !transaction || transaction.length > 512) fail();
+        typeof customer !== 'string' || typeof transaction !== 'string' || !transaction.trim() || transaction !== transaction.trim() || transaction.length > 512) fail();
     const user = await env.DB.prepare('SELECT uid FROM players WHERE customer=?')
       .bind(customer).first<{uid:string}>() ?? fail(404);
     return grant(env,user.uid,['ad',transaction],env.ADS![placement],'ad:'+placement);
   }
   const { uid, title, expires } = body;
   if (typeof uid !== 'string' || !uid || uid.length > 128) fail();
+  if (!await env.DB.prepare('SELECT uid FROM players WHERE uid=?').bind(uid).first()) fail(404);
   if (path === 'POST /v1/admin/player') return Response.json({
     economy: await economy(env,uid), attendance: await attendance(env,uid), mail: await inbox(env,uid),
   });
@@ -71,7 +72,6 @@ export async function privileged(env: Env, path: string, auth: string | null, re
   if (path !== 'POST /v1/admin/mail') fail(404);
   if (typeof title !== 'string' || !title.trim() || title.length > 120 ||
       typeof expires !== 'number' || !Number.isSafeInteger(expires) || expires <= now()) fail();
-  if (!await env.DB.prepare('SELECT uid FROM players WHERE uid=?').bind(uid).first()) fail(404);
   await env.DB.prepare('INSERT INTO reward_mail(id,uid,title,rewards,expires) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING')
     .bind(key,uid,title,raw,expires).run();
   if (!await env.DB.prepare('SELECT id FROM reward_mail WHERE id=? AND uid=? AND title=? AND rewards=? AND expires=?')
