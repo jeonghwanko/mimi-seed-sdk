@@ -4,6 +4,7 @@
  * 여기서만 옮긴다. 원문을 고치면 output-i18n.test.ts 가 "번역 없음"으로 실패한다.
  */
 export const MANIFEST_TEXT_EN: Readonly<Record<string, string>> = {
+  '게임 계정 조회, 우편 발송, 보상 지급': 'Inspect game accounts, send mail and grant rewards',
   '앱·광고 단위 생성, 오늘 수익·기간 리포트': "Create apps and ad units; today's earnings and period reports",
   'AI 생성': 'AI generation',
   'ANTHROPIC_API_KEY 환경변수': 'ANTHROPIC_API_KEY environment variable',

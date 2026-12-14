@@ -147,4 +147,49 @@ console.log(result.assets['item:ingot']);
 Before live use, test sandbox receipts on both stores, configure rate limits and
 monitoring, and implement refund reconciliation and lost-device order recovery.
 Subscriptions, permanent purchases, real-money purchase limits, offline board
-synchronization and administrative MCP tools are outside this package.
+synchronization are outside this package.
+
+## Standalone Worker rewards and operations
+
+For player calls on both backends, follow [Game API v1](API.md). The hosted
+Node service does not expose admin or verified-ad routes. Use a separate
+restricted Worker endpoint for these tools. Set its HTTPS base URL without
+/v1, optionally including /api/{game_id} if a proxy strips that prefix.
+The MCP client appends /v1/admin/{action} exactly once.
+
+Reapply schema.sql before switching Workers. Configure these optional bindings on
+the server. Absent campaigns are disabled. Example sandbox values:
+
+```json
+{
+  "DAILY": [{"gold": 50}, {"energy": 10}],
+  "COUPONS": {"example": {"expires": 2000000000, "rewards": {"gold": 50}}},
+  "ADS": {"energy": {"energy": 25}}
+}
+```
+
+- After session(), call attendance() and claimDaily(). The streak cycles the
+  configured array and resets after a missed UTC day. Unclaimed streak is the
+  next claim's streak. Dates and expiry use server Unix seconds.
+- redeemCoupon(code) accepts case-sensitive, per-account codes until expiry.
+  Never reuse codes. There is no shared redemption quota.
+- mail() lists up to 100 active messages, earliest expiry first. Call
+  claimMail(id) then refresh the inbox and economy. A successful retry means
+  recorded, not an additional grant. Rewards bypass bag capacity just like paid
+  bundles. Paid diamonds are forbidden for all operations in this section.
+- Set distinct high-entropy Worker secrets ADMIN_TOKEN and AD_TOKEN. Never
+  expose them to clients. A trusted verification service must validate the ad
+  network signature and bind the placement, transaction and session customer
+  before POST /v1/ads/verified with AD_TOKEN as Bearer and JSON
+  `{ "customer": "...", "transaction": "...", "placement": "energy" }`.
+  Use a globally unique transaction per impression without surrounding whitespace. The Worker uses configured
+  rewards only. This endpoint does not accept raw ad network notifications.
+- Run the local Mimi Seed MCP with MIMI_GAME_ORIGIN set to the HTTPS Worker
+  origin (canonical HTTPS URL without credentials, query, fragment or dot segments)
+  and MIMI_GAME_ADMIN_TOKEN matching ADMIN_TOKEN. Select the game domain
+  if filtering tools. Inspect game_get_player before game_send_mail or
+  game_grant_reward. Each write uses the standard MCP preview and confirmation
+  flow. Reuse the same globally unique operation ID for retries.
+- The corresponding admin routes accept POST /v1/admin/player (uid), grant
+  (uid, id, rewards) and mail (same plus title and expires) with Bearer auth.
+  Restrict these routes to trusted networks and rate limit before production.

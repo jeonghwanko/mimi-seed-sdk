@@ -19,6 +19,7 @@ import { registerGa4Tools } from './registers/ga4.js';
 import { registerJenkinsTools } from './registers/jenkins.js';
 import { registerAndroidTools } from './registers/android.js';
 import { registerVideoTools } from './registers/video.js';
+import { registerGameTools } from './registers/game.js';
 import { registerDriveTools } from './registers/drive.js';
 import { registerPrompts } from './prompts.js';
 import { registerResources } from './resources.js';
@@ -85,6 +86,7 @@ export function buildServer(version: string, options: { env?: NodeJS.ProcessEnv;
   registerAndroidTools(registrar);
   registerVideoTools(registrar);
   registerDriveTools(registrar);
+  registerGameTools(registrar);
   // 모든 언어에 적용한다 — `$schema` 제거는 언어와 무관하다. 번역은 en 일 때만.
   localizeToolList(server, toolLang === 'en' ? translate : undefined);
   registerPrompts(server, toolsets, manifest);

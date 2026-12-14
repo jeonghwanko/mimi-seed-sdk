@@ -25,6 +25,7 @@ import social from './social.js';
 import threads from './threads.js';
 import tiktok from './tiktok.js';
 import video from './video.js';
+import game from './game.js';
 import drive from './drive.js';
 
 /**
@@ -61,6 +62,7 @@ export const TOOL_TEXT_EN_SOURCES: Readonly<Record<string, Readonly<Record<strin
   tiktok,
   video,
   drive,
+  game,
 };
 
 export const TOOL_TEXT_EN: Readonly<Record<string, string>> = Object.assign({}, ...Object.values(TOOL_TEXT_EN_SOURCES));

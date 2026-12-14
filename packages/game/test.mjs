@@ -31,7 +31,7 @@ function setup(validate = body => ({ valid: true, action: 'new', purchase: {
     return createGame('https://game.invalid', async () => uid,
       (url, options) => worker.fetch(new Request(url, options), env));
   }
-  return { a: client('alpha'), b: client('beta'), db, env };
+  return { a: client('alpha'), b: client('beta'), db, env, worker };
 }
 
 test('Firebase 서명, 프로젝트, 만료 검사', async () => {
@@ -208,4 +208,68 @@ test('Gateway path prefixes and unrelated catalog failures do not block paid gra
     delete env.OFFERS;
     assert.equal((await a.wallet()).diamonds, 10);
   }
+});
+
+function operations() {
+  const game = setup();
+  const adToken = crypto.randomUUID();
+  Object.assign(game.env, { ADMIN_TOKEN: crypto.randomUUID(), AD_TOKEN: adToken,
+    ADS: { energy: { energy: 25 } }, DAILY: [{ gold: 5 }, { gold: 10 }] });
+  const post = (path, body, token = game.env.ADMIN_TOKEN) => game.worker.fetch(new Request('https://game.invalid/v1/'+path, {
+    method: 'POST', headers: { Authorization: 'Bearer '+token }, body: JSON.stringify(body),
+  }), game.env);
+  return { ...game, post, adToken };
+}
+
+test('우편 수신자, 만료, 동시 수령 및 중복 발송', async () => {
+  const { a,b,post } = operations();
+  await a.session();
+  await b.session();
+  const msg = { uid: 'alpha', title: 'gift', id: 'message01', expires: Math.floor(Date.now()/1000)+600, rewards: { gold: 5 } };
+  assert.equal((await post('admin/mail',msg)).status,200);
+  assert.equal((await post('admin/mail',msg)).status,200);
+  assert.equal((await post('admin/mail',{ ...msg, uid: 'beta' })).status,409);
+  assert.equal((await post('admin/mail',{ ...msg, expires: 10 })).status,400);
+  assert.equal((await a.mail()).length,1);
+  assert.deepEqual(await b.mail(),[]);
+  await assert.rejects(b.claimMail(msg.id),{ status: 404 });
+  await Promise.all([a.claimMail(msg.id),a.claimMail(msg.id)]);
+  assert.deepEqual(await a.mail(),[]);
+  assert.equal((await a.economy()).assets.gold,5);
+});
+
+test('출석 연속 보상 및 결석 초기화, 쿠폰 만료와 계정당 1회', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 86400000 });
+  const { a,env } = operations();
+  await a.session();
+  env.COUPONS = { welcome: { expires: 90000, rewards: { energy: 10 } } };
+  await Promise.all([a.redeemCoupon('welcome'),a.redeemCoupon('welcome')]);
+  assert.equal((await a.wallet()).energy,110);
+  await Promise.all([a.claimDaily(),a.claimDaily()]);
+  assert.equal((await a.attendance()).claimed,true);
+  t.mock.timers.tick(86400000);
+  await assert.rejects(a.redeemCoupon('welcome'),{ status: 404 });
+  await a.claimDaily();
+  assert.equal((await a.economy()).assets.gold,15);
+  t.mock.timers.tick(172800000);
+  assert.equal((await a.attendance()).streak,1);
+});
+
+test('광고 콜백 거래 중복 및 관리자 권한 분리', async () => {
+  const { a,b,post,adToken } = operations();
+  const { customer } = await a.session();
+  const event = { customer, transaction: 'test-id', placement: 'energy', rewards: { energy: 999 } };
+  assert.equal((await post('ads/verified',event)).status,403);
+  assert.equal((await post('ads/verified',{...event,transaction:' test-id'},adToken)).status,400);
+  assert.equal((await post('admin/player',{uid:'missing'})).status,404);
+  for (let i=0;i<2;i++) assert.equal((await post('ads/verified',event,adToken)).status,200);
+  assert.equal((await post('ads/verified',{...event,...await b.session()},adToken)).status,409);
+  const grant = { uid: 'alpha', id: 'request01', rewards: { gold: 2 } };
+  assert.equal((await post('admin/grant',grant,adToken)).status,403);
+  assert.equal((await post('admin/grant',{...grant,rewards:{paidDiamonds:1}})).status,400);
+  for (let i=0;i<2;i++) assert.equal((await post('admin/grant',grant)).status,200);
+  assert.equal((await post('admin/grant',{...grant,rewards:{gold:3}})).status,409);
+  const { economy } = await (await post('admin/player',{uid:'alpha'})).json();
+  assert.equal(economy.assets.energy,125);
+  assert.equal(economy.assets.gold,2);
 });

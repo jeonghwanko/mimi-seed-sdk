@@ -1,4 +1,4 @@
-import { rewardsRoute, type RewardsConfig } from './rewards.js';
+import { privileged, rewardsRoute, type RewardsConfig } from './rewards.js';
 import { economy, sku, type Assets, type Offer } from './economy.js';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
@@ -134,6 +134,8 @@ function wallet(a: Assets) {
 export function makeWorker(authenticate = verify, send = fetch) {
   async function route(req: Request, env: Env) {
     const path = req.method + ' ' + new URL(req.url).pathname;
+    if (path.startsWith('POST /v1/admin/') || path === 'POST /v1/ads/verified')
+      return privileged(env, path, req.headers.get('authorization'), () => read(req));
     const token = req.headers.get('authorization')?.match(/^Bearer (\S+)$/)?.[1];
     if (!token) fail(401, 'Unauthorized');
     if (env.SUPABASE_URL !== undefined && env.FIREBASE_PROJECT !== undefined) fail(503, 'Ambiguous issuer');

@@ -2,8 +2,11 @@ import type { Env } from './worker.js';
 import { economy, validate, type Assets } from './economy.js';
 
 export interface RewardsConfig {
+  ADMIN_TOKEN?: string;
+  AD_TOKEN?: string;
   DAILY?: Assets[];
   COUPONS?: Record<string, { rewards: Assets; expires: number }>;
+  ADS?: Record<string, Assets>;
 }
 type Body = Record<string, unknown>;
 const now = () => Math.floor(Date.now() / 1000);
@@ -41,6 +44,39 @@ async function attendance(env: Env, uid: string) {
   const claimed = day === last;
   const streak = claimed ? count : last === day-1 ? count+1 : 1;
   return { day, claimed, streak, rewards: env.DAILY?.[(streak-1) % env.DAILY.length] ?? null };
+}
+
+export async function privileged(env: Env, path: string, auth: string | null, read: () => Promise<Body>) {
+  const ad = path === 'POST /v1/ads/verified';
+  const secret = ad ? env.AD_TOKEN : env.ADMIN_TOKEN;
+  if (typeof secret !== 'string' || !secret || /\s/.test(secret) || secret === (ad ? env.ADMIN_TOKEN : env.AD_TOKEN) || auth !== 'Bearer '+secret) fail(403);
+  const body = await read();
+  if (ad) {
+    const { placement, customer, transaction } = body;
+    if (typeof placement !== 'string' || !Object.hasOwn(env.ADS ?? {}, placement) ||
+        typeof customer !== 'string' || typeof transaction !== 'string' || !transaction.trim() || transaction !== transaction.trim() || transaction.length > 512) fail();
+    const user = await env.DB.prepare('SELECT uid FROM players WHERE customer=?')
+      .bind(customer).first<{uid:string}>() ?? fail(404);
+    return grant(env,user.uid,['ad',transaction],env.ADS![placement],'ad:'+placement);
+  }
+  const { uid, title, expires } = body;
+  if (typeof uid !== 'string' || !uid || uid.length > 128) fail();
+  if (!await env.DB.prepare('SELECT uid FROM players WHERE uid=?').bind(uid).first()) fail(404);
+  if (path === 'POST /v1/admin/player') return Response.json({
+    economy: await economy(env,uid), attendance: await attendance(env,uid), mail: await inbox(env,uid),
+  });
+  const key = id(body.id);
+  const rewards = bundle(body.rewards);
+  const raw = JSON.stringify(rewards);
+  if (path === 'POST /v1/admin/grant') return grant(env,uid,['admin',key],rewards,'admin:'+raw);
+  if (path !== 'POST /v1/admin/mail') fail(404);
+  if (typeof title !== 'string' || !title.trim() || title.length > 120 ||
+      typeof expires !== 'number' || !Number.isSafeInteger(expires) || expires <= now()) fail();
+  await env.DB.prepare('INSERT INTO reward_mail(id,uid,title,rewards,expires) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING')
+    .bind(key,uid,title,raw,expires).run();
+  if (!await env.DB.prepare('SELECT id FROM reward_mail WHERE id=? AND uid=? AND title=? AND rewards=? AND expires=?')
+    .bind(key,uid,title,raw,expires).first()) fail(409);
+  return Response.json({ recorded: true });
 }
 
 export async function rewardsRoute(env: Env, uid: string, path: string, read: () => Promise<Body>) {

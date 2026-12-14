@@ -18,6 +18,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Operators of standalone game Workers can inspect a player, send mail and grant rewards
+  through authenticated MCP tools. Preview and confirm each write.
+
+### Tool changes
+
+- Added `game_get_player`, `game_send_mail` and `game_grant_reward`.
+
 ## [0.38.7] - 2026-12-13
 
 ### Fixed
