@@ -27,6 +27,7 @@ async function grant(env: Env, uid: string, key: string[], rewards: unknown, pro
   return Response.json({ recorded: true });
 }
 async function inbox(env: Env, uid: string) {
+  if (env.DB.inbox) return env.DB.inbox(uid, now());
   const row = await env.DB.prepare(`SELECT json_group_array(json_object(
     'id',id,'title',title,'rewards',json(rewards),'expires',expires)) AS data
     FROM (SELECT * FROM reward_mail m WHERE uid=? AND expires>?
@@ -37,7 +38,7 @@ async function inbox(env: Env, uid: string) {
 async function attendance(env: Env, uid: string) {
   const day = Math.floor(now()/86400);
   const previous = await env.DB.prepare(`SELECT product FROM economy_events
-    WHERE uid=? AND product LIKE 'daily:%' ORDER BY version DESC LIMIT 1`)
+    WHERE uid=? AND product LIKE 'daily:%' AND id LIKE '["daily",%' ORDER BY version DESC LIMIT 1`)
     .bind(uid).first<{product:string}>();
   const [,last,count] = previous?.product.split(':').map(Number) ?? [];
   const claimed = day === last;
@@ -79,6 +80,8 @@ export async function privileged(env: Env, path: string, auth: string | null, re
 }
 
 export async function rewardsRoute(env: Env, uid: string, path: string, read: () => Promise<Body>) {
+  if (!['GET /v1/mail','POST /v1/mail/claim','GET /v1/daily','POST /v1/daily','POST /v1/coupon'].includes(path)) fail(404);
+  if (!await env.DB.prepare('SELECT uid FROM players WHERE uid=?').bind(uid).first()) fail(404);
   switch (path) {
     case 'GET /v1/mail': return Response.json(await inbox(env,uid));
     case 'POST /v1/mail/claim': {
@@ -89,13 +92,14 @@ export async function rewardsRoute(env: Env, uid: string, path: string, read: ()
     }
     case 'GET /v1/daily': return Response.json(await attendance(env,uid));
     case 'POST /v1/daily': {
+      await read();
       const { day, streak, rewards } = await attendance(env,uid);
       if (!rewards) fail(404);
       return grant(env,uid,['daily',uid,String(day)],rewards,`daily:${day}:${streak}`);
     }
     case 'POST /v1/coupon': {
       const { code } = await read();
-      if (typeof code !== 'string' || !Object.hasOwn(env.COUPONS ?? {}, code)) fail(404);
+      if (typeof code !== 'string' || code.length > 128 || !Object.hasOwn(env.COUPONS ?? {}, code)) fail(404);
       const coupon = env.COUPONS![code];
       if (!Number.isSafeInteger(coupon.expires) || coupon.expires <= now()) fail(404);
       return grant(env,uid,['coupon',uid,code],coupon.rewards,'coupon');

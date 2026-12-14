@@ -20,3 +20,15 @@ it('게임 관리자 요청은 고정된 HTTPS 서버로만 전송한다', async
     method: 'POST', redirect: 'error', headers: { Authorization: 'Bearer test-only' },
   });
 });
+
+it('preserves the game prefix and rejects a duplicated version', async () => {
+  const send = vi.fn().mockResolvedValue(Response.json({ recorded: true }));
+  vi.stubGlobal('fetch', send);
+  vi.stubEnv('MIMI_GAME_ADMIN_TOKEN', 'test-only');
+  vi.stubEnv('MIMI_GAME_ORIGIN', 'https://game.invalid/api/my_game/');
+  await gameAdmin('player', { uid: 'test' });
+  expect(String(send.mock.calls[0][0])).toBe('https://game.invalid/api/my_game/v1/admin/player');
+  vi.stubEnv('MIMI_GAME_ORIGIN', 'https://game.invalid/api/my_game/v1');
+  await expect(gameAdmin('player', {})).rejects.toThrow('Invalid game origin');
+  expect(send).toHaveBeenCalledTimes(1);
+});

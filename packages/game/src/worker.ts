@@ -8,9 +8,15 @@ interface Statement {
   run(): Promise<unknown>;
 }
 export interface Env extends RewardsConfig {
-  DB: { prepare(sql: string): Statement };
-  FIREBASE_PROJECT: string;
-  ONESUB_GATEWAY_TOKEN: string;
+  DB: {
+    prepare(sql: string): Statement;
+    inbox?(uid: string, now: number): Promise<unknown[]>;
+    grant?(env: Env, uid: string, id: string, product: string, rewards: Assets): Promise<void>;
+  };
+  FIREBASE_PROJECT?: string;
+  SUPABASE_URL?: string;
+  ONESUB_GATEWAY_TOKEN?: string;
+  ONESUB_TENANT_KEY?: string;
   APP_ID: string;
   ONESUB_ORIGIN: string;
   PRODUCTS: Record<string, number | Assets>;
@@ -32,6 +38,28 @@ export async function verify(token: string, project: string, resolver = keys) {
       typeof payload.auth_time !== 'number' || payload.auth_time > now ||
       typeof payload.iat !== 'number' || payload.iat > now) throw Error('Invalid claims');
   return payload.sub;
+}
+
+const issuers = new Map<string, typeof keys>();
+export async function verifySupabase(token: string, origin: string, resolver?: typeof keys) {
+  const url = new URL(origin);
+  if (url.protocol !== 'https:' || url.origin !== origin) throw Error('Invalid Supabase origin');
+  const issuer = origin + '/auth/v1';
+  if (!resolver) {
+    resolver = issuers.get(issuer);
+    if (!resolver) {
+      resolver = createRemoteJWKSet(new URL(issuer + '/.well-known/jwks.json'), { timeoutDuration: 3500 });
+      issuers.set(issuer, resolver);
+    }
+  }
+  const { payload } = await jwtVerify(token, resolver, {
+    issuer, algorithms: ['ES256'], audience: 'authenticated', requiredClaims: ['exp','iat','sub','session_id'],
+  });
+  if (payload.role !== 'authenticated' || payload.is_anonymous !== false ||
+      typeof payload.iat !== 'number' || payload.iat > Date.now() / 1000 ||
+      typeof payload.sub !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(payload.sub) ||
+      typeof payload.session_id !== 'string' || !payload.session_id) throw Error('Invalid session');
+  return 'supabase:' + url.host + ':' + payload.sub;
 }
 
 function fail(status: number, message: string): never { throw new Response(message, { status }); }
@@ -64,18 +92,23 @@ async function purchase(req: Request, env: Env, uid: string, send: typeof fetch)
   const rewards = sku(env, productId);
   const player = await env.DB.prepare('SELECT customer FROM players WHERE uid=?')
     .bind(uid).first<{ customer: string }>() ?? fail(404, 'Start session');
-  if (!env.APP_ID || !env.ONESUB_GATEWAY_TOKEN || !env.ONESUB_ORIGIN)
+  const key = env.ONESUB_TENANT_KEY;
+  if (!env.APP_ID || Boolean(env.ONESUB_GATEWAY_TOKEN) === Boolean(key) || !env.ONESUB_ORIGIN ||
+      (key && !/^[A-Za-z0-9_-]{32,128}$/.test(key)))
     fail(503, 'Purchase service not configured');
   let url: URL;
   try { url = new URL(env.ONESUB_ORIGIN); }
   catch { fail(503, 'Invalid purchase gateway'); }
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash)
     fail(503, 'Invalid purchase gateway');
+  if (key && url.pathname.split('/').filter(Boolean).at(-1) !== env.APP_ID)
+    fail(503, 'Tenant path mismatch');
   url.pathname = url.pathname.replace(/\/+$/, '') + '/onesub/purchase/validate';
   const body = { platform, receipt, userId: player.customer, productId, type: 'consumable', appId: env.APP_ID };
   const response = await send(url, {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.ONESUB_GATEWAY_TOKEN },
+    headers: { 'Content-Type': 'application/json', ...(env.ONESUB_TENANT_KEY
+      ? { 'X-OneSub-Api-Key': env.ONESUB_TENANT_KEY } : { Authorization: 'Bearer ' + env.ONESUB_GATEWAY_TOKEN }) },
     body: JSON.stringify(body),
   }).catch(() => fail(503, 'OneSub unavailable'));
   if (!response.ok) fail([400,409,422].includes(response.status) ? 422 : 503, 'Validation failed');
@@ -89,7 +122,8 @@ async function purchase(req: Request, env: Env, uid: string, send: typeof fetch)
       order.quantity !== 1 || !validId(order.transactionId)) fail(422, 'Invalid purchase result');
   // Both new and restored receipts can recover an interrupted first write.
   const id = JSON.stringify(['purchase', platform, order.transactionId]);
-  await economy(env, uid, { id, product: productId, purchase: rewards });
+  if (env.DB.grant) await env.DB.grant(env, uid, id, productId, rewards);
+  else await economy(env, uid, { id, product: productId, purchase: rewards });
   return Response.json({ recorded: true });
 }
 
@@ -104,7 +138,10 @@ export function makeWorker(authenticate = verify, send = fetch) {
       return privileged(env, path, req.headers.get('authorization'), () => read(req));
     const token = req.headers.get('authorization')?.match(/^Bearer (\S+)$/)?.[1];
     if (!token) fail(401, 'Unauthorized');
-    const uid = await authenticate(token, env.FIREBASE_PROJECT).catch(() => fail(401, 'Unauthorized'));
+    if (env.SUPABASE_URL !== undefined && env.FIREBASE_PROJECT !== undefined) fail(503, 'Ambiguous issuer');
+    const uid = await (env.SUPABASE_URL !== undefined
+      ? verifySupabase(token, env.SUPABASE_URL)
+      : authenticate(token, env.FIREBASE_PROJECT ?? '')).catch(() => fail(401, 'Unauthorized'));
     if (path === 'POST /v1/purchase') return purchase(req, env, uid, send);
     const db = env.DB;
     if (path === 'POST /v1/session') {
