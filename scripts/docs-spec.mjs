@@ -84,6 +84,7 @@ export const domains = {
     en: 'BigQuery',
     highlights: ['bigquery_run_query', 'bigquery_list_datasets', 'bigquery_get_table_schema'],
   },
+  game: { en: 'Mimi Game', highlights: ['game_get_player', 'game_send_mail', 'game_grant_reward'] },
   drive: {
     en: 'Google Drive',
     highlights: ['drive_upload_file', 'drive_update_file_content', 'drive_create_folder', 'drive_list_files'],
@@ -175,6 +176,7 @@ export const catalog = {
       ],
     },
     tiktok: { impl: 'tiktok-business/*.ts' },
+    game: { impl: 'game/*.ts' },
     drive: { impl: 'drive/*.ts' },
   },
 
@@ -515,6 +517,9 @@ export const batches = [
     goal: 'BigQuery',
     tools: ['bigquery_auth_status', 'bigquery_list_datasets', 'bigquery_list_tables', 'bigquery_get_table_schema', 'bigquery_run_query'],
     fallbackFor: ['bigquery'],
+  },
+  {
+    goal: '게임 운영', tools: ['game_get_player', 'game_send_mail', 'game_grant_reward'], fallbackFor: ['game'],
   },
   {
     goal: 'Google Drive (영상·산출물 업로드·교체·정리)',

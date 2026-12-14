@@ -1,7 +1,7 @@
 # Tool catalog
 
 <!-- generated:catalog-total:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
-**272 tools across 27 domains** — per-domain counts below.
+**275 tools across 28 domains** — per-domain counts below.
 <!-- generated:catalog-total:end -->
 
 > The MCP server's "entities". One row per domain → register file → tools, with **W** (write) and **D**
@@ -42,6 +42,7 @@
 | Facebook | `registers/facebook.ts` | 6 |
 | Google Cloud IAM | `registers/iam.ts` | 5 |
 | BigQuery | `registers/bigquery.ts` | 5 |
+| Mimi Game | `registers/game.ts` | 3 |
 | Google Drive | `registers/drive.ts` | 8 |
 | GCP Billing | `registers/billing.ts` | 4 |
 | Threads | `registers/threads.ts` | 7 |
@@ -54,7 +55,7 @@
 | Auth | `registers/auth.ts` | 5 |
 | AI | `registers/ai.ts` | 2 |
 | Video production | `registers/video.ts` | 15 |
-| **Total** | **27 modules** | **272** |
+| **Total** | **28 modules** | **275** |
 <!-- generated:catalog-counts:end -->
 
 <!-- generated:catalog-domain:playstore:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
@@ -225,6 +226,15 @@ YouTube account operations live in the standalone local web app under `packages/
 - **D** `drive_update_file_content` (같은 fileId·링크 유지, 이전 버전은 Drive 버전 기록에) ·
   `drive_trash_file` (휴지통 이동 — 30일 안에 복구 가능)
 <!-- generated:catalog-domain:drive:end -->
+
+### Mimi Game
+
+<!-- generated:catalog-domain:game:start — from tool-manifest.json + scripts/docs-spec.mjs; edit those, then npm run plugin:sync -->
+## Mimi Game — `registers/game.ts` (3) · impl `game/*.ts`
+
+- Read: `game_get_player`
+- **D** `game_send_mail` · `game_grant_reward`
+<!-- generated:catalog-domain:game:end -->
 
 ## Quirks worth knowing (tool name ≠ register file)
 

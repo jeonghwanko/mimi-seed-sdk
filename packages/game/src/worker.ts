@@ -1,3 +1,4 @@
+import { privileged, rewardsRoute, type RewardsConfig } from './rewards.js';
 import { economy, sku, type Assets, type Offer } from './economy.js';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
@@ -6,7 +7,7 @@ interface Statement {
   first<T>(): Promise<T | null>;
   run(): Promise<unknown>;
 }
-export interface Env {
+export interface Env extends RewardsConfig {
   DB: { prepare(sql: string): Statement };
   FIREBASE_PROJECT: string;
   ONESUB_GATEWAY_TOKEN: string;
@@ -99,6 +100,8 @@ function wallet(a: Assets) {
 export function makeWorker(authenticate = verify, send = fetch) {
   async function route(req: Request, env: Env) {
     const path = req.method + ' ' + new URL(req.url).pathname;
+    if (path.startsWith('POST /v1/admin/') || path === 'POST /v1/ads/verified')
+      return privileged(env, path, req.headers.get('authorization'), () => read(req));
     const token = req.headers.get('authorization')?.match(/^Bearer (\S+)$/)?.[1];
     if (!token) fail(401, 'Unauthorized');
     const uid = await authenticate(token, env.FIREBASE_PROJECT).catch(() => fail(401, 'Unauthorized'));
@@ -137,7 +140,7 @@ export function makeWorker(authenticate = verify, send = fetch) {
       return wallet(result.assets);
     }
     if (path === 'GET /v1/wallet') return wallet((await economy(env, uid)).assets);
-    fail(404, 'Not found');
+    return rewardsRoute(env, uid, path, () => read(req));
   }
   return { async fetch(req: Request, env: Env) {
     try {

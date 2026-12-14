@@ -32,7 +32,7 @@ const asset = /^(gold|paidDiamonds|freeDiamonds|mana|cores|energy|slots|item:[a-
 const invalid = () => { throw new Response('Invalid catalog', { status: 503 }); };
 function conflict(message: string): never { throw new Response(message, { status: 409 }); }
 
-function validate(values: Assets, cost = false) {
+export function validate(values: Assets, cost = false) {
   if (!values || typeof values !== 'object' || Array.isArray(values)) invalid();
   for (const [key, n] of Object.entries(values)) {
     if (!(cost && key === 'diamonds') && !asset.test(key)) invalid();

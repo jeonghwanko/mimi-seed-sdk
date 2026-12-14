@@ -20,6 +20,11 @@ export function createGame(origin: string, getToken: () => Promise<string>, send
     return response.json() as Promise<T>;
   }
   return {
+    mail: () => request<{ id: string; title: string; expires: number; rewards: Economy["assets"] }[]>("mail"),
+    claimMail: (id: string) => request<{ recorded: boolean }>("mail/claim", { id }),
+    attendance: () => request<{ day: number; claimed: boolean; streak: number; rewards: Economy["assets"] | null }>("daily"),
+    claimDaily: () => request<{ recorded: boolean }>("daily", {}),
+    redeemCoupon: (code: string) => request<{ recorded: boolean }>("coupon", { code }),
     session: () => request<{ customer: string }>('session', {}),
     validatePurchase: (platform: 'apple' | 'google', productId: string, receipt: string) =>
       request<{ recorded: boolean }>('purchase', { platform, productId, receipt }),
