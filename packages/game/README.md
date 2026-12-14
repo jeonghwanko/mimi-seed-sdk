@@ -1,5 +1,7 @@
 # Mimi Seed Game
 
+See the [infrastructure runbook](OPERATIONS.md) for account switching, private operations, billing activation and verification.
+
 Independent game package for Node + PostgreSQL or Workers + D1. See [Game API v1](API.md). Run `npm ci && npm test` here on Node 24.
 Tests use SQLite, a local signing key and simulated OneSub replies. The root release
 and test scripts do not install this package.
@@ -48,7 +50,7 @@ permits the same authenticated account to start separate game profiles.
   session pooler for IPv4. The Node entry derives SUPABASE_URL from project. For other hosts set it to the HTTPS project origin without
   a trailing slash. Omit FIREBASE_PROJECT. Require ES256 signed access tokens,
   authenticated audience and role, a session and a non-anonymous user.
-- For future purchase activation in a custom host, set APP_ID to the tenant slug, ONESUB_ORIGIN to the exact HTTPS base including
+- For purchase activation in a custom host, set APP_ID to the tenant slug, ONESUB_ORIGIN to the exact HTTPS base including
   the tenant slug, and ONESUB_TENANT_KEY to the server-only tenant key. Omit
   ONESUB_GATEWAY_TOKEN. Set PRODUCTS and OFFERS on the server. Do not expose
   either database credentials or the tenant key to the game.
@@ -152,7 +154,7 @@ synchronization are outside this package.
 ## Standalone Worker rewards and operations
 
 For player calls on both backends, follow [Game API v1](API.md). The hosted
-Node service does not expose admin or verified-ad routes. Use a separate
+Node service does not expose admin or verified-ad routes. Its [private operator CLI](OPERATIONS.md) runs without a network listener. Use a separate
 restricted Worker endpoint for these tools. Set its HTTPS base URL without
 /v1, optionally including /api/{game_id} if a proxy strips that prefix.
 The MCP client appends /v1/admin/{action} exactly once.

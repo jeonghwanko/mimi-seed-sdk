@@ -28,3 +28,56 @@ test('documented method/path pairs match the public router', async () => {
   const docs = [...readFileSync('API.md','utf8').matchAll(/^\| (GET|POST) \| (\/v1\/\S+) \|/gm)];
   assert.deepEqual(docs.map(m=>m[1]+' '+m[2]).sort(),actual.sort());
 });
+
+test('Supabase account handle follows rotation and blocks account swaps and late reads', async () => {
+  const { connectGame } = await import('./dist/client.js');
+  const origin = 'https://example.invalid/api/demo';
+  let session = { user:{id:'a'}, access_token:'first' };
+  const auth = { getSession:async()=>({data:{session},error:null}) };
+  let calls = 0;
+  const send = async (url,init) => {
+    calls++;
+    if (url.pathname.endsWith('/session')) return Response.json({customer:'c'});
+    assert.equal(init.headers.Authorization,'Bearer next');
+    return Response.json({revision:0,state:null});
+  };
+  const account = await connectGame(origin,auth,send);
+  assert.equal(account.storageKey,origin+'/c');
+  session.access_token='next';
+  await account.game.load();
+  session.user.id='b';
+  await assert.rejects(account.game.save({revision:0,state:{}}),{status:401});
+  assert.equal(calls,2);
+  const other = await connectGame(origin,auth,async (url,init)=>{
+    const result=await send(url,init);
+    if (url.pathname.endsWith('/save')) session=null;
+    return result;
+  });
+  await assert.rejects(other.game.load(),{status:401});
+  await assert.rejects(connectGame(origin,auth,send),{status:401});
+  session={user:{id:'b',is_anonymous:true},access_token:'next'};
+  await assert.rejects(connectGame(origin,auth,send),{status:401});
+  assert.throws(()=>createGame(origin+'/../..',async()=>''), /Invalid game origin/);
+});
+
+test('sign-out permanently closes the handle even when the same user returns', async () => {
+  const {connectGame}=await import('./dist/client.js');
+  let notify, unsubscriptions=0;
+  const session={access_token:'fixture', user:{id:'a'}};
+  const auth={
+    getSession:async()=>({data:{session},error:null}),
+    onAuthStateChange(fn) {
+      notify=fn;
+      return {data:{subscription:{unsubscribe(){unsubscriptions++;}}}};
+    },
+  };
+  const root='https://example.invalid/api/demo';
+  const current=await connectGame(root,auth,async()=>Response.json({customer:'c'}));
+  notify('SIGNED_OUT',null);
+  notify('SIGNED_IN',session);
+  await assert.rejects(current.game.wallet(),{status:401});
+  current.close();
+  assert.equal(unsubscriptions,1);
+  await assert.rejects(connectGame(root,auth,async()=>Response.json({})),{status:502});
+  assert.equal(unsubscriptions,2);
+});

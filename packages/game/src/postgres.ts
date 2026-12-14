@@ -39,8 +39,15 @@ async function transaction(pool: Pool, fn: (db: Env['DB']) => Promise<void>) {
   } finally { client.release(broken); }
 }
 
+const bindings = new WeakMap<Env['DB'], Pool>();
+
+export function boundReversal(db: Env['DB'], pool: Pool) {
+  if (!pool || bindings.get(db) !== pool) throw Error('Mismatched reversal pool');
+  return reversalHandler(pool);
+}
+
 export function postgres(pool: Pool): Env['DB'] {
-  return {
+  const db: Env['DB'] = {
     ...statements(pool),
     async inbox(uid, now) {
       const { rows } = await pool.query(`SELECT id,title,rewards::json AS rewards,expires::double precision AS expires
@@ -64,6 +71,8 @@ export function postgres(pool: Pool): Env['DB'] {
       await economy({ ...env, DB }, uid, { id, product, purchase: rewards });
     }),
   };
+  bindings.set(db, pool);
+  return db;
 }
 
 // Server-only. Bind the pool to the same game as the trusted OneSub tenant.

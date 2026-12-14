@@ -5,6 +5,8 @@
   "exports": "./dist/client.js",
   "scripts": {
     "start": "node serve.mjs",
+    "load": "node load.mjs",
+    "verify": "node verify.mjs",
     "build": "tsc",
     "test": "npm run build && node --test test.mjs api.test.mjs postgres.test.mjs"
   },
