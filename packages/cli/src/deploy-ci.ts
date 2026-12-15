@@ -4,6 +4,7 @@ import type { CiKind, DeployArgs } from "./deploy-args.js";
 import { M, log } from "./deploy-messages.js";
 import { loadJenkinsConfig, migrateLegacyJenkins, type JenkinsConfig } from "./jenkins-config.js";
 import { resolveProjectJenkins, jenkinsBuildParameters } from "./jenkins-project.js";
+import { planVersionBump, resolveVersionBump } from "./deploy-version.js";
 
 // CI provider 자동 감지: --ci 옵션 우선 → Jenkins → GitHub/GitLab
 export function resolveCi(
@@ -21,12 +22,20 @@ export function printDeployPlan(args: DeployArgs): void {
   const jenkins = loadJenkinsConfig() ?? undefined;
   const ci = args.skipBuild ? null : resolveCi(args.ci, jenkins, loadCiProviderConfig());
   if (ci === "jenkins" && !jenkins) throw new Error(credentialFileProblemMessage("~/.mimi-seed/jenkins.json") ?? M().noJenkinsConfig);
+  // Local reads only: the git preconditions (fetch, branch sync) run on the real deploy.
+  const bumpConfig = args.skipBuild ? null : resolveVersionBump(args.platform);
+  const bump = bumpConfig ? planVersionBump(bumpConfig, args.versionCode) : null;
+  const versionCode = bump?.next ?? args.versionCode;
   const plan = ci === "jenkins" && jenkins
-    ? { ...resolveProjectJenkins(jenkins, args.platform), parameters: jenkinsBuildParameters(args.platform, args.ref, args.appId) }
+    ? { ...resolveProjectJenkins(jenkins, args.platform), parameters: jenkinsBuildParameters(args.platform, args.ref, args.appId, versionCode) }
     : undefined;
   log(M().dryRunNotice);
   log(JSON.stringify({ platform: args.platform, appId: args.appId ?? null, ci, ref: args.ref,
-    jenkins: plan, versionCode: args.versionCode ?? null, versionSource: "explicit --version-code; never CI run ID" }, null, 2));
+    jenkins: plan, versionCode: versionCode ?? null,
+    versionBump: bump ? { file: bump.file, key: bump.key, current: bump.current, next: bump.next } : null,
+    versionSource: bump
+      ? "release.versionCode in .mimi-seed.json; committed and pushed before CI; never CI run ID"
+      : "explicit --version-code; never CI run ID" }, null, 2));
 }
 
 // Only a confirmed failure may change the web record to failed.
@@ -40,7 +49,7 @@ type BuildPlan =
   | { kind: "github" | "gitlab"; config: CiProviderConfig };
 
 // Resolve credentials and validate the target before creating a deployment record.
-export function prepareBuild(args: DeployArgs, appId: string): BuildPlan {
+export function prepareBuild(args: DeployArgs, appId: string, versionCode?: number): BuildPlan {
   migrateLegacyJenkins();
   const ciProvider = loadCiProviderConfig();
   const jenkins = loadJenkinsConfig() ?? undefined;
@@ -53,7 +62,7 @@ export function prepareBuild(args: DeployArgs, appId: string): BuildPlan {
       kind,
       config: jenkins,
       job: resolveProjectJenkins(jenkins, args.platform).job,
-      parameters: jenkinsBuildParameters(args.platform, args.ref, appId),
+      parameters: jenkinsBuildParameters(args.platform, args.ref, appId, versionCode),
     };
   }
   if (kind !== "github" && kind !== "gitlab") throw new Error(M().invalidCi);

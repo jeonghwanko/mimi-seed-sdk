@@ -1,3 +1,7 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -17,6 +21,7 @@ vi.mock('../jenkins-project.js', async importOriginal => ({
   ...await importOriginal<typeof import('../jenkins-project.js')>(), resolveProjectJenkins: mocks.project,
 }));
 import { cmdDeploy, parseArgs } from '../deploy.js';
+import { jenkinsBuildParameters } from '../jenkins-project.js';
 
 describe('배포 안전 경계', () => {
   beforeEach(() => {
@@ -114,6 +119,7 @@ describe('배포 안전 경계', () => {
     expect(params.get('SRC_GIT_COMMIT')).toBe('release/mobile');
     expect(params.get('ANDROID_PUBLISH_TO_GOOGLEPLAY')).toBe('false');
     expect(params.get('IOS_UPLOAD_TO_TESTFLIGHT')).toBe('true');
+    expect(params.get('VERSION_CODE')).toBe('900');
     const submit = calls.find(call => String(call[0]).endsWith('/api/deploy'))!;
     expect(JSON.parse(submit[1]?.body as string)).toMatchObject({ versionCode: 900, buildNumber: 41 });
   });
@@ -188,10 +194,112 @@ describe('배포 안전 경계', () => {
     await cmdDeploy(['--yes', '--app', 'example-app', '--ci', 'gitlab', '--prepare-only',
       '--ref', 'release/mobile', '--version-code', '900']);
     expect(mocks.gl).toHaveBeenCalledWith(expect.anything(), 'release/mobile',
-      { PLATFORM: 'android', MIMI_APP_ID: 'example-app' });
+      { PLATFORM: 'android', MIMI_APP_ID: 'example-app', VERSION_CODE: '900' });
     expect(recordedActions()).toEqual(['start', 'building', 'ready']);
     const ready = JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.body));
     expect(ready.versionCode).toBe(900);
     expect(ready).not.toHaveProperty('buildNumber');
+  });
+});
+
+describe('배포가 git에서 빌드 번호를 올린다', () => {
+  let root: string;
+  let repo: string;
+  let remote: string;
+  const run = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'pipe' }).toString().trim();
+  const versionFile = () => path.join(repo, 'build-version.json');
+  const output = () => vi.mocked(process.stdout.write).mock.calls.map(call => String(call[0])).join('');
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.useFakeTimers();
+    vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'mimi-deploy-bump-'));
+    const globalConfig = path.join(root, 'gitconfig');
+    fs.writeFileSync(globalConfig, '[user]\n\tname = Example\n\temail = dev@example.com\n[init]\n\tdefaultBranch = main\n');
+    vi.stubEnv('GIT_CONFIG_GLOBAL', globalConfig);
+    vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1');
+    remote = path.join(root, 'remote.git');
+    repo = path.join(root, 'repo');
+    run(root, 'init', '-q', '--bare', remote);
+    run(root, 'clone', '-q', remote, repo);
+    run(repo, 'symbolic-ref', 'HEAD', 'refs/heads/main');
+    fs.writeFileSync(path.join(repo, '.mimi-seed.json'), JSON.stringify({
+      release: { versionCode: { file: 'build-version.json', android: 'androidVersionCode' } },
+    }));
+    fs.writeFileSync(versionFile(), '{\n  "androidVersionCode": 41\n}\n');
+    run(repo, 'add', '-A');
+    run(repo, 'commit', '-q', '-m', 'chore: init');
+    run(repo, 'push', '-q', '-u', 'origin', 'main');
+    vi.spyOn(process, 'cwd').mockReturnValue(repo);
+    mocks.config.mockResolvedValue({ webBase: 'https://example.com', token: 'example-token' });
+    mocks.jenkins.mockReturnValue({ url: 'https://ci.example.com', username: 'test', token: 'example-token' });
+    mocks.project.mockReturnValue({ job: 'team/mobile', source: '.mimi-seed.json' });
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/api/deploy/runs')) {
+        const body = JSON.parse(String(options?.body));
+        // The record must only exist once the bump is on origin.
+        if (body.action === 'start') expect(run(remote, 'log', '-1', '--format=%s', 'main')).toBe('release(android): androidVersionCode 42');
+        return Response.json({ jobId: body.runId, appId: body.appId, platform: body.platform,
+          status: body.action === 'ready' ? 'ready' : body.action });
+      }
+      if (url.endsWith('/buildWithParameters')) return new Response('', { status: 201, headers: { Location: 'https://ci.example.com/queue/item/12/' } });
+      if (url.endsWith('/queue/item/12/api/json')) return Response.json({ executable: { number: 41 } });
+      if (url.endsWith('/api/json')) return Response.json({ building: false, result: 'SUCCESS' });
+      throw new Error(`Unexpected fetch: ${url}`);
+    }));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('dry-run 계획에 올릴 번호를 보여주고 아무것도 쓰지 않는다', async () => {
+    const head = run(repo, 'rev-parse', 'HEAD');
+    await cmdDeploy(['--dry-run', '--ci', 'jenkins', '--app', 'example-app']);
+    const plan = JSON.parse(output().slice(output().indexOf('{')));
+    expect(plan.versionBump).toEqual({ file: 'build-version.json', key: 'androidVersionCode', current: 41, next: 42 });
+    expect(plan.versionCode).toBe(42);
+    expect(plan.jenkins.parameters.VERSION_CODE).toBe('42');
+    expect(fetch).not.toHaveBeenCalled();
+    expect(mocks.config).not.toHaveBeenCalled();
+    expect(run(repo, 'rev-parse', 'HEAD')).toBe(head);
+    expect(run(repo, 'status', '--porcelain')).toBe('');
+  });
+  it('--version-code 없이 올린 번호를 커밋·push하고 Jenkins와 서버에 같은 번호를 넘긴다', async () => {
+    const deploy = cmdDeploy(['--yes', '--app', 'example-app', '--ci', 'jenkins', '--prepare-only']);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await deploy;
+    const calls = vi.mocked(fetch).mock.calls;
+    const trigger = calls.find(call => String(call[0]).endsWith('/buildWithParameters'))!;
+    expect(new URLSearchParams(trigger[1]?.body as string).get('VERSION_CODE')).toBe('42');
+    const records = calls.filter(call => String(call[0]).endsWith('/api/deploy/runs')).map(call => JSON.parse(String(call[1]?.body)));
+    expect(records[0]).toMatchObject({ action: 'start', versionCode: 42 });
+    expect(records.at(-1)).toMatchObject({ action: 'ready', versionCode: 42 });
+    expect(JSON.parse(fs.readFileSync(versionFile(), 'utf8')).androidVersionCode).toBe(42);
+  });
+  it('git 조건이 맞지 않으면 기록·CI 전에 멈춘다', async () => {
+    run(repo, 'switch', '-q', '-c', 'feature');
+    await expect(cmdDeploy(['--yes', '--app', 'example-app', '--ci', 'jenkins'])).rejects.toThrow(/feature/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it('승인 없이는 git을 건드리지 않는다', async () => {
+    await expect(cmdDeploy(['--app', 'example-app', '--ci', 'jenkins'])).rejects.toThrow();
+    expect(run(remote, 'log', '-1', '--format=%s', 'main')).toBe('chore: init');
+  });
+  it('skip-build는 버전을 올리지 않고 --version-code를 계속 요구한다', async () => {
+    await expect(cmdDeploy(['--yes', '--app', 'example-app', '--skip-build'])).rejects.toThrow(/versionCode/);
+    expect(run(remote, 'log', '-1', '--format=%s', 'main')).toBe('chore: init');
+  });
+});
+
+describe('Jenkins 빌드 파라미터', () => {
+  it('versionCode를 알 때만 VERSION_CODE를 넘긴다', () => {
+    expect(jenkinsBuildParameters('ios', 'main', 'example-app', 900)).toMatchObject({ VERSION_CODE: '900', BUILD_TARGET: 'ios' });
+    expect(jenkinsBuildParameters('ios', 'main', 'example-app')).not.toHaveProperty('VERSION_CODE');
   });
 });

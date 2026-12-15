@@ -12,7 +12,8 @@ CI build → resolve build number → readiness → release notes → store appl
 - Connect credentials for the target store
 - If using CI, complete [Build and CI](build-ci.md)
 - Run `mimi-seed check` and provider-specific risk checks
-- Know the Android versionCode or iOS build number
+- Know the Android versionCode or iOS build number, or let deploy bump it in git through `release.versionCode`
+  in `.mimi-seed.json` ([Build and CI](build-ci.md#let-deploy-own-the-build-number))
 - Resolve unpublished Console edits
 
 ## 1. Always start with dry-run

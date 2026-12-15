@@ -8,9 +8,9 @@ GitHub Actions, GitLab CI, or Jenkins job. CI handles signing, compilation, test
 
 | CI | What Mimi Seed does | Version handling |
 |---|---|---|
-| GitHub Actions | Trigger workflow_dispatch and monitor the run | Run ID is not a versionCode; pass one explicitly |
-| GitLab CI | Trigger and monitor a pipeline | Pipeline ID is not a versionCode; pass one explicitly |
-| Jenkins | Trigger a parameterized build and follow queue/build state | Build number is execution ID only; pass `versionCode` explicitly |
+| GitHub Actions | Trigger workflow_dispatch and monitor the run | Run ID is not a versionCode; pass one explicitly or let deploy bump it in git |
+| GitLab CI | Trigger and monitor a pipeline | Pipeline ID is not a versionCode; the chosen number is sent as `VERSION_CODE` |
+| Jenkins | Trigger a parameterized build and follow queue/build state | Build number is execution ID only; the chosen number is sent as `VERSION_CODE` |
 
 ## 1. Make CI work on its own first
 
@@ -66,7 +66,36 @@ of truth for current flags.
 
 > A GitHub run ID, GitLab pipeline ID, and Jenkins build number are execution identifiers only. They are not
 > Android versionCode values. Define the artifact `versionCode` in CI output and pass it explicitly as
-> `--version-code <N>` for every CI path.
+> `--version-code <N>` for every CI path, or let deploy own the number as described below.
+
+## Let deploy own the build number
+
+Instead of passing `--version-code` every time, a project can keep its store build number in a JSON file in git
+and let `mimi-seed deploy` bump it. Declare the file in `.mimi-seed.json`:
+
+```json
+{
+  "release": {
+    "versionCode": { "file": "build-version.json", "android": "androidVersionCode", "ios": "iosBuildNumber" }
+  }
+}
+```
+
+- `file` is a JSON file relative to the directory of `.mimi-seed.json`; it cannot be absolute or leave the repository.
+- `android` / `ios` name top-level keys in that file holding positive integers. Leave a platform out to keep
+  passing `--version-code` for it.
+
+For a build on a configured platform, deploy checks that the repository is on the `--ref` branch with no staged
+changes and an unmodified version file, fetches `origin`, fast-forwards if the local branch is behind, and stops
+if it has diverged or holds unpushed commits. It then writes the next number (the current value + 1, or
+`--version-code <N>` when given; it must be larger than the current value), commits only that file as
+`release(<platform>): <key> <N>`, and pushes it to `origin <ref>`. If the push fails, the local commit is undone.
+This happens after `--yes` and CI validation, before the deployment record is created. `--dry-run` shows the
+planned bump without touching git. `--skip-build` and `--resume` never bump.
+
+CI receives the number as the `VERSION_CODE` parameter (Jenkins) or pipeline variable (GitLab). The CI job
+should build that number and must not commit a version of its own. GitHub Actions rejects `workflow_dispatch`
+inputs a workflow does not declare, so the number is not sent there; the workflow reads it from the committed file.
 
 ## 4. If the build already exists
 

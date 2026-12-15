@@ -12,6 +12,7 @@ import { prepareBuild, printDeployPlan } from "./deploy-ci.js";
 import { promptGitProviderSetup, runGitProviderBuild } from "./deploy-git.js";
 import { runJenkinsBuild } from "./deploy-jenkins.js";
 import { M, log } from "./deploy-messages.js";
+import { applyVersionBump, resolveVersionBump, versionBumpMessage } from "./deploy-version.js";
 import { streamDeploy } from "./deploy-submit.js";
 
 export { parseArgs, ANDROID_VERSION_CODE_MAX, type CiKind, type DeployArgs } from "./deploy-args.js";
@@ -58,13 +59,23 @@ export async function cmdDeploy(argv: string[]): Promise<void> {
         (args.versionCode && args.versionCode !== resumed.versionCode)) throw new Error(M().runMismatch);
     args.platform = resumed.platform;
   }
-  const versionCode = resumed ? resumed.versionCode : args.versionCode;
-  if (!versionCode) throw new Error(M().versionCodeUnknown);
+  // A new CI build may take its store build number from git (release.versionCode in .mimi-seed.json).
+  const bumpConfig = resumed || args.skipBuild ? null : resolveVersionBump(args.platform);
+  let versionCode = resumed ? resumed.versionCode : args.versionCode;
+  if (!versionCode && !bumpConfig) throw new Error(M().versionCodeUnknown);
 
   log(kleur.bold(M().title(args.platform)));
   log("");
 
-  const build = resumed || args.skipBuild ? null : prepareBuild(args, appId);
+  const build = resumed || args.skipBuild ? null : prepareBuild(args, appId, versionCode ?? undefined);
+  if (bumpConfig) {
+    // After approval and a valid build plan, before any record exists: a failure here leaves nothing to clean up.
+    const bumped = applyVersionBump(bumpConfig, { platform: args.platform, ref: args.ref, requested: args.versionCode });
+    versionCode = bumped.next;
+    if (build?.kind === "jenkins") build.parameters = { ...build.parameters, VERSION_CODE: String(versionCode) };
+    log(kleur.dim(versionBumpMessage(bumped)));
+  }
+  if (!versionCode) throw new Error(M().versionCodeUnknown);
   const runId = resumed?.jobId ?? `run_${randomUUID()}`;
   const runPayload = { runId, appId, platform: args.platform, fromRef: args.fromRef, toRef: args.toRef };
   if (!resumed) {
@@ -85,7 +96,7 @@ export async function cmdDeploy(argv: string[]): Promise<void> {
     log(kleur.dim(M().ciLine(build.kind)));
     const outcome = build.kind === "jenkins"
       ? await runJenkinsBuild(build.config, build.job, build.parameters, args.platform, markBuilding)
-      : await runGitProviderBuild(build.config, args, appId);
+      : await runGitProviderBuild(build.config, args, appId, versionCode);
     if (!outcome.ok) {
       await updateDeployRun(cfg.webBase, cfg.token, { action: "failed", ...runPayload, reason: "build_failed" });
       throw new Error(outcome.message);
