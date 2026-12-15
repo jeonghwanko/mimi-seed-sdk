@@ -342,6 +342,9 @@ npx mimi-seed deploy --platform ios           # iOS
 npx mimi-seed deploy --skip-build --version-code 142   # 노트만 적용
 ```
 
+빌드에는 `--version-code`가 필요하다. `.mimi-seed.json`에 `release.versionCode`가 있으면 deploy가 git에서 번호를 올려
+push하고 CI에 `VERSION_CODE`로 넘긴다 ([빌드와 CI](docs/user-guide/build-ci.ko.md#빌드-번호를-deploy가-관리하게-하기)).
+
 **Jenkins · GitHub Actions · GitLab CI** 지원 (자동 감지, `--ci`로 강제 선택 가능).
 
 ---

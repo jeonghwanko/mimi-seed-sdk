@@ -110,7 +110,8 @@ ${kleur.dim("setup 마법사가 첫 실행 때 물어보므로 보통은 직접 
 옵션:
   --platform android|ios       배포 플랫폼 (기본: android)
   --app <id>                   배포할 원격 앱 ID (실제 실행 필수)
-  --version-code <n>           실제 스토어 빌드 번호 (CI 실행 번호 아님)
+  --version-code <n>           실제 스토어 빌드 번호 (CI 실행 번호 아님). .mimi-seed.json의
+                               release.versionCode가 있으면 생략 시 현재 값 + 1을 git에 커밋·push
   --from <ref>                 커밋 범위 시작 (릴리즈 노트용)
   --to <ref>                   커밋 범위 끝 (기본: HEAD)
   --language <코드>            릴리즈 노트 언어 (기본: ko-KR)
@@ -277,7 +278,9 @@ Options:
 Options:
   --platform android|ios       target platform (default: android)
   --app <id>                   remote app ID (required for execution)
-  --version-code <n>           actual store build number (not a CI run ID)
+  --version-code <n>           actual store build number (not a CI run ID). With
+                               release.versionCode in .mimi-seed.json, defaults to current + 1,
+                               committed and pushed to git before CI
   --from <ref>                 commit range start (for release notes)
   --to <ref>                   commit range end (default: HEAD)
   --language <code>            release notes language (default: ko-KR)

@@ -41,6 +41,7 @@ export async function runGitProviderBuild(
   cfg: CiProviderConfig,
   args: DeployArgs,
   appId: string,
+  versionCode?: number,
 ): Promise<BuildOutcome> {
   let runUrl: string;
   let runId: number;
@@ -50,6 +51,7 @@ export async function runGitProviderBuild(
       throw new Error(M().workflowRequired);
     }
     log(M().ghTrigger(kleur.cyan(args.workflow), args.ref));
+    // workflow_dispatch rejects inputs the workflow does not declare, so VERSION_CODE is not sent here.
     const inputs: Record<string, string> = {};
     inputs.MIMI_APP_ID = appId;
     inputs.PLATFORM = args.platform;
@@ -64,6 +66,8 @@ export async function runGitProviderBuild(
     log(M().glTrigger(args.ref));
     const variables: Record<string, string> = { PLATFORM: args.platform };
     variables.MIMI_APP_ID = appId;
+    // GitLab accepts undeclared pipeline variables, so the chosen store build number is safe to pass.
+    if (versionCode !== undefined) variables.VERSION_CODE = String(versionCode);
     const result = await glTriggerPipeline(cfg, args.ref, variables);
     runId = result.pipelineId;
     runUrl = result.url;

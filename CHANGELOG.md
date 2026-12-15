@@ -26,6 +26,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Operators of standalone game Workers can inspect a player, send mail and grant rewards
   through authenticated MCP tools. Preview and confirm each write.
 
+- `mimi-seed deploy` can own the store build number. Declare `release.versionCode` in `.mimi-seed.json` and a
+  CI build bumps the number in git (current + 1, or `--version-code`), commits and pushes only that file, then
+  passes it to Jenkins as the `VERSION_CODE` parameter and to GitLab as a pipeline variable. `--dry-run` shows
+  the planned bump. Jenkins builds now always receive `VERSION_CODE` when the version is known.
+
 ### Tool changes
 
 - Added `game_get_player`, `game_send_mail` and `game_grant_reward`.

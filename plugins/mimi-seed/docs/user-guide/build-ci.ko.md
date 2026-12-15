@@ -8,9 +8,9 @@ Jenkins 작업을 연결하는 방법을 다룬다. 서명, 컴파일, 테스트
 
 | CI | Mimi Seed가 하는 일 | 버전 번호 처리 |
 |---|---|---|
-| GitHub Actions | workflow_dispatch 트리거, run 추적 | run ID를 versionCode로 쓰지 않음. 명시적으로 전달 |
-| GitLab CI | pipeline 트리거, 상태 추적 | pipeline ID를 versionCode로 쓰지 않음. 명시적으로 전달 |
-| Jenkins | 파라미터 빌드 트리거, queue/build 추적 | build number는 실행 식별자이며 versionCode와 분리됨 |
+| GitHub Actions | workflow_dispatch 트리거, run 추적 | run ID를 versionCode로 쓰지 않음. 명시적으로 전달하거나 deploy가 git에서 올림 |
+| GitLab CI | pipeline 트리거, 상태 추적 | pipeline ID를 versionCode로 쓰지 않음. 정한 번호를 `VERSION_CODE`로 전달 |
+| Jenkins | 파라미터 빌드 트리거, queue/build 추적 | build number는 실행 식별자이며 versionCode와 분리됨. 정한 번호를 `VERSION_CODE`로 전달 |
 
 ## 1. CI 자체가 먼저 할 수 있어야 하는 것
 
@@ -65,7 +65,34 @@ GitLab은 `--ci gitlab --ref main`, Jenkins는 `--ci jenkins`를 사용한다. �
 `mimi-seed deploy --help`가 기준이다.
 
 > GitHub run ID, GitLab pipeline ID, Jenkins build number는 모두 실행 ID입니다. `versionCode`는 CI 산출물에서
-> 확인해 `--version-code <N>`으로 매번 명시하세요.
+> 확인해 `--version-code <N>`으로 매번 명시하거나, 아래처럼 deploy가 번호를 관리하게 하세요.
+
+## 빌드 번호를 deploy가 관리하게 하기
+
+`--version-code`를 매번 넘기는 대신, 스토어 빌드 번호를 git의 JSON 파일에 두고 `mimi-seed deploy`가 올리게 할 수
+있다. `.mimi-seed.json`에 그 파일을 선언한다.
+
+```json
+{
+  "release": {
+    "versionCode": { "file": "build-version.json", "android": "androidVersionCode", "ios": "iosBuildNumber" }
+  }
+}
+```
+
+- `file`은 `.mimi-seed.json`이 있는 폴더 기준 상대 JSON 경로다. 절대 경로나 저장소 밖 경로는 거절한다.
+- `android` / `ios`는 그 파일의 최상위 키 이름이며 값은 양의 정수다. 빠진 플랫폼은 계속 `--version-code`를 쓴다.
+
+설정된 플랫폼을 빌드할 때 deploy는 저장소가 `--ref` 브랜치에 있고 스테이징된 변경이 없으며 버전 파일이
+수정되지 않았는지 확인한다. 이어 `origin`을 fetch하고, 로컬이 뒤처졌으면 fast-forward하며, 기록이 갈라졌거나
+push하지 않은 커밋이 있으면 멈춘다. 그다음 새 번호(현재 값 + 1, 또는 `--version-code <N>`. 현재 값보다 커야 함)를
+쓰고 그 파일만 `release(<platform>): <key> <N>`으로 커밋해 `origin <ref>`에 push한다. push가 실패하면 로컬 커밋을
+되돌린다. 이 단계는 `--yes`와 CI 검증 뒤, 배포 기록을 만들기 전에 실행된다. `--dry-run`은 git을 건드리지 않고
+올릴 번호만 보여준다. `--skip-build`와 `--resume`은 번호를 올리지 않는다.
+
+CI는 그 번호를 `VERSION_CODE` 파라미터(Jenkins) 또는 파이프라인 변수(GitLab)로 받는다. CI 잡은 그 번호로 빌드하고
+자기 버전 커밋을 따로 만들지 않아야 한다. GitHub Actions는 workflow가 선언하지 않은 `workflow_dispatch` 입력을
+거절하므로 번호를 보내지 않는다. workflow는 커밋된 파일에서 번호를 읽는다.
 
 ## 4. 이미 빌드가 끝났다면
 

@@ -72,8 +72,13 @@ export function jenkinsJobPath(job: string): string {
   return validateJob(job).split("/").map(part => `job/${encodeURIComponent(part)}`).join("/");
 }
 
-export function jenkinsBuildParameters(platform: "android" | "ios", ref: string, appId?: string): Record<string, string> {
-  // These jobs commit version bumps back to a branch; detached commit hashes are unsafe.
+export function jenkinsBuildParameters(
+  platform: "android" | "ios",
+  ref: string,
+  appId?: string,
+  versionCode?: number,
+): Record<string, string> {
+  // Jobs build a branch (older jobs also commit version bumps back to it); detached commit hashes are unsafe.
   if (!ref || /^[a-f0-9]{7,40}$/i.test(ref) || ref.startsWith("-") || /[\s~^:?*[\\]|\.\.|@\{/.test(ref)) {
     throw new Error(M().invalidRef);
   }
@@ -87,5 +92,7 @@ export function jenkinsBuildParameters(platform: "android" | "ios", ref: string,
     ANNOUNCE_UPDATE_TO_USERS: "false",
     TURN_OFF_SLACK_NOTI: "true",
     ...(appId ? { MIMI_APP_ID: appId } : {}),
+    // The store build number deploy chose (and committed). Jenkins ignores parameters a job does not define.
+    ...(versionCode !== undefined ? { VERSION_CODE: String(versionCode) } : {}),
   };
 }

@@ -47,6 +47,21 @@ export interface ManifestService {
   workspaceProvider?: string;
 }
 
+/**
+ * `mimi-seed deploy` 가 git 에서 올릴 스토어 빌드 번호의 위치. `file` 은 매니페스트 폴더 기준 상대 JSON 경로,
+ * `android` / `ios` 는 그 JSON 의 최상위 키(양의 정수). 키가 없는 플랫폼은 올리지 않는다.
+ * 모양 검증은 읽는 쪽(cli `deploy-version.ts`)이 하고, 잘못된 값은 실패로 막는다.
+ */
+export interface ReleaseVersionCode {
+  file: string;
+  android?: string;
+  ios?: string;
+}
+
+export interface ManifestRelease {
+  versionCode?: ReleaseVersionCode;
+}
+
 export interface ProjectManifest {
   project?: string;
   displayName?: string;
@@ -55,6 +70,8 @@ export interface ProjectManifest {
   services?: Partial<Record<ManifestServiceId, ManifestService>>;
   /** 플랫폼별로 ~/.mimi-seed/social-profiles/<id>.json 을 선택한다. */
   socialProfiles?: Partial<Record<SocialPlatform, string>>;
+  /** 배포가 관리하는 릴리스 설정 (빌드 번호 올리기). */
+  release?: ManifestRelease;
 }
 
 export interface LoadedManifest {

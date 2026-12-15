@@ -164,14 +164,15 @@ CI build (ci-providers.ts)  →  check (readiness)  →  notes (git → AI)  →
 ```
 
 - `deploy-args.ts` parses options. `deploy-ci.ts` selects the provider and validates the build plan before
-  creating a run. `deploy-jenkins.ts` manages the Jenkins queue and build. `deploy-git.ts` handles GitHub
+  creating a run. `deploy-version.ts` owns the git build-number bump (below). `deploy-jenkins.ts` manages the Jenkins queue and build. `deploy-git.ts` handles GitHub
   Actions and GitLab setup and builds through `ci-providers.ts`. `deploy.ts` owns run transitions and calls
   `deploy-submit.ts` to submit and display events parsed by `deploy-stream.ts`.
 - Dry-run returns a **local execution plan before authentication, config migration, setup, CI, AI or remote
   deployment calls**. It does not exercise the remote pipeline. Real execution requires `--yes` and either
   `--app` or a matching project link before CI, since a CI job can itself upload to a store. The linked web
   base and detected app identities must still match the current project. See the CLI help for flags.
-- A real run requires an explicit artifact `--version-code` before CI. The CLI creates a web run record before
+- A real run requires an explicit artifact `--version-code` before CI, unless the project manifest configures the
+  bump for the platform (below). The CLI creates a web run record before
   triggering CI, advances it through building and ready, then submits with the same run ID. It prints the record
   link as soon as the run exists. `--prepare-only` stops at ready; `--resume <runId> --yes` reads that ready record
   and submits without building again. A failed or truncated server event stream does not report success.
@@ -186,11 +187,29 @@ CI build (ci-providers.ts)  →  check (readiness)  →  notes (git → AI)  →
   global job; invalid/missing mappings fail closed. Its optional controller URL must match the authenticated
   local controller and cannot redirect credentials. Folder jobs are encoded segment by segment.
 - `jenkins-project.ts` owns project selection and mobile build parameters. The CLI passes the source branch
-  and selected platform explicitly, disables uploads for the other platform and webfile destinations, and
+  and selected platform explicitly, passes `VERSION_CODE` when the store version is known, disables uploads for the other platform and webfile destinations, and
   disables user-update announcements. Custom Jenkins pipelines must accept this parameter contract.
 - CI execution IDs are **never** store artifact versions. The server's `buildNumber` is the actual Jenkins
-  execution ID, while `versionCode` is an explicitly supplied store artifact version. Automatic artifact-version
-  discovery is not implemented; verify the version uploaded to the store independently.
+  execution ID, while `versionCode` is the store artifact version — supplied with `--version-code` or chosen by
+  the git bump. The CLI never reads a version back from CI output; verify the version uploaded to the store
+  independently.
+- **Build-number bump (`deploy-version.ts`).** `.mimi-seed.json` may declare
+  `release.versionCode = { file, android?, ios? }`: `file` is a JSON path relative to the manifest's directory
+  (absolute paths, `..` escapes and links leaving the directory are rejected), and each platform key names a
+  top-level positive integer in it. A malformed section or manifest fails closed. For a new CI build of a
+  configured platform (not `--skip-build`, not `--resume`) the order is: `--yes` → `prepareBuild` → bump → `start`
+  record. The bump requires a git work tree on the `--ref` branch, no staged changes, and an unmodified version
+  file; it fetches `origin <ref>`, fast-forwards when strictly behind, and refuses diverged history **and unpushed
+  local commits** (pushing the bump would otherwise ship them too). It reads the value after the fast-forward,
+  takes `--version-code` or current + 1 (must be larger), rewrites only that value (falling back to
+  re-serializing with the file's indentation and trailing newline), commits only that file as
+  `release(<platform>): <key> <N>` (the repository's commit hooks run), and pushes `HEAD:<ref>`. A failed commit
+  or push resets HEAD to the pre-bump commit (mixed reset, so unrelated working-tree edits survive) and restores
+  the file. `--dry-run` reads the file and prints the planned bump (`versionBump`) without git calls.
+- The chosen number reaches CI as `VERSION_CODE`: a Jenkins parameter (`jenkinsBuildParameters`; Jenkins ignores
+  parameters a job does not define) and a GitLab pipeline variable. GitHub `workflow_dispatch` rejects undeclared
+  inputs with 422, so GitHub workflows read the committed file instead. The CI job builds that number and must not
+  commit a version bump of its own.
 - The `deploy` skill describes the full CI-to-store MCP tool sequence. The MCP `/mimi-seed:deploy` prompt covers
   readiness and release notes. See [[skills-plugins]] and [`../agent-guide.md`](../agent-guide.md) §4.
 

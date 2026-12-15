@@ -342,6 +342,9 @@ npx mimi-seed deploy --platform ios           # iOS
 npx mimi-seed deploy --skip-build --version-code 142   # notes-only apply
 ```
 
+A build needs `--version-code`, unless `release.versionCode` in `.mimi-seed.json` lets deploy bump the number in git,
+push it, and pass it to CI as `VERSION_CODE` ([Build and CI](docs/user-guide/build-ci.md#let-deploy-own-the-build-number)).
+
 Works with **Jenkins · GitHub Actions · GitLab CI** (auto-detected, or force with `--ci`).
 
 ---

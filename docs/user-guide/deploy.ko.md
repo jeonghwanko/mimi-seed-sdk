@@ -12,7 +12,8 @@ CI 빌드 → 빌드 번호 확인 → 준비도 → 릴리스 노트 → 스토
 - 대상 플랫폼의 스토어 자격증명 연결
 - CI를 사용할 경우 [빌드와 CI](build-ci.ko.md) 설정 완료
 - `mimi-seed check`와 공급자별 위험 점검 완료
-- Android versionCode 또는 iOS 빌드 번호 확인
+- Android versionCode 또는 iOS 빌드 번호 확인. 또는 `.mimi-seed.json`의 `release.versionCode`로 deploy가 git에서
+  올리게 설정 ([빌드와 CI](build-ci.ko.md#빌드-번호를-deploy가-관리하게-하기))
 - Console UI의 미게시 수정 정리
 
 ## 1. 항상 dry-run부터
