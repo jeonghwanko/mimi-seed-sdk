@@ -15,7 +15,7 @@ import java.util.Set;
 public final class MimiGames extends GodotPlugin {
     private volatile String display = "";
     private String player = "";
-    private int generation;
+    private volatile int generation;
     private final Set<String> sent = new HashSet<>();
 
     public MimiGames(Godot godot) { super(godot); }
@@ -65,8 +65,9 @@ public final class MimiGames extends GodotPlugin {
     @UsedByGodot public void unlock(String id) {
         Activity a = getActivity();
         if (a == null || id == null || !id.matches("[A-Za-z0-9_-]{8,128}")) return;
+        int current = generation;
         a.runOnUiThread(() -> {
-            if (display.isEmpty() || !sent.add(id)) return;
+            if (current != generation || display.isEmpty() || !sent.add(id)) return;
             String owner = player;
             try {
                 PlayGames.getAchievementsClient(a).unlockImmediate(id).addOnCompleteListener(t -> {
