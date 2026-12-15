@@ -1,5 +1,7 @@
 # Mimi Seed Game
 
+See [Godot platform services](platform/README.md) for optional Play Games and Game Center support. Run `godot --headless --path platform/tests -s res://platform_test.gd` to check the local rules.
+
 See the [infrastructure runbook](OPERATIONS.md) for account switching, private operations, billing activation and verification.
 
 Independent game package for Node + PostgreSQL or Workers + D1. See [Game API v1](API.md). Run `npm ci && npm test` here on Node 24.
