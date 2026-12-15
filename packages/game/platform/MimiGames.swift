@@ -3,8 +3,14 @@ import UIKit
 
 @MainActor final class MimiGames: NSObject, GKGameCenterControllerDelegate {
     static let shared = MimiGames()
+    private struct UnlockBatch: Decodable {
+        let session: String
+        let ids: [String]
+        let banner: String
+    }
     private var base: URL?
     private var player = ""
+    private var session = ""
     private var sent = Set<String>()
     private weak var window: UIWindow?
     private var prompt: UIViewController?
@@ -26,10 +32,16 @@ import UIKit
     private func refresh() {
         let local = GKLocalPlayer.local
         let id = local.isAuthenticated ? local.gamePlayerID : ""
-        if player != id { sent.removeAll(); player = id }
+        if player != id {
+            sent.removeAll()
+            player = id
+            session = id.isEmpty ? "" : UUID().uuidString
+        }
         guard let url = base?.appendingPathExtension("games") else { return }
         let alias = local.isAuthenticated ? local.displayName : ""
-        try? Data(alias.utf8).write(to: url, options: [.atomic,.completeFileProtection])
+        if let data = try? JSONEncoder().encode(["session": session, "alias": alias]) {
+            try? data.write(to: url, options: [.atomic,.completeFileProtection])
+        }
     }
 
     func poll() {
@@ -53,21 +65,21 @@ import UIKit
         guard let data = try? Data(contentsOf:file) else { return }
         try? FileManager.default.removeItem(at:file)
         guard local.isAuthenticated, !player.isEmpty, data.count <= 16384,
-              let ids = try? JSONDecoder().decode([String].self,from:data) else { return }
-        let pending = Set(ids.filter { $0.utf8.count <= 100 && !$0.isEmpty }).subtracting(sent)
+              let batch = try? JSONDecoder().decode(UnlockBatch.self,from:data), batch.session == session else { return }
+        let pending = Set(batch.ids.filter { $0.utf8.count <= 100 && !$0.isEmpty }).subtracting(sent)
         guard !pending.isEmpty, pending.count <= 100 else { return }
-        let owner = player
+        let owner = session
         sent.formUnion(pending)
         let achievements = pending.map { id -> GKAchievement in
             let a = GKAchievement(identifier:id)
             a.percentComplete = 100
-            a.showsCompletionBanner = true
+            a.showsCompletionBanner = (id == batch.banner)
             return a
         }
         GKAchievement.report(achievements) { error in
             if error != nil {
                 Task { @MainActor in
-                    if self.player == owner { self.sent.subtract(pending) }
+                    if self.session == owner { self.sent.subtract(pending) }
                 }
             }
         }

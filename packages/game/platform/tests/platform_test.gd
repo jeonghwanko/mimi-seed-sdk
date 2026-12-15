@@ -7,5 +7,15 @@ func _initialize() -> void:
 	ok = ok and api.earned({"crafts": 4}, rows, "apple") == ["crafts.3"]
 	for bad in [null, -1, 2, 3.5, "3", NAN, INF]:
 		ok = ok and api.earned({"crafts": bad}, rows, "apple").is_empty()
+	var bridge = api.new()
+	ok = ok and bridge._profile("same", true, "one")
+	ok = ok and bridge._banner(Array(["old"], TYPE_STRING, &"", null), 0) == ""
+	ok = ok and bridge._banner(Array(["new"], TYPE_STRING, &"", null), 1) == "new"
+	ok = ok and bridge._banner(Array(["next"], TYPE_STRING, &"", null), 1000) == ""
+	ok = ok and bridge._profile("same", true, "two")
+	ok = ok and bridge._banner(Array(["old", "new"], TYPE_STRING, &"", null), 300000) == ""
+	ok = ok and bridge._banner(Array(["a", "b"], TYPE_STRING, &"", null), 300001) == ""
+	bridge.banner_interval_ms = 0
+	ok = ok and bridge._banner(Array(["another"], TYPE_STRING, &"", null), 500000) == ""
 	print("Platform tests passed" if ok else "Platform failure")
 	quit(0 if ok else 1)
