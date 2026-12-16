@@ -164,6 +164,7 @@ export async function cmdInit(args: string[]): Promise<void> {
     "",
     "1. 대상 버전을 먼저 확인하고 `playstore_check_submission_risks` 또는 `appstore_check_submission_risks`에 전달. 블로커나 점검 미완료가 있으면 쓰기를 멈추고 보고",
     "2. 릴리즈 노트는 `docs/releases.json`을 SSOT로 확인/작성 → 사용자 확인 후 적용",
+    "   팀 콘솔 없이 기존 CI는 `mimi-seed deploy --local`로 실행. 스토어 자료는 `mimi-seed deploy --platform <android|ios> --release <version> --skip-build`로 검토하고 별도 승인 후 반영",
     "3. 스토어 **쓰기** 작업(submit, apply, reply, delete)은 반드시 사용자 명시 동의 후 실행",
     "4. 출시 완료 후 적용 결과와 실패 지점 요약",
     "",

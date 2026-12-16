@@ -81,7 +81,8 @@ ${kleur.dim("setup 마법사가 첫 실행 때 물어보므로 보통은 직접 
   --from <ref>        시작 커밋/태그 (기본: 최신 태그)
   --to <ref>          끝 커밋 (기본: HEAD)
   --locale ko,en-US   대상 로케일 (쉼표 구분)
-  --apply             생성 후 Play Store 릴리즈 노트에 바로 적용
+  --local             콘솔 연결 없이 초안만 출력
+  --apply             팀 콘솔을 통해 Play Store 릴리즈 노트에 바로 적용
   --app <id>          적용할 앱 (없으면 프로젝트 링크, 앱이 하나뿐일 때만 자동 선택)
   --no-interactive    CI 모드 (프롬프트 없음)
   --limit <n>         최대 커밋 수 (기본: 30, 범위가 더 길면 잘렸다고 표시)`,
@@ -109,7 +110,11 @@ ${kleur.dim("setup 마법사가 첫 실행 때 물어보므로 보통은 직접 
 
 옵션:
   --platform android|ios       배포 플랫폼 (기본: android)
-  --app <id>                   배포할 원격 앱 ID (실제 실행 필수)
+  --local                      콘솔 연결 무시. 프로젝트 Jenkins 잡 또는 --ci로 빌드 (연결 없는 프로젝트의 기본 경로)
+  --remote                     팀 콘솔 사용 (기존 프로젝트 연결 또는 --app으로도 선택)
+  --app <id>                   팀 콘솔의 원격 앱 ID
+  --release <version>          docs/releases.json의 로컬 버전 선택. --skip-build와 함께 스토어 자료 점검
+  --apply-assets <sha256>      점검한 공지·이미지 반영 (--release --skip-build --yes 필요, 정식 출시 제외)
   --version-code <n>           실제 스토어 빌드 번호 (CI 실행 번호 아님). .mimi-seed.json의
                                release.versionCode가 있으면 생략 시 현재 값 + 1을 git에 커밋·push
   --from <ref>                 커밋 범위 시작 (릴리즈 노트용)
@@ -117,7 +122,7 @@ ${kleur.dim("setup 마법사가 첫 실행 때 물어보므로 보통은 직접 
   --language <코드>            릴리즈 노트 언어 (기본: ko-KR)
   --dry-run                    로컬 계획만 출력 (네트워크·빌드·쓰기 없음)
   --yes, -y                    CI 실행·스토어 배포 명시적 승인 (실행 필수)
-  --skip-build                 CI 빌드 건너뜀 (--version-code 필수)
+  --skip-build                 CI 생략 (로컬 --release, 원격 --version-code)
   --prepare-only              빌드·버전 확인 후 웹 기록을 준비 상태로 두고 제출 중단
   --resume <runId>            준비된 배포를 CI 빌드 없이 이어서 제출
   --ci jenkins|github|gitlab   CI 강제 선택 (기본: auto)
@@ -249,7 +254,8 @@ Options:
   --from <ref>        start commit/tag (default: latest tag)
   --to <ref>          end commit (default: HEAD)
   --locale ko,en-US   target locales (comma-separated)
-  --apply             push to the Play Store release notes right after generating
+  --local             print drafts without connecting to a team console
+  --apply             push Play Store release notes through the team console
   --app <id>          app to apply to (else the project link; auto-picked only when one app is registered)
   --no-interactive    CI mode (no prompts)
   --limit <n>         max commits (default: 30; the output says when the range was longer)`,
@@ -277,7 +283,11 @@ Options:
 
 Options:
   --platform android|ios       target platform (default: android)
-  --app <id>                   remote app ID (required for execution)
+  --local                      ignore console links. Build with the project Jenkins job or --ci (default for unlinked projects)
+  --remote                     use team console (also selected by a project link or --app)
+  --app <id>                   remote console app ID
+  --release <version>          local docs/releases.json version. Add --skip-build to preview store assets
+  --apply-assets <sha256>      apply reviewed notes/images with --release --skip-build --yes, no production release
   --version-code <n>           actual store build number (not a CI run ID). With
                                release.versionCode in .mimi-seed.json, defaults to current + 1,
                                committed and pushed to git before CI
@@ -286,7 +296,7 @@ Options:
   --language <code>            release notes language (default: ko-KR)
   --dry-run                    print a local plan (no network, builds or writes)
   --yes, -y                    explicitly approve CI and store release (required)
-  --skip-build                 skip the CI build (--version-code required)
+  --skip-build                 skip CI (local --release, remote --version-code)
   --prepare-only              stop after build/version verification with a ready web record
   --resume <runId>            submit a ready deployment without rebuilding
   --ci jenkins|github|gitlab   force the CI provider (default: auto)

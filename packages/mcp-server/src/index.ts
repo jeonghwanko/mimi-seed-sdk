@@ -26,6 +26,7 @@ const SUBCOMMANDS: Record<string, () => Promise<unknown>> = {
   'mimi-seed-admob': () => import('./admob/cli.js'),
   'mimi-seed-ga4': () => import('./ga4/cli.js'),
   'mimi-seed-tools': () => import('./tools-cli.js'),
+  'mimi-seed-release-assets': () => import('./release-assets-cli.js'),
   'mimi-seed-release-doctor': () => import('./checks/release-doctor-cli.js'),
 };
 

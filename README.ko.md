@@ -332,17 +332,16 @@ IAM 계정 생성 → 키 발급 → Play Console 권한 안내까지 단계별�
 
 ---
 
-### 원커맨드 배포
+### 배포
 
-CI 빌드 → 블로커 점검 → 릴리즈 노트 → 스토어 적용까지 명령 하나로.
+[팀 콘솔 없이 기존 CI와 스토어 연결하기](docs/user-guide/deploy.ko.md)에서 버전별 공지와 이미지 준비 방법을 확인한다. 팀 콘솔 연결은 선택 사항이다.
 
 ```bash
-npx mimi-seed deploy                          # Android, CI 자동 감지
-npx mimi-seed deploy --platform ios           # iOS
-npx mimi-seed deploy --skip-build --version-code 142   # 노트만 적용
+npx mimi-seed deploy --local --ci jenkins --version-code 142 --dry-run
+npx mimi-seed deploy --platform ios --release 1.2.0 --skip-build  # 스토어 자료 미리보기
 ```
 
-빌드에는 `--version-code`가 필요하다. `.mimi-seed.json`에 `release.versionCode`가 있으면 deploy가 git에서 번호를 올려
+빌드 번호는 직접 지정하거나 버전별 자료에서 읽는다. `.mimi-seed.json`에 `release.versionCode`가 있으면 deploy가 git에서 번호를 올려
 push하고 CI에 `VERSION_CODE`로 넘긴다 ([빌드와 CI](docs/user-guide/build-ci.ko.md#빌드-번호를-deploy가-관리하게-하기)).
 
 **Jenkins · GitHub Actions · GitLab CI** 지원 (자동 감지, `--ci`로 강제 선택 가능).

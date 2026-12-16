@@ -332,17 +332,16 @@ Creates IAM account → issues key → walks you through Play Console permission
 
 ---
 
-### One-Command Deploy
+### Deploy
 
-Drive the whole release from one command: CI build → blocker check → release notes → store apply.
+[Use existing CI and store credentials](docs/user-guide/deploy.md) to manage notes and images by version. The team console is optional.
 
 ```bash
-npx mimi-seed deploy                          # Android, auto-detect CI
-npx mimi-seed deploy --platform ios           # iOS
-npx mimi-seed deploy --skip-build --version-code 142   # notes-only apply
+npx mimi-seed deploy --local --ci jenkins --version-code 142 --dry-run
+npx mimi-seed deploy --platform ios --release 1.2.0 --skip-build  # preview store assets
 ```
 
-A build needs `--version-code`, unless `release.versionCode` in `.mimi-seed.json` lets deploy bump the number in git,
+Supply a build number directly or via versioned assets. Setting `release.versionCode` in `.mimi-seed.json` lets deploy bump the number in git,
 push it, and pass it to CI as `VERSION_CODE` ([Build and CI](docs/user-guide/build-ci.md#let-deploy-own-the-build-number)).
 
 Works with **Jenkins · GitHub Actions · GitLab CI** (auto-detected, or force with `--ci`).

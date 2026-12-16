@@ -1,6 +1,52 @@
 # 전체 배포
 
-`mimi-seed deploy`는 CI 빌드, 준비도 확인, Git 커밋 기반 릴리스 노트, 스토어 반영을 연결한다.
+## 팀 콘솔 없이 기존 CI와 스토어 연결하기
+
+앱 루트에서 실행한다. 로컬 모드에서는 이 PC가 기존 CI를 호출한다. Godot 내보내기·서명·내부 테스트 또는 TestFlight 업로드는 기존 Jenkins 잡에서 처리한다. 잡이 `VERSION_CODE`를 사용하고 테스트 대상으로 업로드하는지 먼저 확인한다. Jenkins 설정이 끝났다면 다시 등록할 필요가 없다.
+
+1. `mimi-seed setup --only playstore,appstore`로 사용할 스토어 키를 연결한다. `mimi-seed notes --no-interactive`로 커밋 기반 초안을 얻는다.
+2. `docs/releases.json`의 기존 `versions`에 버전을 추가한다. 스토어마다 문안과 이미지 중 필요한 항목만 넣는다. 이미지는 프로젝트 안의 PNG/JPEG 파일로 준비한다. iOS의 appId는 App Store Connect 숫자 ID다. 한 번에 플랫폼별 한 로캘을 처리한다.
+
+```json
+{
+  "versions": {
+    "1.2.0": {
+      "android": "로딩 시간을 줄였습니다.",
+      "ios": "로딩 시간을 줄였습니다.",
+      "stores": {
+        "android": {
+          "packageName": "com.example.game", "locale": "ko-KR", "versionCode": 142,
+          "images": [{ "type": "phoneScreenshots", "file": "art/play.png" }]
+        },
+        "ios": {
+          "appId": "123456789", "locale": "ko", "versionCode": 143,
+          "images": [{ "type": "APP_IPHONE_69", "file": "art/ios.png" }]
+        }
+      }
+    }
+  }
+}
+```
+
+3. 아래 계획에서 잡, 브랜치, 빌드 번호를 확인한다. **빌드와 테스트 업로드를 승인할 때만** 해당 명령의 `--dry-run`을 `--yes`로 바꾼다. [Git 버전 증가](build-ci.ko.md)가 설정돼 있으면 지정한 빌드 번호를 커밋하고 push한다. Jenkins가 이미 업로드했다면 이 단계를 건너뛴다.
+
+```bash
+mimi-seed deploy --local --ci jenkins --platform android --release 1.2.0 --dry-run
+mimi-seed deploy --local --ci jenkins --platform ios --release 1.2.0 --dry-run
+```
+
+4. Play 내부 테스트 트랙에서 해당 빌드를 확인한다. iOS는 처리 완료된 빌드를 편집 가능한 App Store 버전에 연결한다. 아래 명령은 CI를 실행하지 않고 스토어를 조회해 공지와 이미지의 반영 계획을 출력한다.
+
+```bash
+mimi-seed deploy --platform android --release 1.2.0 --skip-build
+mimi-seed deploy --platform ios --release 1.2.0 --skip-build
+```
+
+5. 앱, 로캘, 문안, 파일을 확인한 뒤 **승인한 플랫폼만** 출력된 명령으로 반영한다. 대상이나 자료가 바뀌면 다시 검토한다. 기존 스크린샷은 삭제하지 않는다. **Play 이미지는 내부 테스트 외에도 공유되는 등록정보**다. iOS의 문안은 App Store의 새로운 기능이며 TestFlight 테스터 안내는 별도다. iOS는 일부만 반영될 수 있으므로 실패 시 스토어를 확인하고 성공한 파일을 제외한다. 정식 트랙 승격과 App Review 제출은 별도다.
+
+## 선택 사항인 팀 콘솔 배포
+
+기존 프로젝트 연결이나 원격 앱 ID가 있으면 아래 콘솔 흐름을 사용한다. `--local`은 기존 연결을 무시한다. 전체 옵션은 `mimi-seed deploy --help`에서 확인한다.
 
 ```text
 CI 빌드 → 빌드 번호 확인 → 준비도 → 릴리스 노트 → 스토어 반영/승격

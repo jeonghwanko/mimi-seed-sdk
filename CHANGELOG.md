@@ -18,7 +18,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Tool changes
+
+- none
+
+## [0.39.0] - 2026-12-16
+
 ### Added
+
+- `mimi-seed deploy` can run existing CI without a team console. Use `--local` to bypass project links.
+  Review versioned Play internal release notes, shared Play listing images and App Store version assets
+  from `docs/releases.json` before applying them with separate approval. Existing linked console deployments
+  remain available.
 
 - Game SDK account handles now track Supabase sign-out and account changes. The Node host supports
   private reward operations, tenant-bound reversals and repeatable local integration checks.

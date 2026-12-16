@@ -25,6 +25,11 @@ describe('notes 인자', () => {
 // --apply 는 원격 앱 목록에서 대상을 고른다. 예전엔 첫 번째 앱에 조용히 적용해서, 앱이 둘 이상이면
 // 다른 앱의 릴리즈 노트를 덮어쓸 수 있었다.
 describe('notes --apply 대상 앱', () => {
+  it('로컬 초안 모드는 원격 적용이나 앱 지정을 거부한다', () => {
+    expect(__testing.parseArgs(['--local'])).toMatchObject({ local: true, apply: false });
+    expect(__testing.parseArgs(['--local', '--apply'])).toHaveProperty('error');
+    expect(__testing.parseArgs(['--local', '--app', 'example'])).toHaveProperty('error');
+  });
   it('--app 을 읽는다', () => {
     expect(__testing.parseArgs(['--apply', '--app', 'app_2'])).toMatchObject({ apply: true, appId: 'app_2' });
   });

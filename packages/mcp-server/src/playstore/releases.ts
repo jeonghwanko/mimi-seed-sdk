@@ -70,46 +70,47 @@ export async function updateReleaseNotes(
   language: string,
   text: string,
 ) {
-  return withEdit(
-    auth,
-    packageName,
-    async (editId) => {
-      const current = await publisher().edits.tracks.get({
-        auth, packageName, editId, track,
-      });
-      const releases = current.data.releases ?? [];
-      if (releases.length === 0) {
-        throw new Error(M().noRelease(track));
-      }
+  return withEdit(auth, packageName, (editId) =>
+    updateReleaseNotesInEdit(auth, packageName, editId, track, versionCode, language, text), true);
+}
 
-      const target = releases.find((r) =>
-        (r.versionCodes ?? []).some((v) => String(v) === String(versionCode)),
-      );
-      if (!target) {
-        const available = releases.map((r) => ({
-          name: r.name,
-          versionCodes: r.versionCodes,
-          status: r.status,
-        }));
-        throw new Error(
-          M().versionNotFound(versionCode, track, JSON.stringify(available)),
-        );
-      }
+export async function updateReleaseNotesInEdit(
+  auth: OAuth2Client | JWT, packageName: string, editId: string,
+  track: string, versionCode: string, language: string, text: string,
+) {
+  const current = await publisher().edits.tracks.get({
+    auth, packageName, editId, track,
+  });
+  const releases = current.data.releases ?? [];
+  if (releases.length === 0) {
+    throw new Error(M().noRelease(track));
+  }
 
-      const notes = target.releaseNotes ?? [];
-      const idx = notes.findIndex((n) => n.language === language);
-      if (idx >= 0) notes[idx] = { language, text };
-      else notes.push({ language, text });
-      target.releaseNotes = notes;
-
-      const updated = await publisher().edits.tracks.update({
-        auth, packageName, editId, track,
-        requestBody: { track, releases },
-      });
-      return updated.data;
-    },
-    true,
+  const target = releases.find((r) =>
+    (r.versionCodes ?? []).some((v) => String(v) === String(versionCode)),
   );
+  if (!target) {
+    const available = releases.map((r) => ({
+      name: r.name,
+      versionCodes: r.versionCodes,
+      status: r.status,
+    }));
+    throw new Error(
+      M().versionNotFound(versionCode, track, JSON.stringify(available)),
+    );
+  }
+
+  const notes = target.releaseNotes ?? [];
+  const idx = notes.findIndex((n) => n.language === language);
+  if (idx >= 0) notes[idx] = { language, text };
+  else notes.push({ language, text });
+  target.releaseNotes = notes;
+
+  const updated = await publisher().edits.tracks.update({
+    auth, packageName, editId, track,
+    requestBody: { track, releases },
+  });
+  return updated.data;
 }
 
 /**

@@ -27,7 +27,7 @@ Routed by `main()` in `cli/src/index.ts`:
 | `telemetry` | `telemetry.ts` | CLI and local MCP [usage consent](../growth/measurement.md). The CLI writes the shared decision and installation ID. Only check/setup include a salted project hash |
 | `notes` | `notes.ts` | release notes: git log → AI → optional store apply. Prints the range as full SHAs, says when `--limit` cut the range short, and warns about uncommitted changes when the range ends at HEAD. `--apply` targets `--app`, else the project link, else the only registered app — it refuses when several apps are registered, never picking the first |
 | `review` | `review.ts` | AI review-reply draft → optional Play post |
-| `deploy` | `deploy.ts` | full pipeline: CI build → check → notes → apply |
+| `deploy` | `deploy.ts` | local CI and reviewed store assets, or optional console deployment |
 | `mcp` | `mcp-config.ts` | print / write Claude Code & Codex MCP registration |
 | `restart` | `mcp-restart.ts` | Stop matching local stdio servers and show [client recovery steps](#restarting-a-local-mcp-server). |
 | `logout` | `index.ts` (`cmdLogout`) | delete local `config.json` |
@@ -157,7 +157,17 @@ social tokens in its reconnect plan; the setup bin still performs the authoritat
 
 ## `deploy` — the pipeline
 
-`deploy.ts` orchestrates, for `--platform android|ios`:
+Unlinked projects use local CI. An explicit local request bypasses project links and console authentication.
+A project Jenkins job can be selected automatically. Global provider targets require explicit local and provider selection.
+CI setup runs independently of console login. Local builds use the same version bump and provider logic without
+a remote app ID or run record. Local CI success does not verify a store upload.
+
+A release selection reads the exact version and platform from `docs/releases.json` through `core/src/release-assets.ts`.
+Skipping the build delegates preview or separately approved application to the MCP package's
+`mimi-seed-release-assets` bin. It checks the live internal track or editable iOS version and attached build,
+validates images and binds approval to the plan digest. Offline dry-run never starts the bin.
+
+A remote app, project link, explicit console request or run operation selects the following console pipeline:
 
 ```
 CI build (ci-providers.ts)  →  check (readiness)  →  notes (git → AI)  →  apply to store

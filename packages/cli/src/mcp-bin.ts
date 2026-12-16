@@ -41,6 +41,7 @@ export const MCP_BINS = [
   "mimi-seed-admob",
   "mimi-seed-ga4",
   "mimi-seed-tools",
+  "mimi-seed-release-assets",
 ] as const;
 
 export type McpBin = (typeof MCP_BINS)[number];

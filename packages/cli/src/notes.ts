@@ -58,7 +58,8 @@ const M = catalog(
     hdrDetailed: "─── 상세 버전 ─────────────────────────\n",
     hdrMarketing: "─── 마케팅 버전 ───────────────────────\n",
     hdrLocalized: "─── 다국어 ────────────────────────────\n",
-    needAccount: "원격 기능은 MIMI_SEED_WEB_BASE를 팀 콘솔 주소로 설정하고 `mimi-seed init`으로 연결하세요.\n",
+    localDraft: "검토한 문안을 docs/releases.json에 저장하고 mimi-seed deploy --release <version> --skip-build 로 점검하세요.\n",
+    needAccount: "--apply는 팀 콘솔 전용입니다. MIMI_SEED_WEB_BASE를 지정하고 mimi-seed init을 실행하세요.\n",
     choosePrompt: "적용할 버전 [1=간결/2=상세/3=마케팅/Enter=건너뜀]: ",
     skipped: "건너뜀.\n",
     listAppsFailed: (msg: string) => `앱 목록 조회 실패: ${msg}\n`,
@@ -113,7 +114,8 @@ const M = catalog(
     hdrDetailed: "─── Detailed ──────────────────────────\n",
     hdrMarketing: "─── Marketing ─────────────────────────\n",
     hdrLocalized: "─── Localized ─────────────────────────\n",
-    needAccount: "For remote commands, set MIMI_SEED_WEB_BASE to your team console and run `mimi-seed init`.\n",
+    localDraft: "Save reviewed text in docs/releases.json and preview with mimi-seed deploy --release <version> --skip-build.\n",
+    needAccount: "--apply requires a team console. Set MIMI_SEED_WEB_BASE and run mimi-seed init.\n",
     choosePrompt: "Which version? [1=concise/2=detailed/3=marketing/Enter=skip]: ",
     skipped: "Skipped.\n",
     listAppsFailed: (msg: string) => `Failed to list apps: ${msg}\n`,
@@ -135,6 +137,7 @@ interface NotesArgs {
   locales: string[];
   apply: boolean;
   noInteractive: boolean;
+  local?: boolean;
   limit: number;
   appId?: string;
 }
@@ -149,6 +152,7 @@ function parseArgs(argv: string[]): NotesArgs | { error: string } {
     if (argv[i] === "--to" && argv[i + 1]) args.to = argv[++i];
     if (argv[i] === "--locale" && argv[i + 1]) args.locales = argv[++i].split(",").map((l) => l.trim());
     if (argv[i] === "--apply") args.apply = true;
+    if (argv[i] === "--local") args.local = true;
     if (argv[i] === "--app") {
       // 적용 대상을 정하는 값이라 다음 플래그를 삼키거나 빈 채로 넘어가 자동 선택되지 않게 한다.
       const raw = argv[++i] ?? "";
@@ -162,6 +166,7 @@ function parseArgs(argv: string[]): NotesArgs | { error: string } {
       args.limit = Number(raw);
     }
   }
+  if (args.local && (args.apply || args.appId)) return { error: M().localDraft };
   for (const ref of [args.from, args.to]) if (ref?.startsWith("-")) return { error: M().invalidRef(ref) };
   return args;
 }
@@ -347,13 +352,21 @@ export async function cmdNotes(argv: string[]): Promise<void> {
     }
   }
 
+  if (args.local) {
+    process.stdout.write(M().localDraft);
+    return;
+  }
   const shouldPrompt = !args.apply && !args.noInteractive && process.stdout.isTTY;
 
   if (!args.apply && !shouldPrompt) return;
 
   const cfg = await getEffectiveConfig();
   if (!cfg) {
-    process.stdout.write(kleur.yellow(M().needAccount));
+    process.stdout.write(M().localDraft);
+    if (args.apply) {
+      process.stderr.write(kleur.yellow(M().needAccount));
+      process.exitCode = 1;
+    }
     return;
   }
 

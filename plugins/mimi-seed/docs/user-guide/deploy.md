@@ -1,6 +1,52 @@
 # End-to-End Deploy
 
-`mimi-seed deploy` connects a CI build, readiness, Git-based release notes, and store application.
+## Use existing CI and store credentials without a team console
+
+Run from the app root. In local mode this machine calls existing CI. The Jenkins job handles Godot export, signing and upload to internal testing or TestFlight. Verify it uses `VERSION_CODE` and targets test distribution. Keep existing Jenkins settings.
+
+1. Connect store keys with `mimi-seed setup --only playstore,appstore`. Generate a draft from commits with `mimi-seed notes --no-interactive`.
+2. Add a version under the existing `versions` in `docs/releases.json`. Include notes, images or both per store. Prepare PNG/JPEG files inside the project. Use the numeric App Store Connect app ID for iOS. Process one locale per platform at a time.
+
+```json
+{
+  "versions": {
+    "1.2.0": {
+      "android": "Improved loading times.",
+      "ios": "Improved loading times.",
+      "stores": {
+        "android": {
+          "packageName": "com.example.game", "locale": "en-US", "versionCode": 142,
+          "images": [{ "type": "phoneScreenshots", "file": "art/play.png" }]
+        },
+        "ios": {
+          "appId": "123456789", "locale": "en-US", "versionCode": 143,
+          "images": [{ "type": "APP_IPHONE_69", "file": "art/ios.png" }]
+        }
+      }
+    }
+  }
+}
+```
+
+3. Check the job, branch and build number in these plans. Replace `--dry-run` with `--yes` **only when approving that build and test upload**. A configured [Git version bump](build-ci.md) commits and pushes the requested build number. Skip this step for builds already uploaded by Jenkins.
+
+```bash
+mimi-seed deploy --local --ci jenkins --platform android --release 1.2.0 --dry-run
+mimi-seed deploy --local --ci jenkins --platform ios --release 1.2.0 --dry-run
+```
+
+4. Verify the build on Play internal testing. For iOS attach the processed build to an editable App Store version. These commands query the stores and preview notes and images without starting CI.
+
+```bash
+mimi-seed deploy --platform android --release 1.2.0 --skip-build
+mimi-seed deploy --platform ios --release 1.2.0 --skip-build
+```
+
+5. Check the app, locale, text and files. Run the printed command **only for the approved platform**. Preview again after changes. Existing screenshots are preserved. **Play images affect the shared listing beyond internal testing**. iOS updates App Store What's New. TestFlight tester notes are separate. An iOS failure can leave partial updates. Check the store and remove successful files before retrying. Production promotion and App Review submission are separate.
+
+## Optional team console deployment
+
+An existing project link or remote app ID selects the console flow below. Use `--local` to ignore links. See `mimi-seed deploy --help` for options.
 
 ```text
 CI build → resolve build number → readiness → release notes → store apply/promote

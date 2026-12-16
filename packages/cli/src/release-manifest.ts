@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-
-export const RELEASE_MANIFEST_RELATIVE_PATH = path.join("docs", "releases.json");
+import { RELEASE_MANIFEST_RELATIVE_PATH } from "#core/release-assets.js";
+export { RELEASE_MANIFEST_RELATIVE_PATH };
 
 const RELEASE_MANIFEST_TEMPLATE = {
   $schema: {
@@ -10,6 +10,10 @@ const RELEASE_MANIFEST_TEMPLATE = {
       date: "ISO 8601 release/build date.",
       android: "Google Play release notes, 500 characters or fewer per locale.",
       ios: "App Store What's New, 4000 characters or fewer.",
+      stores: {
+        android: "Play internal: { packageName, versionCode, locale, images?: [{ type, file }] }.",
+        ios: "App Store: { appId, versionCode, locale, images?: [{ type, file }] }. Use the numeric app ID as a string.",
+      },
       appVersion: {
         minVersion: "Optional minimum supported app version.",
         latestVersion: "Optional latest recommended app version.",

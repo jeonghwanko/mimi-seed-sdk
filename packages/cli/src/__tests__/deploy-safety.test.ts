@@ -101,6 +101,78 @@ describe('배포 안전 경계', () => {
       return next;
     });
   }
+  it.each(['android', 'ios'])('콘솔 없이 프로젝트 Jenkins 잡에 %s 빌드만 요청한다', async platform => {
+    mockBuild();
+    const run = cmdDeploy(['--yes', '--platform', platform, '--version-code', '900']);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await run;
+    expect(mocks.config).not.toHaveBeenCalled();
+    expect(mocks.migrate).not.toHaveBeenCalled();
+    const calls = vi.mocked(fetch).mock.calls;
+    expect(calls).toHaveLength(3);
+    expect(calls.every(call => String(call[0]).startsWith('https://ci.example.com/'))).toBe(true);
+    const params = new URLSearchParams(calls[0][1]?.body as string);
+    expect(params.has('MIMI_APP_ID')).toBe(false);
+    expect(params.get('VERSION_CODE')).toBe('900');
+    expect(params.get('IOS_UPLOAD_TO_TESTFLIGHT')).toBe(String(platform === 'ios'));
+    expect(params.get('ANDROID_PUBLISH_TO_GOOGLEPLAY')).toBe(String(platform === 'android'));
+    expect(params.get('ANNOUNCE_UPDATE_TO_USERS')).toBe('false');
+  });
+
+  it('원격 연결 실패 시 로컬 배포로 바꾸지 않는다', async () => {
+    mocks.config.mockResolvedValue(null);
+    await expect(cmdDeploy(['--remote', '--app', 'example-app', '--yes', '--version-code', '900'])).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('로컬 자료 점검과 승인은 지정된 버전만 사용하고 콘솔·CI에 연결하지 않는다', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'example-assets-'));
+    const original = process.cwd();
+    try {
+      process.chdir(root);
+      fs.mkdirSync('docs');
+      fs.writeFileSync('docs/releases.json', JSON.stringify({ versions: { '1.2.0': {
+        ios: 'Sample', stores: { ios: { appId: '123456789', versionCode: 42, locale: 'ko' } },
+      } } }));
+      const args = ['--release', '1.2.0', '--platform', 'ios', '--skip-build'];
+      await cmdDeploy([...args, '--dry-run']);
+      expect(mocks.bin).not.toHaveBeenCalled();
+      mocks.bin.mockResolvedValue(0);
+      await cmdDeploy(args);
+      expect(mocks.bin).toHaveBeenCalledWith('mimi-seed-release-assets', ['ios', '1.2.0', '42']);
+      const approval = ['--apply-assets', 'a'.repeat(64), '--yes'];
+      await cmdDeploy([...args, ...approval]);
+      expect(mocks.bin).toHaveBeenCalledWith('mimi-seed-release-assets', ['ios', '1.2.0', '42', ...approval]);
+      await expect(cmdDeploy([...args, '--version-code', '43'])).rejects.toThrow(/versionCode/);
+      expect(mocks.bin).toHaveBeenCalledTimes(2);
+      for (const fn of [mocks.config, mocks.jenkins, mocks.ci, fetch]) expect(fn).not.toHaveBeenCalled();
+    } finally {
+      process.chdir(original);
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('전역 잡으로 자동 배포하지 않는다', async () => {
+    mocks.project.mockReturnValue({ job: 'example', source: 'jenkins.json' });
+    await expect(cmdDeploy(['--yes', '--version-code', '900'])).rejects.toThrow(/--local/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('로컬 Jenkins 설정은 콘솔 계정을 조회하지 않는다', async () => {
+    mocks.bin.mockResolvedValue(0);
+    await cmdDeploy(['setup-jenkins']);
+    expect(mocks.bin).toHaveBeenCalledWith('mimi-seed-jenkins-auth');
+    expect(mocks.config).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['--local', '--app', 'app'], ['--local', '--remote'], ['--local', '--resume', 'id'],
+    ['--local', '--skip-build'], ['--release', '1.0', '--prepare-only'],
+    ['--release', '1.0', '--skip-build', '--apply-assets', 'a'.repeat(64)],
+    ['--release', '1.0', '--yes', '--apply-assets', 'a'.repeat(64)],
+  ])('로컬·원격 혼용 또는 잘못된 승인을 거절한다 %j', (...args) => {
+    expect(() => parseArgs(args)).toThrow();
+  });
+
   function recordedActions() {
     return vi.mocked(fetch).mock.calls
       .filter(call => String(call[0]).endsWith('/api/deploy/runs'))
@@ -269,6 +341,16 @@ describe('배포가 git에서 빌드 번호를 올린다', () => {
     expect(mocks.config).not.toHaveBeenCalled();
     expect(run(repo, 'rev-parse', 'HEAD')).toBe(head);
     expect(run(repo, 'status', '--porcelain')).toBe('');
+  });
+  it('콘솔 없이 git에서 번호를 올려 Jenkins에 전달한다', async () => {
+    const deploy = cmdDeploy(['--local', '--ci', 'jenkins', '--yes']);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await deploy;
+    expect(run(remote, 'log', '-1', '--format=%s', 'main')).toBe('release(android): androidVersionCode 42');
+    const calls = vi.mocked(fetch).mock.calls;
+    expect(calls.every(call => String(call[0]).startsWith('https://ci.example.com/'))).toBe(true);
+    expect(new URLSearchParams(calls[0][1]?.body as string).get('VERSION_CODE')).toBe('42');
+    expect(mocks.config).not.toHaveBeenCalled();
   });
   it('--version-code 없이 올린 번호를 커밋·push하고 Jenkins와 서버에 같은 번호를 넘긴다', async () => {
     const deploy = cmdDeploy(['--yes', '--app', 'example-app', '--ci', 'jenkins', '--prepare-only']);

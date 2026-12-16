@@ -1,6 +1,7 @@
 import kleur from "kleur";
 import { randomUUID } from "node:crypto";
 import { getEffectiveConfig } from "./config.js";
+import { readReleaseAssets } from "#core/release-assets.js";
 import { credentialFileProblemMessage } from "./credentials.js";
 import { findProjectLink, resolveLinkedAppId, validateProjectIdentity } from "./project-link.js";
 import { detectHints } from "./detect.js";
@@ -21,15 +22,10 @@ export { promptGitProviderSetup } from "./deploy-git.js";
 
 export async function cmdDeploy(argv: string[]): Promise<void> {
   const args = parseArgs(argv);
+  const assets = args.release ? readReleaseAssets(args.platform, args.release, args.versionCode) : undefined;
+  if (assets) args.versionCode = assets.versionCode;
   // This boundary precedes auth, migrations, prompts, remote requests and every CI provider.
-  if (args.dryRun) return printDeployPlan(args);
-  const cfg = await getEffectiveConfig();
-
-  if (!cfg) {
-    // 깨진 config.json 이면 "계정 없음" 대신 손상 원인을 보여준다.
-    log(kleur.red(credentialFileProblemMessage("~/.mimi-seed/config.json") ?? M().noAccount));
-    process.exit(1);
-  }
+  if (args.dryRun) return printDeployPlan(args, assets);
 
   // CI provider 설정 서브커맨드
   if (args.setupJenkins) {
@@ -45,13 +41,27 @@ export async function cmdDeploy(argv: string[]): Promise<void> {
     return;
   }
 
+  const projectLink = args.local ? null : await findProjectLink(process.cwd());
+  // An explicit remote target must never fall back to a different local job.
+  const remote = args.remote || args.appId || projectLink || args.resume || args.prepareOnly;
+  const cfg = remote ? await getEffectiveConfig() : null;
+  if (remote && !cfg) throw new Error(credentialFileProblemMessage("~/.mimi-seed/config.json") ?? M().noAccount);
+  if (!cfg && args.skipBuild) {
+    if (!assets) throw new Error(M().localOptions);
+    const code = await runMcpBin("mimi-seed-release-assets", [
+      assets.platform, assets.version, String(assets.versionCode),
+      ...(args.applyAssets ? ["--apply-assets", args.applyAssets, "--yes"] : []),
+    ]);
+    if (code !== 0) throw new Error(M().localAssetsFailed);
+    return;
+  }
+  if (!cfg && (args.fromRef || args.toRef || argv.includes("--language"))) throw new Error(M().localOptions);
   // Confirm before CI, which itself can publish to internal tracks/TestFlight.
-  const resumed = args.resume ? await getDeployRun(cfg.webBase, cfg.token, args.resume) : null;
-  const projectLink = await findProjectLink(process.cwd());
-  const linkedAppId = resolveLinkedAppId(projectLink, cfg.webBase, args.appId);
+  const resumed = cfg && args.resume ? await getDeployRun(cfg.webBase, cfg.token, args.resume) : null;
+  const linkedAppId = cfg ? resolveLinkedAppId(projectLink, cfg.webBase, args.appId) : undefined;
   if (projectLink) validateProjectIdentity(projectLink, await detectHints(process.cwd()));
   const appId = linkedAppId ?? resumed?.appId;
-  if (!appId) throw new Error(M().noAppId);
+  if (cfg && !appId) throw new Error(M().noAppId);
   if (!args.yes) throw new Error(M().explicitApproval);
   if (resumed) {
     if (resumed.status !== "ready") throw new Error(M().resumeNotReady);
@@ -76,6 +86,12 @@ export async function cmdDeploy(argv: string[]): Promise<void> {
     log(kleur.dim(versionBumpMessage(bumped)));
   }
   if (!versionCode) throw new Error(M().versionCodeUnknown);
+  if (!cfg || !appId) {
+    if (!build) throw new Error(M().localOptions);
+    await executeBuild(build, args, versionCode);
+    log(kleur.green(M().localDone(args.platform, versionCode)));
+    return;
+  }
   const runId = resumed?.jobId ?? `run_${randomUUID()}`;
   const runPayload = { runId, appId, platform: args.platform, fromRef: args.fromRef, toRef: args.toRef };
   if (!resumed) {
@@ -93,15 +109,9 @@ export async function cmdDeploy(argv: string[]): Promise<void> {
       await updateDeployRun(cfg.webBase, cfg.token, { action: "building", ...runPayload, buildNumber: number });
     };
     await markBuilding();
-    log(kleur.dim(M().ciLine(build.kind)));
-    const outcome = build.kind === "jenkins"
-      ? await runJenkinsBuild(build.config, build.job, build.parameters, args.platform, markBuilding)
-      : await runGitProviderBuild(build.config, args, appId, versionCode);
-    if (!outcome.ok) {
+    buildNumber = await executeBuild(build, args, versionCode, appId, markBuilding, async () => {
       await updateDeployRun(cfg.webBase, cfg.token, { action: "failed", ...runPayload, reason: "build_failed" });
-      throw new Error(outcome.message);
-    }
-    buildNumber = outcome.buildNumber;
+    });
   }
 
   if (!resumed) {
@@ -123,4 +133,23 @@ export async function cmdDeploy(argv: string[]): Promise<void> {
   });
   if (!resumed) log("");
   log(kleur.bold(M().done));
+}
+
+async function executeBuild(
+  build: ReturnType<typeof prepareBuild>,
+  args: ReturnType<typeof parseArgs>,
+  versionCode: number,
+  appId?: string,
+  markBuilding = async (_number: number) => {},
+  markFailed?: () => Promise<void>,
+) {
+  log(kleur.dim(M().ciLine(build.kind)));
+  const outcome = build.kind === "jenkins"
+    ? await runJenkinsBuild(build.config, build.job, build.parameters, args.platform, markBuilding)
+    : await runGitProviderBuild(build.config, args, appId, versionCode);
+  if (!outcome.ok) {
+    await markFailed?.();
+    throw new Error(outcome.message);
+  }
+  return outcome.buildNumber;
 }
