@@ -18,6 +18,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Tool changes
+
+- none
+
+## [0.39.0] - 2026-12-16
+
 ### Added
 
 - `mimi-seed deploy` can run existing CI without a team console. Use `--local` to bypass project links.
