@@ -153,7 +153,8 @@ export function validateAppStoreScreenshots(filePaths: string[], expectedDisplay
       if (sizeBytes > spec.maxBytes) issues.push(S().appTooLarge(spec.maxBytes / 1024 / 1024 | 0));
       const wOk = spec.minWidth ? dims.width >= spec.minWidth && dims.width <= (spec.maxWidth ?? Infinity) : dims.width === spec.width;
       const hOk = spec.minHeight ? dims.height >= spec.minHeight && dims.height <= (spec.maxHeight ?? Infinity) : dims.height === spec.height;
-      if (!wOk || !hOk) {
+      const landscape = !spec.minWidth && dims.width === spec.height && dims.height === spec.width;
+      if ((!wOk || !hOk) && !landscape) {
         const expected = spec.minWidth ? `${spec.minWidth}~${spec.maxWidth}×${spec.minHeight}~${spec.maxHeight}` : `${spec.width}×${spec.height}`;
         issues.push(S().resolutionMismatch(spec.label, expected, `${dims.width}×${dims.height}`));
       } else {

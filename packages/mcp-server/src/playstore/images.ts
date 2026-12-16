@@ -49,21 +49,22 @@ export async function uploadImage(
   filePath: string,
 ) {
   if (!fs.existsSync(filePath)) throw new Error(`File not found: ${filePath}`);
-  return withEdit(
-    auth,
-    packageName,
-    async (editId) => {
-      const res = await publisher().edits.images.upload({
-        auth, packageName, editId, language, imageType,
-        media: {
-          mimeType: mimeTypeFor(filePath),
-          body: fs.createReadStream(filePath),
-        },
-      }, mediaUploadOptions());
-      return res.data.image;
+  return withEdit(auth, packageName, (editId) =>
+    uploadImageInEdit(auth, packageName, editId, language, imageType, filePath), true);
+}
+
+export async function uploadImageInEdit(
+  auth: OAuth2Client | JWT, packageName: string, editId: string,
+  language: string, imageType: PlayImageType, filePath: string,
+) {
+  const res = await publisher().edits.images.upload({
+    auth, packageName, editId, language, imageType,
+    media: {
+      mimeType: mimeTypeFor(filePath),
+      body: fs.createReadStream(filePath),
     },
-    true,
-  );
+  }, mediaUploadOptions());
+  return res.data.image;
 }
 
 export async function deleteAllImages(

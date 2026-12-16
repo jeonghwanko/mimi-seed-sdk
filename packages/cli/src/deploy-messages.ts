@@ -20,7 +20,7 @@ export const M = catalog(
     jenkinsConnErrorFatal: "Jenkins 연결 오류 3회 연속 — 네트워크를 확인하세요",
     jenkinsConnErrorRetry: (n: number) => `Jenkins 연결 오류 (${n}/3회), 재시도...`,
     buildRunning: "빌드 진행 중",
-    unknownBuildResult: "빌드 결과를 확인할 수 없습니다. 웹 배포 기록과 CI에서 상태를 확인하세요.",
+    unknownBuildResult: "빌드 결과를 확인할 수 없습니다. 재시도 전에 CI에서 상태를 확인하세요.",
     buildTimeout: "빌드 타임아웃 (30분)",
 
     // 서버 스트림
@@ -69,7 +69,11 @@ export const M = catalog(
       `  빌드가 이미 완료됐다면: mimi-seed deploy --skip-build --version-code ${versionCode} --platform ${platform}`,
 
     // cmdDeploy
-    noAccount: "원격 기능은 MIMI_SEED_WEB_BASE를 팀 콘솔 주소로 설정하고 `mimi-seed init`으로 연결하세요.",
+    noAccount: "원격 배포는 MIMI_SEED_WEB_BASE 설정 후 mimi-seed init으로 연결하세요. 콘솔 없이 배포하려면 --app 대신 --local을 사용하세요.",
+    localOptions: "로컬 배포 옵션을 확인하세요. --skip-build는 --release와 함께, --apply-assets는 --skip-build --yes와 함께 사용하세요. 원격 앱·재개·노트 옵션은 제외하세요.",
+    localTarget: "로컬 빌드 대상이 불명확합니다. --local --ci <provider>로 지정하거나 프로젝트에 Jenkins 잡을 설정하세요.",
+    localDone: (platform: string, code: number) => `CI 완료 (${platform}, 요청 빌드 ${code}). 스토어 처리를 확인한 뒤 mimi-seed deploy --platform ${platform} --skip-build --release <version> 으로 공지와 이미지를 검토하세요. 정식 출시는 별도입니다.`,
+    localAssetsFailed: "스토어 자료 점검 또는 반영 실패. 재시도 전에 스토어에서 적용 상태를 확인하세요.",
     title: (platform: string) => `mimi-seed deploy — ${platform}`,
     dryRunNotice: "  [dry-run 모드] 실제 배포하지 않습니다",
     ciLine: (kind: string) => `  CI: ${kind}`,
@@ -79,7 +83,7 @@ export const M = catalog(
     noQueueItem: "  ⚠ Queue item ID를 가져오지 못했습니다. 빌드는 시작됐을 수 있습니다.",
     queueItem: (id: string) => `  Queue item: ${id}`,
     waitingForBuildNumber: "  빌드 번호 대기 중...",
-    noBuildNumber: "  빌드 번호를 확인하지 못했습니다. 웹 배포 기록과 Jenkins 실행 결과를 확인한 뒤 조치하세요.",
+    noBuildNumber: "  빌드 번호를 확인하지 못했습니다. 재시도 전에 Jenkins 대기열과 실행 결과를 확인하세요.",
     buildStarted: (n: number) => `  빌드 #${n} 시작됨. 완료 대기 중...`,
     buildFailed: (result: string) => `빌드 실패: ${result}`,
     jenkinsLink: (url: string) => `  Jenkins: ${url}`,
@@ -106,7 +110,7 @@ export const M = catalog(
     jenkinsConnErrorFatal: "Jenkins connection failed 3 times in a row — check your network",
     jenkinsConnErrorRetry: (n: number) => `Jenkins connection error (${n}/3), retrying...`,
     buildRunning: "Build running",
-    unknownBuildResult: "Could not confirm the build result. Check the web deployment record and CI.",
+    unknownBuildResult: "Could not confirm the build result. Check CI before retrying.",
     buildTimeout: "Build timed out (30 min)",
 
     // Server stream
@@ -158,7 +162,11 @@ export const M = catalog(
       `  If the build already finished: mimi-seed deploy --skip-build --version-code ${versionCode} --platform ${platform}`,
 
     // cmdDeploy
-    noAccount: "For remote commands, set MIMI_SEED_WEB_BASE to your team console and run `mimi-seed init`.",
+    noAccount: "For remote deployment set MIMI_SEED_WEB_BASE and run mimi-seed init. Use --local instead of --app to deploy without a console.",
+    localOptions: "Check local options. Use --skip-build with --release and --apply-assets with --skip-build --yes. Omit remote app, resume and note options.",
+    localTarget: "Ambiguous local build target. Select --local --ci <provider> or configure a project Jenkins job.",
+    localDone: (platform: string, code: number) => `CI finished (${platform}, requested build ${code}). Verify store processing, then review notes and images with mimi-seed deploy --platform ${platform} --skip-build --release <version>. Production release is separate.`,
+    localAssetsFailed: "Store asset check or update failed. Check the store before retrying.",
     title: (platform: string) => `mimi-seed deploy — ${platform}`,
     dryRunNotice: "  [dry-run] nothing will actually be deployed",
     ciLine: (kind: string) => `  CI: ${kind}`,
@@ -169,7 +177,7 @@ export const M = catalog(
     queueItem: (id: string) => `  Queue item: ${id}`,
     waitingForBuildNumber: "  Waiting for the build number...",
     noBuildNumber:
-      "  Could not confirm the build number. Check the web deployment record and Jenkins outcome before taking action.",
+      "  Could not confirm the build number. Check the Jenkins queue and build results before retrying.",
     buildStarted: (n: number) => `  Build #${n} started. Waiting for it to finish...`,
     buildFailed: (result: string) => `Build failed: ${result}`,
     jenkinsLink: (url: string) => `  Jenkins: ${url}`,

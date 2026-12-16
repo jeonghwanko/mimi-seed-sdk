@@ -13,7 +13,16 @@ mimi-seed로 출시를 한 흐름으로 운전한다: CI 빌드 → 블로커 �
 2. AI 릴리스 노트를 쓰려면 `ANTHROPIC_API_KEY` 환경변수.
 3. CI 연결: GitHub Actions / GitLab은 `ci_save_config`(`ToolSearch(query="select:ci_save_config")`). Jenkins는 `jenkins_status`로 연결을 확인한다(`jenkins_*`는 credential·잡 정의 관리와 빌드 실행·추적까지 담당).
 
-## 경로 A — CLI (가장 간단)
+## 경로 A — CLI
+
+팀 콘솔은 선택 사항이다. 기존 CI는 `mimi-seed deploy --local --ci jenkins --platform android --version-code 142 --dry-run`처럼 먼저 확인한다.
+이미 업로드했다면 빌드를 반복하지 않는다. [버전별 자료 예시](../../docs/user-guide/deploy.ko.md)에 따라
+`docs/releases.json`에 검토한 공지와 프로젝트 안의 이미지 경로를 준비한다.
+`mimi-seed deploy --platform ios --release 1.2.0 --skip-build`처럼 실제 플랫폼과 버전을 지정해 점검한다.
+대상 앱·빌드·로캘·문안·이미지와 Play 이미지의 공용 등록정보 영향을 보여주고 사용자가 별도 승인한 경우만
+출력된 반영 명령을 사용한다. 정식 출시·심사 제출은 별도 승인 대상이다.
+
+아래는 기존 팀 콘솔을 사용하는 경우다.
 
 ```bash
 npx mimi-seed deploy --dry-run                  # 로컬 실행 계획만 확인

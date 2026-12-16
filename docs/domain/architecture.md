@@ -170,6 +170,7 @@ manifest + docs in sync — the ordered checklist is [[recipes]] §1, the guards
    |---|---|---|
    | `mimi-seed-auth` | `auth/cli.ts` | Google OAuth login |
    | `mimi-seed-playstore-auth` | `auth/playstore-setup-cli.ts` | Play service account setup |
+   | `mimi-seed-release-assets` | `release-assets-cli.ts` | preview and apply versioned store notes and images |
    | `mimi-seed-appstore-auth` | `appstore/setup-cli.ts` | App Store Connect API key setup |
    | `mimi-seed-bigquery-auth` | `auth/bigquery-setup-cli.ts` | BigQuery auth |
    | `mimi-seed-jenkins-auth` | `jenkins/setup-cli.ts` | Jenkins — probes the server before saving |
@@ -228,6 +229,9 @@ Registered in `mcp-server/src/resources.ts` and `prompts.ts`:
   clients as `/mimi-seed:<name>`. More in [[skills-plugins]].
 
 ## Shared source: `packages/core`
+
+`release-assets.ts` validates the selected platform and build in the project's versioned store assets. Both
+the CLI planner and the store subcommand read the same selection.
 
 The two published packages never import each other, and neither may depend on an unpublished package — each
 must install from npm on its own. Code both of them need therefore lives in **`packages/core`**: private,

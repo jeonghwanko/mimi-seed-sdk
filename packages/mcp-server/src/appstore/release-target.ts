@@ -82,7 +82,7 @@ type VersionSelection =
 
 export function selectEditableAppStoreVersion(
   appId: string,
-  filters: { versionId?: string; versionString?: string } = {},
+  filters: { versionId?: string; versionString?: string; platform?: AppStorePlatform } = {},
 ): Promise<VersionSelection> {
   return selectVersion(appId, filters, true);
 }

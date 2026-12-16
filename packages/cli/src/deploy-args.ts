@@ -7,6 +7,10 @@ export const ANDROID_VERSION_CODE_MAX = 2_100_000_000; // 2^31 - 1 (실제 max�
 export interface DeployArgs {
   platform: "android" | "ios";
   platformExplicit: boolean;
+  local: boolean;
+  remote: boolean;
+  release?: string;
+  applyAssets?: string;
   appId?: string;
   versionCode?: number;
   fromRef?: string;
@@ -29,6 +33,8 @@ export function parseArgs(argv: string[]): DeployArgs {
   const args: DeployArgs = {
     platform: "android",
     platformExplicit: false,
+    local: false,
+    remote: false,
     language: "ko-KR",
     dryRun: false,
     yes: false,
@@ -49,6 +55,10 @@ export function parseArgs(argv: string[]): DeployArgs {
     };
     switch (option) {
       case "--platform": case "-p": args.platform = value() as DeployArgs["platform"]; args.platformExplicit = true; break;
+      case "--local": args.local = true; break;
+      case "--remote": args.remote = true; break;
+      case "--release": args.release = value(); break;
+      case "--apply-assets": args.applyAssets = value(); break;
       case "--app": args.appId = value(); break;
       case "--version-code": args.versionCode = Number(value()); break;
       case "--from": args.fromRef = value(); break;
@@ -76,5 +86,12 @@ export function parseArgs(argv: string[]): DeployArgs {
   if ([args.setupJenkins, args.setupGithub, args.setupGitlab].filter(Boolean).length > 1) throw new Error(M().multipleSetup);
   if (args.dryRun && (args.setupJenkins || args.setupGithub || args.setupGitlab)) throw new Error(M().drySetup);
   if (args.resume && (args.skipBuild || args.prepareOnly || args.dryRun)) throw new Error(M().invalidResume);
+  if (args.release) args.local = true;
+  if ((args.local && (args.remote || args.appId || args.resume || args.prepareOnly || args.fromRef || args.toRef || argv.includes("--language"))) ||
+      (args.applyAssets && (!args.release || !args.skipBuild || !args.yes || args.dryRun || !/^[a-f0-9]{64}$/.test(args.applyAssets))) ||
+      (args.local && args.skipBuild && !args.release) ||
+      ((args.setupGithub || args.setupGitlab || args.setupJenkins) && (args.release || args.remote))) {
+    throw new Error(M().localOptions);
+  }
   return args;
 }
