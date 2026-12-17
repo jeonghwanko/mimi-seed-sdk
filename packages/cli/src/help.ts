@@ -126,7 +126,8 @@ ${kleur.dim("setup 마법사가 첫 실행 때 물어보므로 보통은 직접 
   --prepare-only              빌드·버전 확인 후 웹 기록을 준비 상태로 두고 제출 중단
   --clear-jenkins <id>        접수 여부 확인 후 --local --ci jenkins --platform 및 --yes로 미확인 기록만 해제
   --plan-id <sha256>          앱 버전이 지정된 Jenkins 배포는 --dry-run의 planId로 승인
-  --jenkins-reservation       현재 저장소의 Jenkins 예약 정보만 조회
+  --jenkins-reservation       현재 저장소의 승인 조회 (--upload-run <n>으로 완료 증빙 포함)
+  --ref <branch>              Jenkins 복구 시 원래 배포 브랜치 지정 (기본 main)
   --watch-jenkins <n|pending> --local --ci jenkins --platform 지정 시 기존 Jenkins 실행만 조회
   --resume <runId>            준비된 배포를 CI 빌드 없이 이어서 제출
   --ci jenkins|github|gitlab   CI 강제 선택 (기본: auto)
@@ -304,7 +305,8 @@ Options:
   --prepare-only              stop after build/version verification with a ready web record
   --clear-jenkins <id>        release a reviewed record with --local --ci jenkins --platform and --yes
   --plan-id <sha256>          approve the --dry-run planId for versioned Jenkins deployments
-  --jenkins-reservation       show the current repository's pending Jenkins request
+  --jenkins-reservation       read the approval, include completed proof with --upload-run <n>
+  --ref <branch>              use the original Jenkins release branch for recovery (default main)
   --watch-jenkins <n|pending> watch an existing run with --local --ci jenkins --platform
   --resume <runId>            submit a ready deployment without rebuilding
   --ci jenkins|github|gitlab   force the CI provider (default: auto)
