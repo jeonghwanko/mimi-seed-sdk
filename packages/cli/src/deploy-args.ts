@@ -10,6 +10,8 @@ export interface DeployArgs {
   local: boolean;
   remote: boolean;
   release?: string;
+  planId?: string;
+  reservation?: boolean;
   applyAssets?: string;
   appId?: string;
   versionCode?: number;
@@ -59,6 +61,8 @@ export function parseArgs(argv: string[]): DeployArgs {
       case "--platform": case "-p": args.platform = value() as DeployArgs["platform"]; args.platformExplicit = true; break;
       case "--local": args.local = true; break;
       case "--remote": args.remote = true; break;
+      case "--plan-id": args.planId = value(); break;
+      case "--jenkins-reservation": args.reservation = true; break;
       case "--release": args.release = value(); break;
       case "--apply-assets": args.applyAssets = value(); break;
       case "--app": args.appId = value(); break;
@@ -107,6 +111,11 @@ export function parseArgs(argv: string[]): DeployArgs {
       (!args.local || !args.platformExplicit || args.ci !== "jenkins" || argv.length !== 7)) {
     throw new Error(M().invalidWatch);
   }
+  if (args.reservation && (!args.local || !args.platformExplicit || args.ci !== "jenkins" || argv.length !== 6)) {
+    throw new Error(M().invalidWatch);
+  }
+  if (args.planId !== undefined && (!/^[a-f0-9]{64}$/.test(args.planId) || args.dryRun || !args.yes ||
+      args.skipBuild || args.resume || args.setupJenkins || args.setupGithub || args.setupGitlab)) throw new Error(M().invalidWatch);
   if (args.release) args.local = true;
   if ((args.local && (args.remote || args.appId || args.resume || args.prepareOnly || args.fromRef || args.toRef || argv.includes("--language"))) ||
       (args.applyAssets && (!args.release || !args.skipBuild || !args.yes || args.dryRun || !/^[a-f0-9]{64}$/.test(args.applyAssets))) ||

@@ -41,6 +41,8 @@ export function matchParameters(status: Status, data: Receipt, platform: string,
       data.run !== run || data.platform !== platform ||
       (p.VERSION_CODE && p.VERSION_CODE !== String(data.versionCode)) ||
       (p.IOS_VERSION && p.IOS_VERSION !== data.version) ||
+      (p.DEPLOY_PLAN_ID && p.DEPLOY_PLAN_ID !== data.planId) ||
+      (p.EXPECTED_STORE_ID && p.EXPECTED_STORE_ID !== data.appId) ||
       (p.EXPECTED_APP_VERSION && p.EXPECTED_APP_VERSION !== data.version) ||
       (p.EXPECTED_GIT_SHA && revision !== p.EXPECTED_GIT_SHA) ||
       (target && recovery !== ["assign", "verify"].includes(data.action)) ||
@@ -57,7 +59,14 @@ const identifier = (value: unknown) => typeof value === "string" && value.trim()
 
 export function checkpoint(item: Pending, status: Status, run: number, upload: Receipt, legacyRead = false): Pending {
   matchParameters(status, upload, "ios", run);
-  const requested = parameters(status).DEPLOY_REQUEST_ID;
+  const p = parameters(status);
+  const requested = p.DEPLOY_REQUEST_ID;
+  if (item.planId && (upload.planId !== item.planId ||
+      (status.number !== undefined && ((item.id && requested !== item.id) || !requested || p.DEPLOY_PLAN_ID !== item.planId ||
+        p.EXPECTED_APP_VERSION !== item.version || p.EXPECTED_GIT_SHA !== item.commit || p.VERSION_CODE !== String(item.code) ||
+        (p.EXPECTED_STORE_ID && p.EXPECTED_STORE_ID !== upload.appId))))) {
+    throw new Error(J().mismatch);
+  }
   const id = item.id || requested || undefined;
   if ((requested && requested !== id) || upload.requestId !== id ||
       (id && !identifier(id))) throw new Error(J().mismatch);
@@ -68,7 +77,7 @@ export function checkpoint(item: Pending, status: Status, run: number, upload: R
       upload.versionCode !== item.code || !/^\d+\.\d+\.\d+$/.test(upload.version) ||
       (item.run && item.run !== run) || (item.version && item.version !== upload.version)) throw new Error(J().mismatch);
   if (["prepared", "not-started"].includes(upload.action) && upload.buildId !== undefined) throw new Error(J().mismatch);
-  const result: Pending = { ...item, run, version: upload.version, phase: upload.action === "uploaded" ? "uploaded" : "uncertain" };
+  const result: Pending = { ...item, planId: item.planId ?? upload.planId, run, version: upload.version, phase: upload.action === "uploaded" ? "uploaded" : "uncertain" };
   for (const key of ["appId", "buildId", "groupId"] as const) {
     if (upload[key] === undefined) continue;
     if (!identifier(upload[key]) || (item[key] && item[key] !== upload[key])) throw new Error(J().mismatch);
@@ -79,6 +88,7 @@ export function checkpoint(item: Pending, status: Status, run: number, upload: R
 
 export function matchesUpload(item: Pending, receipt: Receipt): boolean {
   return item.phase === "uploaded" && !!item.run && receipt.uploadRun === item.run &&
+    (!item.planId || receipt.planId === item.planId) &&
     !!item.commit && receipt.buildCommit === item.commit && receipt.versionCode === item.code &&
     receipt.version === item.version && receipt.internalBuildState === "IN_BETA_TESTING" &&
     (["appId", "buildId", "groupId"] as const).every(k => identifier(item[k]) && item[k] === receipt[k]) &&
