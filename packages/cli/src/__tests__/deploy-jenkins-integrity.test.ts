@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import os from "node:os";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { journal } from "../deploy-jenkins-state.js";
 import { parseArgs } from "../deploy-args.js";
@@ -69,6 +69,64 @@ describe("Jenkins retained evidence and journal isolation", () => {
     await expect(resumeJenkins(cfg, job, "pending", "ios", true, "other/release")).rejects.toThrow();
     writeFileSync(owner.file, JSON.stringify({ ...item, planId: "e".repeat(64) }));
     expect(() => owner.authorization(7)).toThrow();
+  });
+  function release() {
+    const store = journal(cfg, job, "ios", "repo/main");
+    const pin = { planId: "c".repeat(64), version: upload.version, sourceCommit: sha, appId: "app", assetCommit: sha };
+    const owner = store.reserve("repo/main", true, pin);
+    Object.assign(owner, { phase: "prepared", code: 21, commit: sha });
+    store.save(owner);
+    Object.assign(owner, { phase: "submitted", run: 7 });
+    store.save(owner);
+    const proof = { ...published, planId: pin.planId, verificationCommit: sha, assetCommit: sha };
+    return { store, owner, proof };
+  }
+  it("excludes late writes before queueing and binds a single recovery execution", () => {
+    const { store, owner, proof } = release();
+    const child = store.approveRecovery(7);
+    expect(() => store.archive(owner)).toThrow();
+    expect(() => store.finish(owner, proof)).toThrow();
+    expect(() => store.approveRecovery(7)).toThrow();
+    expect(store.authorization(7, child.id, 9).id).toBe(owner.id);
+    expect(() => store.endRecovery(child.id)).toThrow();
+    expect(() => store.authorization(7, child.id, 10)).toThrow();
+    store.endRecovery(child.id, 9);
+    expect(() => store.authorization(7, child.id, 9)).toThrow();
+    expect(() => store.finish(owner, { ...proof, assetCommit: "b".repeat(40) })).toThrow();
+    store.finish(owner, proof);
+    const renamed = journal(cfg, "changed", "ios", "repo/main");
+    expect(renamed.originalJob("repo/main", 7)).toBe(job);
+    const next = store.approveRecovery(7);
+    expect(() => renamed.reserve("repo/main")).toThrow();
+    store.endRecovery(next.id);
+    renamed.reserve("repo/main");
+    expect(() => store.approveRecovery(7)).toThrow();
+  });
+  it.each([".approval", ".receipt"])("checks durable proof on each lookup (%s)", suffix => {
+    const { store, owner, proof } = release();
+    store.finish(owner, proof);
+    const root = join(dir, ".mimi-seed", "jenkins-runs");
+    const file = join(root, readdirSync(root).find(name => name.endsWith(suffix))!);
+    if (suffix === ".approval") rmSync(file);
+    else {
+      const value = JSON.parse(readFileSync(file, "utf8"));
+      value.completed.action = "build";
+      writeFileSync(file, JSON.stringify(value));
+    }
+    expect(() => store.authorization(7)).toThrow();
+    expect(() => store.approveRecovery(7)).toThrow();
+  });
+  it("requires explicit recovery consent, child run and repository scope", () => {
+    const args = ["--local", "--ci", "jenkins", "--platform", "ios"];
+    expect(() => parseArgs([...args, "--approve-recovery", "7"])).toThrow();
+    expect(parseArgs([...args, "--approve-recovery", "7", "--yes"]).approveRecovery).toBe(7);
+    expect(() => parseArgs([...args, "--asset-commit", "main"])).toThrow();
+    const id = "12345678-1234-1234-1234-123456789abc";
+    const query = [...args, "--jenkins-reservation", "--upload-run", "7", "--recovery-id", id];
+    expect(() => parseArgs(query)).toThrow();
+    expect(parseArgs([...query, "--recovery-run", "9"]).recoveryRun).toBe(9);
+    slot().start(params, true, "repo/release");
+    expect(() => journal(cfg, job, "ios", "other/release").read()).toThrow();
   });
   it.each(["queued", "running"])("keeps the upload lease during %s recovery", async state => {
     const item = slot().reserve("repo/main");

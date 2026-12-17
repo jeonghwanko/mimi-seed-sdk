@@ -127,6 +127,10 @@ ${kleur.dim("setup 마법사가 첫 실행 때 물어보므로 보통은 직접 
   --clear-jenkins <id>        접수 여부 확인 후 --local --ci jenkins --platform 및 --yes로 미확인 기록만 해제
   --plan-id <sha256>          앱 버전이 지정된 Jenkins 배포는 --dry-run의 planId로 승인
   --jenkins-reservation       현재 저장소의 승인 조회 (--upload-run <n>으로 완료 증빙 포함)
+  --asset-commit <sha>        iOS Jenkins 계획에 외부 애셋 커밋 고정
+  --approve-recovery <n> --yes  원본 업로드의 그룹 재배정 잠금 발급
+  --cancel-recovery <id> --yes  미사용 또는 중단이 확인된 복구 잠금 해제
+  --recovery-id <id> --recovery-run <n>  예약 조회 시 복구 실행 연결
   --ref <branch>              Jenkins 복구 시 원래 배포 브랜치 지정 (기본 main)
   --watch-jenkins <n|pending> --local --ci jenkins --platform 지정 시 기존 Jenkins 실행만 조회
   --resume <runId>            준비된 배포를 CI 빌드 없이 이어서 제출
@@ -306,6 +310,10 @@ Options:
   --clear-jenkins <id>        release a reviewed record with --local --ci jenkins --platform and --yes
   --plan-id <sha256>          approve the --dry-run planId for versioned Jenkins deployments
   --jenkins-reservation       read the approval, include completed proof with --upload-run <n>
+  --asset-commit <sha>        pin an external asset commit in an iOS Jenkins plan
+  --approve-recovery <n> --yes  reserve one group reassignment for upload n
+  --cancel-recovery <id> --yes  revoke an unused or stopped recovery
+  --recovery-id <id> --recovery-run <n>  bind the reservation lookup to this recovery run
   --ref <branch>              use the original Jenkins release branch for recovery (default main)
   --watch-jenkins <n|pending> watch an existing run with --local --ci jenkins --platform
   --resume <runId>            submit a ready deployment without rebuilding

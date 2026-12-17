@@ -214,6 +214,7 @@ export async function watchJenkinsBuild(
       }
       // Apply the approved inputs even to failures with only a pre-upload marker.
       if (expected?.planId && (params.DEPLOY_PLAN_ID !== expected.planId ||
+          (expected.assetCommit && params.EXPECTED_ASSET_SHA !== expected.assetCommit) ||
           params.DEPLOY_REQUEST_ID !== expected.id || params.EXPECTED_APP_VERSION !== expected.version ||
           params.EXPECTED_GIT_SHA !== expected.commit || params.VERSION_CODE !== String(expected.code) ||
           (expected.appId && params.EXPECTED_STORE_ID !== expected.appId))) throw new Error(J().mismatch);
@@ -236,13 +237,23 @@ export async function watchJenkinsBuild(
           matchParameters(status, receipt, platform, run);
           if (["verify", "assign"].includes(receipt.action) && !recovery) throw new Error(J().mismatch);
           const message = describeReceipt(receipt, platform, run, expected);
-          const closed = recovery && receipt.uploadRun
-            ? journal(cfg, job, platform, repository).completed(receipt.uploadRun) : undefined;
+          const store = journal(cfg, job, platform, repository);
+          const closed = platform === "ios" && receipt.uploadRun ? store.completed(receipt.uploadRun) : undefined;
           const matching = expected ?? (recovery && (!closed || saved?.id === closed.id) ? saved : undefined);
+          if (closed && (!matchesUpload(closed, receipt) || (matching && matching.id !== closed.id))) throw new Error(J().mismatch);
+          if (platform === "ios" && receipt.planId && !(matching ?? closed)?.planId) throw new Error(J().mismatch);
+          if (matching?.planId) store.authorizeCompletion(matching);
           if (platform === "ios" && receipt.action !== "build") {
             await verifyIOS(cfg, job, matching ?? closed, receipt, status, end);
           }
           if (Date.now() < end) {
+            if (recovery && params.RECOVERY_ID) {
+              const held = store.recovery();
+              if (held?.id === params.RECOVERY_ID) {
+                if (held.uploadRun !== receipt.uploadRun || receipt.action !== "assign") throw new Error(J().mismatch);
+                store.endRecovery(held.id, run);
+              }
+            }
             if (matching) await releaseStopped(cfg, job, platform, { ...matching,
               version: receipt.version, appId: receipt.appId, groupId: receipt.groupId, run: recovery ? receipt.uploadRun : run }, end, receipt);
             log(kleur.green(message));
@@ -309,6 +320,20 @@ async function lookup(cfg: JenkinsConfig, job: string, id: string, deadline = In
   return { builds, waiting };
 }
 
+// An unused token can be revoked before it is bound. If it binds during
+// the HTTP check, the compare-and-remove in endRecovery rejects the race.
+export async function cancelRecovery(cfg: JenkinsConfig, job: string, repository: string, id: string) {
+  const store = journal(cfg, job, "ios", repository);
+  const held = store.recovery();
+  if (!held || held.id !== id) throw new Error(J().mismatch);
+  if (held.run) {
+    const status = await get<Status>(cfg, jobUrl(cfg, job) + "/" + held.run + "/api/json", Date.now() + 30_000);
+    if (!status || status.number !== held.run || status.building !== false || !status.result ||
+        parameters(status).RECOVERY_ID !== id || replay(status)) throw new Error(J().active);
+  }
+  store.endRecovery(id, held.run);
+}
+
 // Explicitly archive an unrecoverable local request. Never cancel or submit.
 export async function clearJenkins(cfg: JenkinsConfig, job: string, platform: string, id: string, repository?: string) {
   const store = journal(cfg, job, platform, repository);
@@ -366,12 +391,12 @@ export async function resumeJenkins(cfg: JenkinsConfig, job: string, id: number 
 
 export async function runJenkinsBuild(
   cfg: JenkinsConfig, job: string, parameters: Record<string, string>, platform: string,
-  onStarted: (buildNumber: number) => Promise<void>, strict = false, reservation?: Pending,
+  onStarted: (buildNumber: number) => Promise<void>, strict = false, reservation?: Pending, repository?: string,
 ): Promise<BuildOutcome> {
   log(M().jenkinsTrigger(kleur.cyan(job)));
   const store = journal(cfg, job, platform);
   // Serialize submissions regardless of how the job reports completion.
-  const item = reservation ?? store.start(parameters, strict);
+  const item = reservation ?? store.start(parameters, strict, repository);
   if (item) {
     item.phase = "submitted";
     store.save(item);
@@ -387,7 +412,7 @@ export async function runJenkinsBuild(
     if (item) { item.run = buildNumber; store.save(item); }
     log(M().buildStarted(buildNumber));
     await onStarted(buildNumber);
-    const result = await watchJenkinsBuild(cfg, job, buildNumber, platform, strict, item);
+    const result = await watchJenkinsBuild(cfg, job, buildNumber, platform, strict, item, undefined, repository);
     if (result !== "SUCCESS") {
       log(kleur.dim(M().jenkinsLink(`${jobUrl(cfg, job)}/${buildNumber}/`)));
       return { ok: false, message: M().buildFailed(result) };

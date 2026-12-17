@@ -51,6 +51,7 @@ export interface Pending {
   job?: string;
   planId?: string;
   sourceCommit?: string;
+  assetCommit?: string;
   completed?: Receipt;
   platform?: string;
   appId?: string;
@@ -61,6 +62,18 @@ export interface Pending {
   code: number;
   commit?: string;
   queue?: string;
+  run?: number;
+}
+
+interface Recovery {
+  id: string;
+  repository: string;
+  job: string;
+  controller: string;
+  version: string;
+  code: number;
+  uploadRun: number;
+  requestId: string;
   run?: number;
 }
 
@@ -127,7 +140,27 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string, repos
   const legacy = path(platform);
   const other = platform === "ios" ? "android" : "ios";
   const current = () => existsSync(legacy) ? legacy : shared;
+  const childFile = path("ios-recovery") + ".recovery";
+  function child() {
+    if (!existsSync(childFile)) return;
+    const value = JSON.parse(readFileSync(childFile, "utf8")) as Recovery;
+    if (!value?.id || !value.repository || value.job !== job || value.controller !== jenkinsBase(cfg.url) ||
+        (repositoryScope && value.repository !== repositoryScope) ||
+        !Number.isSafeInteger(value.uploadRun) || value.uploadRun < 1 ||
+        (value.run !== undefined && (!Number.isSafeInteger(value.run) || value.run <= value.uploadRun))) throw new Error(J().mismatch);
+    return value;
+  }
+  function assertNoRecovery(repository?: string) {
+    if (existsSync(childFile)) throw new Error(J().active);
+    if (!repository) return;
+    for (const name of readdirSync(dir)) {
+      if (!name.endsWith(".recovery")) continue;
+      const recovery = JSON.parse(readFileSync(join(dir, name), "utf8")) as Recovery;
+      if (recovery.repository === repository) throw new Error(J().active);
+    }
+  }
   function assertAvailable() {
+    assertNoRecovery(repositoryScope);
     for (const scope of [platform, other]) {
       if (existsSync(path(scope))) throw new Error(J().pending(scope, path(scope)));
     }
@@ -148,7 +181,7 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string, repos
     const file = current();
     if (!existsSync(file)) return;
     const item = decode(file);
-    if (repositoryScope && item.repository && item.repository !== repositoryScope) throw new Error(J().mismatch);
+    if (repositoryScope && item.repository !== repositoryScope) throw new Error(J().mismatch);
     if (item.platform && item.platform !== platform) throw new Error(J().pending(item.platform, file));
     if (!item.id || !Number.isSafeInteger(item.code) || (item.code < 1 && !(item.phase === "reserved" && item.code === 0)) ||
         (item.queue !== undefined && !/^[1-9][0-9]*$/.test(item.queue)) ||
@@ -206,6 +239,7 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string, repos
   // Both files are protected by the same process lock. Remove the pointer
   // first so a crash leaves a discoverable journal, never a recycled owner.
   function removeOwner(stored: Pending) {
+    assertNoRecovery(stored.repository);
     const file = current();
     if (stored.repository) {
       const ref = ownerRef(stored.repository);
@@ -220,11 +254,14 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string, repos
   const approvalPath = (id: string) => path("approval-" + platform + "-" + id) + ".approval";
   const receiptPath = (run: number) => path("receipt-" + platform + "-" + run) + ".receipt";
   function approval(item: Pending) {
-    const { id, repository, platform, controller, job, planId, sourceCommit, code, version, commit, appId } = item;
-    return { id, repository, platform, controller, job, planId, sourceCommit, code, version, commit, appId };
+    const { id, repository, platform, controller, job, planId, sourceCommit, assetCommit, code, version, commit, appId } = item;
+    return { id, repository, platform, controller, job, planId, sourceCommit, assetCommit, code, version, commit, appId };
   }
   function assertApproved(item: Pending) {
-    if (!item.planId) return; // Pre-plan receipts have no approval file.
+    if (!item.planId) {
+      if (item.assetCommit || existsSync(approvalPath(item.id))) throw new Error(J().mismatch);
+      return; // Pre-plan receipts have no approval file.
+    }
     const approved = decode(approvalPath(item.id));
     if (JSON.stringify(approval(approved)) !== JSON.stringify(approval({ ...item, appId: approved.appId ? item.appId : undefined }))) throw new Error(J().mismatch);
   }
@@ -232,15 +269,30 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string, repos
     const file = receiptPath(run);
     if (!existsSync(file)) return;
     const item = decode(file);
+    validateCompletion(item, run);
+    return item;
+  }
+  function validateCompletion(item: Pending, run: number) {
     const data = item.completed;
-    if (!data || item.run !== run || item.job !== job || item.controller !== jenkinsBase(cfg.url) ||
+    assertApproved(item);
+    if (!data || item.phase !== "uploaded" || item.run !== run || item.job !== job || item.controller !== jenkinsBase(cfg.url) ||
         item.platform !== platform || (repositoryScope && item.repository !== repositoryScope) ||
+        !Number.isSafeInteger(data.run) || data.run < 1 || data.assetCommit !== item.assetCommit ||
+        (data.action === "publish" ? data.run !== run : !["assign", "verify"].includes(data.action) || data.run <= run) ||
         data.platform !== platform || data.uploadRun !== run || data.buildCommit !== item.commit ||
         data.versionCode !== item.code || data.version !== item.version || data.planId !== item.planId ||
         data.internalBuildState !== "IN_BETA_TESTING" || !item.buildId || !item.appId || !item.groupId ||
         data.appId !== item.appId || data.groupId !== item.groupId || data.buildId !== item.buildId) {
       throw new Error(J().mismatch);
     }
+    describeReceipt(data, platform, data.run);
+  }
+  function proofFor(run?: number) {
+    const proof = run ? completed(run) : undefined;
+    if (proof) return proof;
+    const item = read();
+    if (!item || (run && item.run !== run)) throw new Error(J().missing);
+    assertApproved(item);
     return item;
   }
   function checkSnapshot(stored: Pending | undefined, item: Pending) {
@@ -249,6 +301,7 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string, repos
   function claim(item: Pending) {
     return locked(dir, () => {
       assertAvailable();
+      assertNoRecovery(item.repository);
       // Retire orphan pointers from an older client before reuse of this job.
       for (const name of readdirSync(dir)) {
         if (!/^repo-[a-f0-9]{64}\.index$/.test(name)) continue;
@@ -275,8 +328,28 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string, repos
     get file() { return current(); },
     // Resolve via the original repository reservation even after a job rename.
     // Never select a credential or a controller from a journal.
-    originalJob(repository: string) {
+    originalJob(repository: string, run?: number, recoveryId?: string) {
       return locked(dir, () => {
+        // Completed runs outlive the mutable repository pointer. The files
+        // themselves are the durable index. Never guess across reused numbers.
+        if (run || recoveryId) {
+          const jobs = new Set<string>();
+          for (const name of readdirSync(dir)) {
+            if (!name.endsWith(".receipt") && !name.endsWith(".recovery")) continue;
+            let value;
+            try { value = JSON.parse(readFileSync(join(dir, name), "utf8")); }
+            catch { continue; } // The selected proof is read strictly by completed()/child().
+            if (!value || value.repository !== repository || value.controller !== jenkinsBase(cfg.url) ||
+                typeof value.job !== "string" || !value.job) continue;
+            if (name.endsWith(".recovery")) {
+              if (platform === "ios" && (recoveryId ? recoveryId === value.id : value.run === run || value.uploadRun === run) &&
+                  name === basename(path("ios-recovery", value.job)) + ".recovery") jobs.add(value.job);
+            } else if (run && value.platform === platform && (value.run === run || value.completed?.run === run) &&
+                name === basename(path("receipt-" + platform + "-" + value.run, value.job)) + ".receipt") jobs.add(value.job);
+          }
+          if (jobs.size > 1) throw new Error(J().mismatch);
+          for (const resolved of jobs) return resolved;
+        }
         const ref = ownerRef(repository);
         if (!ref || !existsSync(join(dir, ref.name))) return job;
         const saved = decode(join(dir, ref.name));
@@ -290,29 +363,61 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string, repos
     },
     read: () => locked(dir, read),
     completed: (run: number) => locked(dir, () => completed(run)),
-    authorization: (run?: number) => locked(dir, () => {
-      const proof = run ? completed(run) : undefined;
-      if (proof) return proof;
-      const item = read();
-      if (!item || (run && item.run !== run)) throw new Error(J().missing);
+    authorizeCompletion: (item: Pending) => locked(dir, () => {
+      checkSnapshot(read(), item);
       assertApproved(item);
+    }),
+    // Allocate before Jenkins can queue a mutation. The child owns both
+    // the job and the repo/ref until terminal evidence or explicit cancellation.
+    approveRecovery: (run: number) => locked(dir, () => {
+      if (!repositoryScope || platform !== "ios") throw new Error(J().mismatch);
+      assertNoRecovery(repositoryScope);
+      const source = proofFor(run);
+      if (!source.requireReceipt || !source.planId || !source.version || !source.commit ||
+          !["submitted", "uploaded", "uncertain"].includes(source.phase ?? "")) throw new Error(J().mismatch);
+      if (source.completed) {
+        assertAvailable();
+        const ref = ownerRef(repositoryScope);
+        if (ref && existsSync(join(dir, ref.name))) throw new Error(J().active);
+      } else if (read()?.id !== source.id) throw new Error(J().mismatch);
+      const recovery: Recovery = { id: randomUUID(), repository: repositoryScope, job,
+        controller: jenkinsBase(cfg.url), version: source.version, code: source.code, uploadRun: run, requestId: source.id };
+      writeJsonAtomic(childFile, recovery, options);
+      return recovery;
+    }),
+    recovery: () => locked(dir, child),
+    endRecovery: (id: string, run?: number) => locked(dir, () => {
+      const held = child();
+      if (!held || held.id !== id || held.run !== run) throw new Error(J().mismatch);
+      unlinkSync(childFile);
+    }),
+    authorization: (run?: number, recoveryId?: string, recoveryRun?: number) => locked(dir, () => {
+      const item = proofFor(run);
+      if (recoveryId || recoveryRun) {
+        const held = child();
+        if (!held || held.id !== recoveryId || held.uploadRun !== run || held.requestId !== item.id ||
+            held.version !== item.version || held.code !== item.code || !recoveryRun || !Number.isSafeInteger(recoveryRun) ||
+            recoveryRun <= held.uploadRun || (held.run && held.run !== recoveryRun)) throw new Error(J().mismatch);
+        if (!held.run) writeJsonAtomic(childFile, { ...held, run: recoveryRun }, options);
+      }
       return item;
     }),
     assertAvailable: () => locked(dir, assertAvailable),
     reserve(repository?: string, requireReceipt = true,
-      plan?: Pick<Pending, "planId" | "sourceCommit" | "version" | "appId">): Pending {
+      plan?: Pick<Pending, "planId" | "sourceCommit" | "assetCommit" | "version" | "appId">): Pending {
       return claim({ ...plan, id: randomUUID(), code: 0, owner: process.pid, phase: "reserved", repository, requireReceipt });
     },
-    start(params: Record<string, string>, requireReceipt = true): Pending {
+    start(params: Record<string, string>, requireReceipt = true, repository = repositoryScope): Pending {
       const code = Number(params.VERSION_CODE);
       if (!Number.isSafeInteger(code) || code < 1) throw new Error(J().mismatch);
-      return claim({ id: randomUUID(), code, requireReceipt, commit: params.EXPECTED_GIT_SHA, version: params.EXPECTED_APP_VERSION,
+      return claim({ id: randomUUID(), code, requireReceipt, repository, commit: params.EXPECTED_GIT_SHA, version: params.EXPECTED_APP_VERSION,
         planId: params.DEPLOY_PLAN_ID, appId: params.EXPECTED_STORE_ID, owner: process.pid });
     },
     archive(item: Pending) {
       locked(dir, () => {
         const stored = read();
         checkSnapshot(stored, item);
+        assertNoRecovery(item.repository);
         writeJsonAtomic(current() + "." + item.id + ".resolved", stored, options);
         if (stored) removeOwner(stored);
       });
@@ -323,7 +428,7 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string, repos
         checkSnapshot(stored, item);
         if (!stored || (stored.phase === "uploaded" && item.phase !== "uploaded") ||
             (stored.code && stored.code !== item.code) ||
-            (["queue", "run", "commit", "job", "controller", "planId", "sourceCommit", "version", "appId", "groupId", "buildId"] as const)
+            (["queue", "run", "commit", "job", "controller", "planId", "sourceCommit", "assetCommit", "version", "appId", "groupId", "buildId"] as const)
               .some(key => stored[key] !== undefined && stored[key] !== item[key])) throw new Error(J().mismatch);
         if (item.planId && item.phase === "submitted" && stored.phase === "prepared") {
           if (!item.repository || !item.sourceCommit || !item.version || !item.commit || !item.code ||
@@ -343,12 +448,15 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string, repos
         if (stored?.id !== item.id) return;
         checkSnapshot(stored, item);
         if (verified && platform === "ios" && verified.uploadRun && verified.buildId && verified.appId && verified.groupId) {
-          if (verified.uploadRun !== item.run || verified.buildCommit !== stored.commit ||
-              verified.versionCode !== stored.code || verified.internalBuildState !== "IN_BETA_TESTING" ||
-              (stored.version && stored.version !== verified.version) || stored.planId !== verified.planId) throw new Error(J().mismatch);
+          assertNoRecovery(stored.repository);
+          assertApproved(stored);
+          if (item.run !== verified.uploadRun || (stored.version && stored.version !== verified.version) ||
+              (stored.appId && stored.appId !== verified.appId) || (stored.groupId && stored.groupId !== verified.groupId) ||
+              (stored.buildId && stored.buildId !== verified.buildId)) throw new Error(J().mismatch);
           const proof: Pending = { ...stored, phase: "uploaded", run: verified.uploadRun,
             version: verified.version, appId: verified.appId, buildId: verified.buildId, groupId: verified.groupId,
             completed: verified };
+          validateCompletion(proof, verified.uploadRun);
           const prior = completed(verified.uploadRun);
           if (prior) {
             if (prior.id !== stored.id || prior.buildId !== proof.buildId || prior.commit !== proof.commit ||
@@ -370,6 +478,7 @@ export interface Receipt {
   buildCommit?: string | null;
   verificationCommit?: string;
   uploadRun?: number;
+  assetCommit?: string;
   accepted?: boolean;
   planId?: string;
   requestId?: string;
@@ -400,6 +509,7 @@ export function describeReceipt(data: Receipt, platform: string, run: number, ex
       (expected && (data.action !== "publish" || data.versionCode !== expected.code ||
         (expected.version !== undefined && expected.version !== data.version) ||
         (expected.planId !== undefined && data.planId !== expected.planId) ||
+        (expected.assetCommit !== undefined && data.assetCommit !== expected.assetCommit) ||
         (expected.appId !== undefined && data.appId !== expected.appId) ||
         (expected.commit !== undefined && source !== expected.commit)))) throw new Error(J().mismatch);
   return J().verified(data.action, platform, data.version, data.versionCode, recovery ? `build=${source ?? "?"} / verification=${revision}` : revision);

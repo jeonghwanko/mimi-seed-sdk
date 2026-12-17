@@ -141,7 +141,7 @@ export function guardManifest(cwd = process.cwd()) {
 
 export function planIdentity(bump: VersionBumpPlan, target: {
   platform: string; ref: string; controller: string; job: string; strict: boolean; appId?: string;
-  release?: string; assetsTarget?: string;
+  release?: string; assetsTarget?: string; assetCommit?: string;
 }) {
   if (target.release && target.release !== bump.appVersion ||
       (bump.storeId && target.assetsTarget && bump.storeId !== target.assetsTarget)) throw new Error(M().changed);

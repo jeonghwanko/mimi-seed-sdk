@@ -42,6 +42,7 @@ export function matchParameters(status: Status, data: Receipt, platform: string,
       (p.VERSION_CODE && p.VERSION_CODE !== String(data.versionCode)) ||
       (p.IOS_VERSION && p.IOS_VERSION !== data.version) ||
       (p.DEPLOY_PLAN_ID && p.DEPLOY_PLAN_ID !== data.planId) ||
+      (p.EXPECTED_ASSET_SHA && p.EXPECTED_ASSET_SHA !== data.assetCommit) ||
       (p.EXPECTED_STORE_ID && p.EXPECTED_STORE_ID !== data.appId) ||
       (p.EXPECTED_APP_VERSION && p.EXPECTED_APP_VERSION !== data.version) ||
       (p.EXPECTED_GIT_SHA && revision !== p.EXPECTED_GIT_SHA) ||
@@ -61,6 +62,8 @@ export function checkpoint(item: Pending, status: Status, run: number, upload: R
   matchParameters(status, upload, "ios", run);
   const p = parameters(status);
   const requested = p.DEPLOY_REQUEST_ID;
+  if (item.assetCommit && (upload.assetCommit !== item.assetCommit ||
+      (status.number !== undefined && p.EXPECTED_ASSET_SHA !== item.assetCommit))) throw new Error(J().mismatch);
   if (item.planId && (upload.planId !== item.planId ||
       (status.number !== undefined && ((item.id && requested !== item.id) || !requested || p.DEPLOY_PLAN_ID !== item.planId ||
         p.EXPECTED_APP_VERSION !== item.version || p.EXPECTED_GIT_SHA !== item.commit || p.VERSION_CODE !== String(item.code) ||
@@ -88,7 +91,7 @@ export function checkpoint(item: Pending, status: Status, run: number, upload: R
 
 export function matchesUpload(item: Pending, receipt: Receipt): boolean {
   return item.phase === "uploaded" && !!item.run && receipt.uploadRun === item.run &&
-    (!item.planId || receipt.planId === item.planId) &&
+    (!item.planId || receipt.planId === item.planId) && (!item.assetCommit || item.assetCommit === receipt.assetCommit) &&
     !!item.commit && receipt.buildCommit === item.commit && receipt.versionCode === item.code &&
     receipt.version === item.version && receipt.internalBuildState === "IN_BETA_TESTING" &&
     (["appId", "buildId", "groupId"] as const).every(k => identifier(item[k]) && item[k] === receipt[k]) &&
