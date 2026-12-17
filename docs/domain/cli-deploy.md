@@ -192,6 +192,16 @@ CI build (ci-providers.ts)  →  check (readiness)  →  notes (git → AI)  →
 - GitHub.com builds use the run ID from the [workflow dispatch response](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event).
   For an Enterprise host returning an empty response, the CLI checks recent dispatches and stops unless
   one candidate remains after filtering by event, timestamp and available branch information.
+- Set `services.jenkins.deploymentReceipt: true` for jobs that archive `deployment-<platform>.json`.
+  The JSON includes numeric `run`, `versionCode`, strings `platform`, `version`, `commit` (full SHA),
+  `action` (publish, build, assign or verify) and, for iOS distribution, `internalBuildState: IN_BETA_TESTING`.
+  Deploy requires publish for the requested commit and version code. Jobs must check `EXPECTED_GIT_SHA`
+  when the CLI pushes a version commit. Missing or mismatched evidence fails closed.
+  The CLI reserves one pending request per controller/job/platform under `~/.mimi-seed/jenkins-runs`.
+  Reconnect from the project with `deploy --local --ci jenkins --platform ios --watch-jenkins pending`
+  (or supply the run number). This checks Jenkins only. Uncertain triggers block resubmission.
+  If Jenkins never accepted the trigger, confirm that in its queue and run history before removing
+  the indicated pending file. Generic jobs without receipts only report Jenkins status.
 - Jenkins credentials stay in the local credential file. Project-specific job selection lives in
   `.mimi-seed.json` under `services.jenkins.jobAndroid` / `jobIos`. A project manifest blocks fallback to a
   global job; invalid/missing mappings fail closed. Its optional controller URL must match the authenticated

@@ -23,7 +23,7 @@ export function resolveProjectJenkins(
   cfg: JenkinsConfig,
   platform: "android" | "ios",
   cwd = process.cwd(),
-): { job: string; source: string } {
+): { job: string; source: string; deploymentReceipt?: boolean } {
   const field = platform === "android" ? "jobAndroid" : "jobIos";
   let dir = path.resolve(cwd);
   for (let depth = 0; depth <= 8; depth++) {
@@ -40,7 +40,9 @@ export function resolveProjectJenkins(
         throw new Error(M().controllerMismatch);
       }
       // A project manifest is an isolation boundary: never inherit another project's global job.
-      return { job: validateJob(service?.[field]), source: file };
+      const receipt = service && "deploymentReceipt" in service ? service.deploymentReceipt : false;
+      if (typeof receipt !== "boolean") throw new Error(M().invalidManifest);
+      return { job: validateJob(service?.[field]), source: file, ...(receipt ? { deploymentReceipt: true } : {}) };
     }
     const parent = path.dirname(dir);
     if (parent === dir) break;

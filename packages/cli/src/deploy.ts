@@ -11,7 +11,7 @@ import { saveCiProviderConfig } from "./ci-providers.js";
 import { parseArgs } from "./deploy-args.js";
 import { prepareBuild, printDeployPlan } from "./deploy-ci.js";
 import { promptGitProviderSetup, runGitProviderBuild } from "./deploy-git.js";
-import { runJenkinsBuild, watchJenkinsBuild } from "./deploy-jenkins.js";
+import { runJenkinsBuild, resumeJenkins, checkPending } from "./deploy-jenkins.js";
 import { M, log } from "./deploy-messages.js";
 import { applyVersionBump, resolveVersionBump, versionBumpMessage } from "./deploy-version.js";
 import { streamDeploy } from "./deploy-submit.js";
@@ -25,9 +25,7 @@ export async function cmdDeploy(argv: string[]): Promise<void> {
   if (args.watchJenkins !== undefined) {
     const plan = prepareBuild(args);
     if (plan.kind !== "jenkins") throw new Error(M().invalidWatch);
-    const result = await watchJenkinsBuild(plan.config, plan.job, args.watchJenkins, args.platform);
-    if (result !== "SUCCESS") throw new Error(M().buildFailed(result));
-    log(kleur.green(M().buildSucceeded(args.watchJenkins)));
+    await resumeJenkins(plan.config, plan.job, args.watchJenkins, args.platform, plan.deploymentReceipt);
     return;
   }
   const assets = args.release ? readReleaseAssets(args.platform, args.release, args.versionCode) : undefined;
@@ -86,11 +84,12 @@ export async function cmdDeploy(argv: string[]): Promise<void> {
   log("");
 
   const build = resumed || args.skipBuild ? null : prepareBuild(args, appId, versionCode ?? undefined);
+  if (build?.kind === "jenkins" && build.deploymentReceipt) checkPending(build.config, build.job, args.platform);
   if (bumpConfig) {
     // After approval and a valid build plan, before any record exists: a failure here leaves nothing to clean up.
     const bumped = applyVersionBump(bumpConfig, { platform: args.platform, ref: args.ref, requested: args.versionCode });
     versionCode = bumped.next;
-    if (build?.kind === "jenkins") build.parameters = { ...build.parameters, VERSION_CODE: String(versionCode) };
+    if (build?.kind === "jenkins") build.parameters = { ...build.parameters, VERSION_CODE: String(versionCode), EXPECTED_GIT_SHA: bumped.commit };
     log(kleur.dim(versionBumpMessage(bumped)));
   }
   if (!versionCode) throw new Error(M().versionCodeUnknown);
@@ -153,7 +152,7 @@ async function executeBuild(
 ) {
   log(kleur.dim(M().ciLine(build.kind)));
   const outcome = build.kind === "jenkins"
-    ? await runJenkinsBuild(build.config, build.job, build.parameters, args.platform, markBuilding)
+    ? await runJenkinsBuild(build.config, build.job, build.parameters, args.platform, markBuilding, build.deploymentReceipt)
     : await runGitProviderBuild(build.config, args, appId, versionCode);
   if (!outcome.ok) {
     await markFailed?.();

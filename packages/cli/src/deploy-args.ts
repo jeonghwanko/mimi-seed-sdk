@@ -21,7 +21,7 @@ export interface DeployArgs {
   skipBuild: boolean;
   prepareOnly: boolean;
   resume?: string;
-  watchJenkins?: number;
+  watchJenkins?: number | "pending";
   setupJenkins: boolean;
   setupGithub: boolean;
   setupGitlab: boolean;
@@ -71,6 +71,7 @@ export function parseArgs(argv: string[]): DeployArgs {
       case "--prepare-only": args.prepareOnly = true; break;
       case "--watch-jenkins": {
         const id = value();
+        if (id === "pending") { args.watchJenkins = id; break; }
         if (!/^[1-9][0-9]*$/.test(id) || !Number.isSafeInteger(Number(id))) throw new Error(M().invalidWatch);
         args.watchJenkins = Number(id);
         break;
