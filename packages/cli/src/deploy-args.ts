@@ -13,6 +13,11 @@ export interface DeployArgs {
   planId?: string;
   reservation?: boolean;
   uploadRun?: number;
+  assetCommit?: string;
+  approveRecovery?: number;
+  cancelRecovery?: string;
+  recoveryId?: string;
+  recoveryRun?: number;
   applyAssets?: string;
   appId?: string;
   versionCode?: number;
@@ -63,10 +68,17 @@ export function parseArgs(argv: string[]): DeployArgs {
       case "--local": args.local = true; break;
       case "--remote": args.remote = true; break;
       case "--plan-id": args.planId = value(); break;
+      case "--asset-commit": args.assetCommit = value(); break;
+      case "--cancel-recovery": args.cancelRecovery = value(); break;
+      case "--recovery-id": args.recoveryId = value(); break;
+      case "--recovery-run":
+      case "--approve-recovery":
       case "--upload-run": {
         const run = value();
         if (!/^[1-9]\d*$/.test(run) || !Number.isSafeInteger(Number(run))) throw new Error(M().invalidWatch);
-        args.uploadRun = Number(run);
+        if (option === "--approve-recovery") args.approveRecovery = Number(run);
+        else if (option === "--recovery-run") args.recoveryRun = Number(run);
+        else args.uploadRun = Number(run);
         break;
       }
       case "--jenkins-reservation": args.reservation = true; break;
@@ -109,6 +121,14 @@ export function parseArgs(argv: string[]): DeployArgs {
   if (args.resume && (args.skipBuild || args.prepareOnly || args.dryRun)) throw new Error(M().invalidResume);
   // The repository slot is scoped to a ref. Keep recovery selectors exclusive.
   const count = argv.length - (argv.includes("--ref") ? 2 : 0);
+  const localIOS = args.local && args.platformExplicit && args.platform === "ios" && args.ci === "jenkins";
+  if (args.assetCommit && (!localIOS || !/^[0-9a-f]{40}$/.test(args.assetCommit) || args.skipBuild)) throw new Error(M().invalidWatch);
+  if ((args.cancelRecovery || args.approveRecovery) && (!localIOS || !args.yes || count !== 8)) throw new Error(M().invalidWatch);
+  if ((args.recoveryId || args.recoveryRun) && (!localIOS || !args.reservation || !args.uploadRun ||
+      !args.recoveryId || !args.recoveryRun)) throw new Error(M().invalidWatch);
+  if ((args.recoveryId || args.cancelRecovery) && !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(args.recoveryId ?? args.cancelRecovery!)) {
+    throw new Error(M().invalidWatch);
+  }
   if (args.uploadRun && !args.reservation) throw new Error(M().invalidWatch);
   if (args.clearJenkins !== undefined &&
       (!args.local || !args.platformExplicit || args.ci !== "jenkins" || !args.yes || count !== 8 ||
@@ -121,7 +141,7 @@ export function parseArgs(argv: string[]): DeployArgs {
       (!args.local || !args.platformExplicit || args.ci !== "jenkins" || count !== 7)) {
     throw new Error(M().invalidWatch);
   }
-  if (args.reservation && (!args.local || !args.platformExplicit || args.ci !== "jenkins" || count !== (args.uploadRun ? 8 : 6))) {
+  if (args.reservation && (!args.local || !args.platformExplicit || args.ci !== "jenkins" || count !== (args.recoveryId ? 12 : args.uploadRun ? 8 : 6))) {
     throw new Error(M().invalidWatch);
   }
   if (args.planId !== undefined && (!/^[a-f0-9]{64}$/.test(args.planId) || args.dryRun || !args.yes ||

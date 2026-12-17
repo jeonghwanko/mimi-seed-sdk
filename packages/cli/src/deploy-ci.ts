@@ -22,7 +22,7 @@ export function pinJenkinsPlan(args: DeployArgs, bump: VersionBumpPlan, cfg: Jen
   job: string, strict: boolean | undefined, assetsTarget?: string, appId = args.appId) {
   return { approvedCode: bump.next, ...planIdentity(bump, {
     platform: args.platform, ref: args.ref, controller: jenkinsBase(cfg.url), job, strict: !!strict,
-    appId, release: args.release, assetsTarget,
+    appId, release: args.release, assetsTarget, assetCommit: args.assetCommit,
   }) };
 }
 
@@ -40,11 +40,13 @@ export function printDeployPlan(args: DeployArgs, assets?: import("#core/release
   if (plan && bump?.appVersion) plan.parameters.EXPECTED_APP_VERSION = bump.appVersion;
   const pin = plan && jenkins && bump?.appVersion
     ? pinJenkinsPlan(args, bump, jenkins, plan.job, plan.deploymentReceipt, assets?.target) : undefined;
+  if (args.assetCommit && !pin) throw new Error(M().invalidWatch);
+  if (plan && args.assetCommit) plan.parameters.EXPECTED_ASSET_SHA = args.assetCommit;
   if (plan && pin) plan.parameters.DEPLOY_PLAN_ID = pin.planId;
   if (plan && bump?.storeId) plan.parameters.EXPECTED_STORE_ID = bump.storeId;
   log(M().dryRunNotice);
   log(JSON.stringify({ platform: args.platform, appId: args.appId ?? null, ci, ref: args.ref,
-    jenkins: plan, assets, ...pin, storeId: bump?.storeId, appVersion: bump?.appVersion, versionCode: versionCode ?? null,
+    jenkins: plan, assets, ...pin, assetCommit: args.assetCommit, storeId: bump?.storeId, appVersion: bump?.appVersion, versionCode: versionCode ?? null,
     versionBump: bump ? { file: bump.file, key: bump.key, current: bump.current, next: bump.next } : null,
     versionSource: bump
       ? "release.versionCode in .mimi-seed.json; committed and pushed before CI; never CI run ID"

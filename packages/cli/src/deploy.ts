@@ -12,7 +12,7 @@ import { saveCiProviderConfig } from "./ci-providers.js";
 import { parseArgs } from "./deploy-args.js";
 import { pinJenkinsPlan, prepareBuild, printDeployPlan } from "./deploy-ci.js";
 import { promptGitProviderSetup, runGitProviderBuild } from "./deploy-git.js";
-import { runJenkinsBuild, resumeJenkins, clearJenkins } from "./deploy-jenkins.js";
+import { runJenkinsBuild, resumeJenkins, clearJenkins, cancelRecovery } from "./deploy-jenkins.js";
 import { J, journal } from "./deploy-jenkins-state.js";
 import { M, log } from "./deploy-messages.js";
 import { guardManifest, projectRoot, planVersionBump, applyVersionBump, releaseRepository, resolveVersionBump, versionBumpMessage } from "./deploy-version.js";
@@ -24,18 +24,26 @@ export { promptGitProviderSetup } from "./deploy-git.js";
 
 export async function cmdDeploy(argv: string[]): Promise<void> {
   const args = parseArgs(argv);
-  if (args.clearJenkins || args.watchJenkins !== undefined || args.reservation) {
+  if (args.clearJenkins || args.watchJenkins !== undefined || args.reservation || args.approveRecovery || args.cancelRecovery) {
     const plan = prepareBuild(args);
     if (plan.kind !== "jenkins") throw new Error(M().invalidWatch);
     const repo = releaseRepository(projectRoot(), args.ref);
-    const job = journal(plan.config, plan.job, args.platform).originalJob(repo);
+    const selectedRun = args.uploadRun ?? args.approveRecovery ??
+      (typeof args.watchJenkins === "number" ? args.watchJenkins : undefined);
+    const job = journal(plan.config, plan.job, args.platform).originalJob(repo, selectedRun, args.cancelRecovery);
+    const store = journal(plan.config, job, args.platform, repo);
+    if (args.cancelRecovery) return cancelRecovery(plan.config, job, repo, args.cancelRecovery);
+    if (args.approveRecovery) {
+      log(JSON.stringify(store.approveRecovery(args.approveRecovery)));
+      return;
+    }
     if (args.clearJenkins) return clearJenkins(plan.config, job, args.platform, args.clearJenkins, repo);
     if (args.reservation) {
-      const saved = journal(plan.config, job, args.platform, repo).authorization(args.uploadRun);
+      const saved = store.authorization(args.uploadRun, args.recoveryId, args.recoveryRun);
       if (!saved || saved.repository !== repo || !saved.requireReceipt || !saved.run || !saved.commit ||
           !saved.version || !["submitted", "uncertain", "uploaded"].includes(saved.phase ?? "")) throw new Error(J().missing);
       const { id, run, commit, version, code, planId, appId, buildId, groupId, platform } = saved;
-      log(JSON.stringify({ id, run, commit, version, code, planId, appId, buildId, groupId, platform, job, completed: !!saved.completed }));
+      log(JSON.stringify({ id, run, commit, version, code, planId, appId, buildId, groupId, platform, job, assetCommit: saved.assetCommit, recoveryId: args.recoveryId, recoveryRun: args.recoveryRun, completed: !!saved.completed }));
       return;
     }
     return resumeJenkins(plan.config, job, args.watchJenkins!, args.platform, plan.deploymentReceipt, repo);
@@ -109,14 +117,14 @@ export async function cmdDeploy(argv: string[]): Promise<void> {
   const pin = build?.kind === "jenkins" && bumpConfig?.appVersion
     ? pinJenkinsPlan(args, planVersionBump(bumpConfig, versionCode ?? undefined), build.config, build.job,
       build.deploymentReceipt, assets?.target, appId) : undefined;
-  if (pin?.planId !== args.planId) throw new Error(J().planChanged);
+  if ((args.assetCommit && !pin) || pin?.planId !== args.planId) throw new Error(J().planChanged);
   if (bumpConfig) {
     // Claim the same slot used for submission before any git side effect.
     const store = build?.kind === "jenkins"
       ? journal(build.config, build.job, args.platform) : undefined;
     const reservation = store?.reserve(releaseRepository(bumpConfig.root, args.ref),
       build?.kind === "jenkins" && !!build.deploymentReceipt,
-      pin && { planId: pin.planId, sourceCommit: pin.sourceCommit, version: bumpConfig.appVersion, appId: bumpConfig.storeId });
+      pin && { planId: pin.planId, sourceCommit: pin.sourceCommit, assetCommit: args.assetCommit, version: bumpConfig.appVersion, appId: bumpConfig.storeId });
     let bumped;
     try {
       bumped = applyVersionBump(bumpConfig, { platform: args.platform, ref: args.ref, requested: args.versionCode,
@@ -131,6 +139,7 @@ export async function cmdDeploy(argv: string[]): Promise<void> {
     versionCode = bumped.next;
     if (build?.kind === "jenkins") {
       build.parameters = { ...build.parameters, VERSION_CODE: String(versionCode), EXPECTED_GIT_SHA: bumped.commit };
+      if (args.assetCommit) build.parameters.EXPECTED_ASSET_SHA = args.assetCommit;
       if (pin) build.parameters.DEPLOY_PLAN_ID = pin.planId;
       if (bumped.storeId) build.parameters.EXPECTED_STORE_ID = bumped.storeId;
       if (bumped.appVersion) build.parameters.EXPECTED_APP_VERSION = bumped.appVersion;
@@ -205,7 +214,7 @@ async function executeBuild(
 ) {
   log(kleur.dim(M().ciLine(build.kind)));
   const outcome = build.kind === "jenkins"
-    ? await runJenkinsBuild(build.config, build.job, build.parameters, args.platform, markBuilding, build.deploymentReceipt, build.reservation)
+    ? await runJenkinsBuild(build.config, build.job, build.parameters, args.platform, markBuilding, build.deploymentReceipt, build.reservation, releaseRepository(projectRoot(), args.ref))
     : await runGitProviderBuild(build.config, args, appId, versionCode);
   if (!outcome.ok) {
     await markFailed?.();

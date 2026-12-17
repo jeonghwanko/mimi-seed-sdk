@@ -212,6 +212,22 @@ CI build (ci-providers.ts)  →  check (readiness)  →  notes (git → AI)  →
   host to check the active approval. Match the request UUID, plan digest, controller job,
   run, version commit, app version, store and number before upload or changing a group.
   The command rejects an unbound request. Wait for the CLI to record the run before upload.
+  For Jenkins iOS projects with a separate asset repository, pass the same full
+  `--asset-commit <sha>` at preview and approval. The job must check out the
+  exact `EXPECTED_ASSET_SHA` and include `assetCommit` in upload and completion evidence.
+  Keep release tools on the trusted job revision across source checkouts.
+
+  Use `deploy --local --ci jenkins --platform ios` in the original checkout for
+  each of the following operations. Before queueing a group reassignment,
+  use `--approve-recovery <original-number> --yes` and supply the returned ID
+  as Jenkins `RECOVERY_ID`. The job must add `--recovery-id <id> --recovery-run <child-number>`
+  to its reservation lookup before writing. This holds the release slot even
+  before Jenkins assigns a number. A completed receipt alone only permits verification.
+  Use `--watch-jenkins <child-number>` to validate success and close the lock,
+  or `--cancel-recovery <id> --yes` for an unused or confirmed stopped execution.
+  Reconcile any partial assignment first. Retain the approval, receipt and
+  lock files together under `~/.mimi-seed/jenkins-runs/` on the same host.
+
   For recovery only, append `--upload-run <original-number>` to also allow a durable,
   previously verified receipt. Check its Apple build and group IDs before writing.
   Keep the approval and receipt files with the journal. Both outlive the execution lease.
