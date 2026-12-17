@@ -45,7 +45,7 @@ export type BuildOutcome =
   | { ok: false; message: string };
 
 type BuildPlan =
-  | { kind: "jenkins"; config: JenkinsConfig; job: string; deploymentReceipt?: boolean; parameters: Record<string, string> }
+  | { kind: "jenkins"; config: JenkinsConfig; job: string; deploymentReceipt?: boolean; reservation?: import("./deploy-jenkins-state.js").Pending; parameters: Record<string, string> }
   | { kind: "github" | "gitlab"; config: CiProviderConfig };
 
 // Resolve credentials and validate the target before creating a deployment record.

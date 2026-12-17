@@ -124,6 +124,7 @@ ${kleur.dim("setup 마법사가 첫 실행 때 물어보므로 보통은 직접 
   --yes, -y                    CI 실행·스토어 배포 명시적 승인 (실행 필수)
   --skip-build                 CI 생략 (로컬 --release, 원격 --version-code)
   --prepare-only              빌드·버전 확인 후 웹 기록을 준비 상태로 두고 제출 중단
+  --clear-jenkins <id>        접수 여부 확인 후 --local --ci jenkins --platform 및 --yes로 미확인 기록만 해제
   --watch-jenkins <n|pending> --local --ci jenkins --platform 지정 시 기존 Jenkins 실행만 조회
   --resume <runId>            준비된 배포를 CI 빌드 없이 이어서 제출
   --ci jenkins|github|gitlab   CI 강제 선택 (기본: auto)
@@ -299,6 +300,7 @@ Options:
   --yes, -y                    explicitly approve CI and store release (required)
   --skip-build                 skip CI (local --release, remote --version-code)
   --prepare-only              stop after build/version verification with a ready web record
+  --clear-jenkins <id>        release a reviewed record with --local --ci jenkins --platform and --yes
   --watch-jenkins <n|pending> watch an existing run with --local --ci jenkins --platform
   --resume <runId>            submit a ready deployment without rebuilding
   --ci jenkins|github|gitlab   force the CI provider (default: auto)

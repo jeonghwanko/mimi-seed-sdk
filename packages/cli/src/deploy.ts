@@ -11,7 +11,8 @@ import { saveCiProviderConfig } from "./ci-providers.js";
 import { parseArgs } from "./deploy-args.js";
 import { prepareBuild, printDeployPlan } from "./deploy-ci.js";
 import { promptGitProviderSetup, runGitProviderBuild } from "./deploy-git.js";
-import { runJenkinsBuild, resumeJenkins, checkPending } from "./deploy-jenkins.js";
+import { runJenkinsBuild, resumeJenkins, clearJenkins } from "./deploy-jenkins.js";
+import { journal } from "./deploy-jenkins-state.js";
 import { M, log } from "./deploy-messages.js";
 import { applyVersionBump, resolveVersionBump, versionBumpMessage } from "./deploy-version.js";
 import { streamDeploy } from "./deploy-submit.js";
@@ -22,6 +23,11 @@ export { promptGitProviderSetup } from "./deploy-git.js";
 
 export async function cmdDeploy(argv: string[]): Promise<void> {
   const args = parseArgs(argv);
+  if (args.clearJenkins !== undefined) {
+    const plan = prepareBuild(args);
+    if (plan.kind !== "jenkins" || !plan.deploymentReceipt) throw new Error(M().invalidWatch);
+    return clearJenkins(plan.config, plan.job, args.platform, args.clearJenkins);
+  }
   if (args.watchJenkins !== undefined) {
     const plan = prepareBuild(args);
     if (plan.kind !== "jenkins") throw new Error(M().invalidWatch);
@@ -84,12 +90,29 @@ export async function cmdDeploy(argv: string[]): Promise<void> {
   log("");
 
   const build = resumed || args.skipBuild ? null : prepareBuild(args, appId, versionCode ?? undefined);
-  if (build?.kind === "jenkins" && build.deploymentReceipt) checkPending(build.config, build.job, args.platform);
   if (bumpConfig) {
-    // After approval and a valid build plan, before any record exists: a failure here leaves nothing to clean up.
-    const bumped = applyVersionBump(bumpConfig, { platform: args.platform, ref: args.ref, requested: args.versionCode });
+    // Claim the same slot used for submission before any git side effect.
+    const store = build?.kind === "jenkins" && build.deploymentReceipt
+      ? journal(build.config, build.job, args.platform) : undefined;
+    const reservation = store?.reserve();
+    let bumped;
+    try {
+      bumped = applyVersionBump(bumpConfig, { platform: args.platform, ref: args.ref, requested: args.versionCode });
+    } catch (err) {
+      if (reservation) store?.finish(reservation);
+      throw err;
+    }
     versionCode = bumped.next;
-    if (build?.kind === "jenkins") build.parameters = { ...build.parameters, VERSION_CODE: String(versionCode), EXPECTED_GIT_SHA: bumped.commit };
+    if (build?.kind === "jenkins") {
+      build.parameters = { ...build.parameters, VERSION_CODE: String(versionCode), EXPECTED_GIT_SHA: bumped.commit };
+      if (reservation) {
+        reservation.code = bumped.next;
+        reservation.commit = bumped.commit;
+        reservation.phase = "prepared";
+        store?.save(reservation);
+        build.reservation = reservation;
+      }
+    }
     log(kleur.dim(versionBumpMessage(bumped)));
   }
   if (!versionCode) throw new Error(M().versionCodeUnknown);
@@ -152,7 +175,7 @@ async function executeBuild(
 ) {
   log(kleur.dim(M().ciLine(build.kind)));
   const outcome = build.kind === "jenkins"
-    ? await runJenkinsBuild(build.config, build.job, build.parameters, args.platform, markBuilding, build.deploymentReceipt)
+    ? await runJenkinsBuild(build.config, build.job, build.parameters, args.platform, markBuilding, build.deploymentReceipt, build.reservation)
     : await runGitProviderBuild(build.config, args, appId, versionCode);
   if (!outcome.ok) {
     await markFailed?.();

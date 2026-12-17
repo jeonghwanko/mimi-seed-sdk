@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import os from "node:os";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { checkPending, resumeJenkins, runJenkinsBuild, watchJenkinsBuild } from "../deploy-jenkins.js";
+import { clearJenkins, checkPending, resumeJenkins, runJenkinsBuild, watchJenkinsBuild } from "../deploy-jenkins.js";
 import { describeReceipt, journal } from "../deploy-jenkins-state.js";
 import { parseArgs } from "../deploy-args.js";
 
@@ -32,6 +32,68 @@ describe("Jenkins queue and release identity", () => {
     rmSync(dir, { recursive: true, force: true });
   });
   const trigger = () => new Response(null, { status: 201, headers: { Location: "/queue/item/88/" } });
+  it("reserves before bump and rejects a competing deployment", () => {
+    const first = saved().reserve();
+    expect(() => saved().reserve()).toThrow(/pending/);
+    expect(saved().read()?.id).toBe(first.id);
+    saved().finish(first);
+    expect(saved().reserve().phase).toBe("reserved");
+  });
+  it("preserves a failed upload checkpoint until the same build is verified", async () => {
+    const pending = saved().start(params);
+    saved().save({ ...pending, queue: "88", run: 7 });
+    const upload = { ...receipt, action: "uploaded", buildCommit: sha };
+    const retry = { ...receipt, run: 9, action: "verify", buildId: "b", groupId: "g",
+      verificationCommit: "c".repeat(40), buildCommit: sha, uploadRun: 7 };
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ ...success, result: "FAILURE" }))
+      .mockResolvedValueOnce(Response.json(upload));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(resumeJenkins(cfg, job, "pending", platform, true)).rejects.toThrow(/ios-assign/);
+    expect(saved().read()?.phase).toBe("uploaded");
+    expect(() => checkPending(cfg, job, platform)).toThrow(/pending/);
+    for (const n of [6, 7]) {
+      fetcher.mockResolvedValueOnce(Response.json({ ...success, number: 9 }))
+        .mockResolvedValueOnce(Response.json({ ...retry, uploadRun: n }));
+      await resumeJenkins(cfg, job, 9, platform, true);
+      expect(!!saved().read()).toBe(n === 6);
+    }
+    expect(fetcher.mock.calls.every(c => !c[1].method)).toBe(true);
+  });
+  it("checks Jenkins parameters even with no pending record", async () => {
+    const actions = [{ parameters: [
+      { name: "BUILD_TARGET", value: "ios" }, { name: "VERSION_CODE", value: "21" },
+      { name: "EXPECTED_GIT_SHA", value: sha }, { name: "IOS_UPLOAD_TO_TESTFLIGHT", value: true },
+    ] }];
+    for (const patch of [{ versionCode: 22 }, { commit: "f".repeat(40) }, { action: "verify" }]) {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ ...success, actions }))
+        .mockResolvedValueOnce(Response.json({ ...receipt, ...patch })));
+      await expect(resumeJenkins(cfg, job, 7, platform, true)).rejects.toThrow();
+    }
+  });
+  it("recovers a lost trigger response and an expired artifact from Jenkins metadata", async () => {
+    const item = saved().start(params);
+    saved().save({ ...item, phase: "submitted" });
+    const actions = [{ parameters: [{ name: "DEPLOY_REQUEST_ID", value: item.id }] }];
+    const status = { ...success, actions, description: "deployment-ios=" + JSON.stringify(receipt) };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ items: [] }))
+      .mockResolvedValueOnce(Response.json({ builds: [status] }))
+      .mockResolvedValueOnce(Response.json(status)).mockResolvedValueOnce(new Response(null, { status: 404 })));
+    await resumeJenkins(cfg, job, "pending", platform, true);
+    expect(saved().read()).toBeUndefined();
+  });
+  it("requires explicit approval and exact ID to release a stopped request", async () => {
+    const item = saved().reserve();
+    const argv = ["--local", "--ci", "jenkins", "--platform", "ios", "--clear-jenkins", item.id];
+    expect(() => parseArgs(argv)).toThrow();
+    expect(parseArgs([...argv, "--yes"]).clearJenkins).toBe(item.id);
+    await expect(clearJenkins(cfg, job, platform, item.id)).rejects.toThrow();
+    saved().save({ ...item, owner: undefined });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ items: [] }))
+      .mockResolvedValueOnce(Response.json({ builds: [] })));
+    await expect(clearJenkins(cfg, job, platform, "other")).rejects.toThrow();
+    await clearJenkins(cfg, job, platform, item.id);
+    expect(saved().read()).toBeUndefined();
+  });
   it("waits through a 35s queue and three initial 404s, then checks the published version", async () => {
     const now = Date.now();
     let misses = 0;
