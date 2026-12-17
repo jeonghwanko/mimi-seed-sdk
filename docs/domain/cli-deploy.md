@@ -201,7 +201,18 @@ CI build (ci-providers.ts)  →  check (readiness)  →  notes (git → AI)  →
   Reconnect from the project with `deploy --local --ci jenkins --platform ios --watch-jenkins pending`
   (or supply the run number). This checks Jenkins only. Uncertain triggers block resubmission.
   If Jenkins never accepted the trigger, confirm that in its queue and run history before removing
-  the indicated pending file. Generic jobs without receipts only report Jenkins status.
+  the pending record with `--local --ci jenkins --platform ios --clear-jenkins <request-uuid> --yes`.
+  This archives a local record after checking the owner, queue and run. It never cancels work.
+  Read the UUID with `--watch-jenkins pending`. Generic jobs without receipts only report Jenkins status.
+- The CLI reserves the release before pushing a version. Define `DEPLOY_REQUEST_ID` as a Jenkins
+  string parameter to recover lost queue responses. For iOS, archive `upload-ios.json` immediately
+  after upload (action `uploaded`, run, platform, version, versionCode and buildCommit).
+  Preserve compact JSON in build description lines named `upload-ios=` and `deployment-ios=`
+  for recovery when artifacts expire. A definitive pre-upload failure may use `ios-upload=not-started`.
+  After an upload failure with a checkpoint, use the job's `ios-assign` mode with the same version
+  and code. Verify first. Enable UPLOAD only to assign. Watch the successful recovery run by number.
+  The receipt must link uploadRun, buildCommit, verificationCommit, buildId and groupId.
+  Unknown legacy build SHAs remain unknown. A verification checkout never substitutes for a build SHA.
 - Jenkins credentials stay in the local credential file. Project-specific job selection lives in
   `.mimi-seed.json` under `services.jenkins.jobAndroid` / `jobIos`. A project manifest blocks fallback to a
   global job; invalid/missing mappings fail closed. Its optional controller URL must match the authenticated

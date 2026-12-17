@@ -22,6 +22,7 @@ export interface DeployArgs {
   prepareOnly: boolean;
   resume?: string;
   watchJenkins?: number | "pending";
+  clearJenkins?: string;
   setupJenkins: boolean;
   setupGithub: boolean;
   setupGitlab: boolean;
@@ -69,6 +70,7 @@ export function parseArgs(argv: string[]): DeployArgs {
       case "--yes": case "-y": args.yes = true; break;
       case "--skip-build": args.skipBuild = true; break;
       case "--prepare-only": args.prepareOnly = true; break;
+      case "--clear-jenkins": args.clearJenkins = value(); break;
       case "--watch-jenkins": {
         const id = value();
         if (id === "pending") { args.watchJenkins = id; break; }
@@ -94,6 +96,11 @@ export function parseArgs(argv: string[]): DeployArgs {
   if ([args.setupJenkins, args.setupGithub, args.setupGitlab].filter(Boolean).length > 1) throw new Error(M().multipleSetup);
   if (args.dryRun && (args.setupJenkins || args.setupGithub || args.setupGitlab)) throw new Error(M().drySetup);
   if (args.resume && (args.skipBuild || args.prepareOnly || args.dryRun)) throw new Error(M().invalidResume);
+  if (args.clearJenkins !== undefined &&
+      (!args.local || !args.platformExplicit || args.ci !== "jenkins" || !args.yes || argv.length !== 8 ||
+       !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(args.clearJenkins))) {
+    throw new Error(M().invalidWatch);
+  }
   // Watch accepts just the job selectors and a Jenkins run number. Never
   // mix it with build approval, a store version, or remote submission.
   if (args.watchJenkins !== undefined &&
