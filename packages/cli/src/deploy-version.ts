@@ -62,6 +62,7 @@ export interface VersionBumpConfig {
   file: string;
   key: string;
   appVersion?: string;
+  storeId?: string;
 }
 
 export interface VersionBumpPlan extends VersionBumpConfig {
@@ -85,7 +86,18 @@ export function resolveVersionBump(platform: "android" | "ios", cwd = process.cw
   const release = (lookup.loaded.manifest as { release?: unknown }).release;
   if (release === undefined) return null;
   if (!isPlainObject(release)) throw new Error(M().invalidConfig);
+  const names = release.appVersion;
+  const stores = release.storeId;
+  for (const table of [names, stores]) {
+    if (table !== undefined && (!isPlainObject(table) || !Object.keys(table).length ||
+        Object.entries(table).some(([name, value]) => !["ios", "android"].includes(name) ||
+          typeof value !== "string" || !value.trim() || value !== value.trim()))) throw new Error(M().invalidConfig);
+  }
   const section = release.versionCode;
+  if (names !== undefined && (!isPlainObject(section) ||
+      Object.keys(names as object).some(k => !section[k]))) throw new Error(M().invalidConfig);
+  if (stores !== undefined && (!isPlainObject(names) ||
+      Object.keys(stores as object).some(k => !names[k]))) throw new Error(M().invalidConfig);
   if (section === undefined) return null;
   if (!isPlainObject(section) || Object.keys(section).some(k => !["file", "android", "ios"].includes(k))) {
     throw new Error(M().invalidConfig);
@@ -100,15 +112,45 @@ export function resolveVersionBump(platform: "android" | "ios", cwd = process.cw
   resolveInside(root, file);
   const key = section[platform] as string | undefined;
   if (key === undefined) return null;
-  const names = release.appVersion;
   if (names === undefined) return { root, file, key };
   if (!isPlainObject(names)) throw new Error(M().invalidConfig);
   const field = names[platform];
   if (field === undefined) return { root, file, key };
   if (typeof field !== "string" || !field.trim() || field === key) throw new Error(M().invalidConfig);
   const appVersion = JSON.parse(readCurrent({ root, file, key }).raw)[field];
-  if (typeof appVersion !== "string" || !/^\d+\.\d+\.\d+$/.test(appVersion)) throw new Error(M().invalidConfig);
-  return { root, file, key, appVersion };
+  if (typeof appVersion !== "string" || !/^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/.test(appVersion)) throw new Error(M().invalidConfig);
+  const storeId = isPlainObject(stores) ? stores[platform] as string | undefined : undefined;
+  if (platform === "ios" && storeId && !/^[1-9]\d*$/.test(storeId)) throw new Error(M().invalidConfig);
+  return { root, file, key, appVersion, ...(storeId ? { storeId } : {}) };
+}
+
+// Check the manifest independently of the working tree's choice to enable a bump.
+export function projectRoot(cwd = process.cwd()) {
+  const lookup = lookupProjectManifest(cwd);
+  return lookup.state === "ok" ? path.dirname(lookup.loaded.filePath) : cwd;
+}
+
+export function guardManifest(cwd = process.cwd()) {
+  const root = projectRoot(cwd);
+  if (!tryGit(root, ["rev-parse", "--show-toplevel"]).ok) return;
+  const file = path.join(root, MANIFEST_FILENAME);
+  const tracked = tryGit(root, ["ls-files", "--error-unmatch", "--", MANIFEST_FILENAME]).ok;
+  if (!tryGit(root, ["diff", "--quiet", "HEAD", "--", MANIFEST_FILENAME]).ok ||
+      (!tracked && fs.existsSync(file))) throw new Error(M().dirtyFile(MANIFEST_FILENAME));
+}
+
+export function planIdentity(bump: VersionBumpPlan, target: {
+  platform: string; ref: string; controller: string; job: string; strict: boolean; appId?: string;
+  release?: string; assetsTarget?: string;
+}) {
+  if (target.release && target.release !== bump.appVersion ||
+      (bump.storeId && target.assetsTarget && bump.storeId !== target.assetsTarget)) throw new Error(M().changed);
+  const sourceCommit = git(bump.root, ["rev-parse", "HEAD"]).trim();
+  const repository = releaseRepository(bump.root, target.ref);
+  const { file, key, current, next, appVersion, storeId } = bump;
+  const identity = { schema: 1, repository, sourceCommit, file, key, current, next, appVersion, storeId, ...target };
+  const planId = createHash("sha256").update(JSON.stringify(identity)).digest("hex");
+  return { sourceCommit, planId };
 }
 
 /** Current value and the number deploy would use. Local reads only — safe for --dry-run. */
@@ -123,7 +165,7 @@ export function planVersionBump(config: VersionBumpConfig, requested?: number): 
  */
 export function applyVersionBump(
   config: VersionBumpConfig,
-  opts: { platform: "android" | "ios"; ref: string; requested?: number; validatePlan?: () => boolean },
+  opts: { platform: "android" | "ios"; ref: string; requested?: number; sourceCommit?: string; approvedCode?: number; validatePlan?: () => boolean },
 ): VersionBumpResult {
   const { root } = config;
   const { ref } = opts;
@@ -149,6 +191,7 @@ export function applyVersionBump(
   if (!fetched.ok) throw new Error(M().fetchFailed(ref, fetched.err));
   const remote = git(root, ["rev-parse", "FETCH_HEAD^{commit}"]).trim();
   const local = git(root, ["rev-parse", "HEAD"]).trim();
+  if (opts.sourceCommit && (remote !== opts.sourceCommit || local !== opts.sourceCommit)) throw new Error(M().changed);
   if (remote !== local) {
     const behind = tryGit(root, ["merge-base", "--is-ancestor", local, remote]).ok;
     const ahead = tryGit(root, ["merge-base", "--is-ancestor", remote, local]).ok;
@@ -168,6 +211,7 @@ export function applyVersionBump(
   const { raw, value: current } = readCurrent(config);
   const next = nextVersion(current, opts.requested);
   const before = git(root, ["rev-parse", "HEAD"]).trim();
+  if (opts.sourceCommit && (before !== opts.sourceCommit || next !== opts.approvedCode)) throw new Error(M().changed);
   fs.writeFileSync(filePath, writeVersion(raw, config.key, current, next));
 
   const committed = tryGit(root, ["commit", "--quiet", "-m",

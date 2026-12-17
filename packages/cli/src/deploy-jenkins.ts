@@ -124,7 +124,7 @@ async function verifyIOS(cfg: JenkinsConfig, job: string, saved: Pending | undef
   if (original === undefined) {
     // Retention may remove the original run. Only a durable acceptance
     // carrying the same locally reserved request can replace that anchor.
-    if (!saved || saved.run !== run || !saved.commit) throw new Error(J().expired(run));
+    if (!saved || saved.run !== run || !saved.commit || (saved.planId && !saved.version)) throw new Error(J().expired(run));
     const binding = await evidence(cfg, jobUrl(cfg, job) + "/" + receipt.run, status, "binding-ios", end);
     if (!binding || binding.accepted !== true || binding.action !== "uploaded" || binding.requestId !== saved.id ||
         !binding.appId || !binding.groupId || !binding.buildId ||
@@ -183,7 +183,8 @@ async function releaseStopped(cfg: JenkinsConfig, job: string, platform: string,
       const p = parameters(other);
       const untouched = upload ? ["not-started", "prepared"].includes(upload.action) :
         other.description?.split("\n").includes("ios-upload=not-started");
-      if (!untouched || !["FAILURE", "ABORTED", "UNSTABLE", "NOT_BUILT"].includes(other.result ?? "") ||
+      if (!untouched || (item.planId && (p.DEPLOY_PLAN_ID !== item.planId || p.EXPECTED_APP_VERSION !== item.version ||
+          (item.appId && p.EXPECTED_STORE_ID !== item.appId))) || !["FAILURE", "ABORTED", "UNSTABLE", "NOT_BUILT"].includes(other.result ?? "") ||
           p.BUILD_TARGET !== "ios" || p.EXPECTED_GIT_SHA !== item.commit || p.VERSION_CODE !== String(item.code) ||
           p.IOS_UPLOAD_TO_TESTFLIGHT !== "true" || (p.EXPECTED_APP_VERSION && item.version && p.EXPECTED_APP_VERSION !== item.version) ||
           await evidence(cfg, url, other, "deployment-ios", end ?? Date.now() + 30_000)) throw new Error(J().replay(n));
@@ -211,6 +212,11 @@ export async function watchJenkinsBuild(
           ((params.DEPLOY_REQUEST_ID || (!expected.run && !expected.queue)) && params.DEPLOY_REQUEST_ID !== expected.id))) {
         throw new Error(J().mismatch);
       }
+      // Apply the approved inputs even to failures with only a pre-upload marker.
+      if (expected?.planId && (params.DEPLOY_PLAN_ID !== expected.planId ||
+          params.DEPLOY_REQUEST_ID !== expected.id || params.EXPECTED_APP_VERSION !== expected.version ||
+          params.EXPECTED_GIT_SHA !== expected.commit || params.VERSION_CODE !== String(expected.code) ||
+          (expected.appId && params.EXPECTED_STORE_ID !== expected.appId))) throw new Error(J().mismatch);
       const target = params.BUILD_TARGET;
       if (target && target !== platform) throw new Error(J().mismatch);
       if (status.building !== false) {

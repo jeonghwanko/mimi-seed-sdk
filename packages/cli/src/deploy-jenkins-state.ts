@@ -8,6 +8,7 @@ import { jenkinsBase } from "./jenkins-project.js";
 import type { JenkinsConfig } from "./jenkins-config.js";
 
 export const J = catalog({
+  planChanged: "배포 계획이 없거나 변경되었습니다. --dry-run으로 다시 확인하고 --plan-id <planId>와 --yes를 함께 사용하세요.",
   damaged: (path: string) => `손상된 Jenkins 대기 기록을 보존했습니다. 실행과 대기열을 확인하고 검증된 백업을 복구하세요. ${path}`,
   expired: (run: number) => `Jenkins 원본 #${run}을 찾을 수 없습니다. 보관된 접수 증빙과 원본 요청 ID를 확인하세요.`,
   replay: (run: number) => `동일한 요청의 #${run}에서 업로드 가능성이 있습니다. 실행 기록과 스토어 접수 결과를 확인하세요.`,
@@ -23,6 +24,7 @@ export const J = catalog({
     `확인한 작업: ${action} / ${platform} ${version} (${code}) / ${sha}`,
   status: (n: number) => `Jenkins #${n} 성공 (배포 여부 미검증)`,
 }, {
+  planChanged: "Missing or changed deployment plan. Preview with --dry-run and pass --plan-id <planId> with --yes.",
   damaged: (path: string) => `Damaged Jenkins record preserved. Check the run and queue and restore a verified backup. ${path}`,
   expired: (run: number) => `Original Jenkins run #${run} unavailable. Check the retained acceptance evidence and request ID.`,
   replay: (run: number) => `Another run #${run} may have uploaded this request. Inspect the run and store acceptance before clearing.`,
@@ -45,6 +47,10 @@ export interface Pending {
   revision?: number;
   repository?: string;
   requireReceipt?: boolean;
+  controller?: string;
+  job?: string;
+  planId?: string;
+  sourceCommit?: string;
   platform?: string;
   appId?: string;
   groupId?: string;
@@ -112,8 +118,8 @@ function locked<T>(dir: string, operation: () => T): T {
 
 export function journal(cfg: JenkinsConfig, job: string, platform: string) {
   const dir = join(os.homedir(), ".mimi-seed", "jenkins-runs");
-  const path = (scope: string) => join(dir, createHash("sha256")
-    .update(JSON.stringify([jenkinsBase(cfg.url), job, scope])).digest("hex") + ".json");
+  const path = (scope: string, name = job) => join(dir, createHash("sha256")
+    .update(JSON.stringify([jenkinsBase(cfg.url), name, scope])).digest("hex") + ".json");
   // Old per-platform requests remain resumable. New callers compete for one
   // shared slot, including callers from another checkout of the same project.
   const shared = path("shared-release");
@@ -228,21 +234,40 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string) {
       }
       if (item.repository) reserveRepository(item.repository, item.id);
       item.platform = platform;
+      item.controller = jenkinsBase(cfg.url);
+      item.job = job;
       writeJsonAtomic(shared, item, options);
       return item;
     });
   }
   return {
     get file() { return current(); },
+    // Resolve via the original repository reservation even after a job rename.
+    // Never select a credential or a controller from a journal.
+    originalJob(repository: string) {
+      return locked(dir, () => {
+        const ref = ownerRef(repository);
+        if (!ref || !existsSync(join(dir, ref.name))) return job;
+        const saved = decode(join(dir, ref.name));
+        if (ref.id && saved.id !== ref.id) throw new Error(J().mismatch);
+        if (saved.repository !== repository || saved.platform !== platform) throw new Error(J().mismatch);
+        if (!saved.job && ref.name === basename(shared)) return job;
+        if (!saved.job || saved.controller !== jenkinsBase(cfg.url) ||
+            ref.name !== basename(path("shared-release", saved.job))) throw new Error(J().mismatch);
+        return saved.job;
+      });
+    },
     read: () => locked(dir, read),
     assertAvailable: () => locked(dir, assertAvailable),
-    reserve(repository?: string, requireReceipt = true): Pending {
-      return claim({ id: randomUUID(), code: 0, owner: process.pid, phase: "reserved", repository, requireReceipt });
+    reserve(repository?: string, requireReceipt = true,
+      plan?: Pick<Pending, "planId" | "sourceCommit" | "version" | "appId">): Pending {
+      return claim({ ...plan, id: randomUUID(), code: 0, owner: process.pid, phase: "reserved", repository, requireReceipt });
     },
     start(params: Record<string, string>, requireReceipt = true): Pending {
       const code = Number(params.VERSION_CODE);
       if (!Number.isSafeInteger(code) || code < 1) throw new Error(J().mismatch);
-      return claim({ id: randomUUID(), code, requireReceipt, commit: params.EXPECTED_GIT_SHA, version: params.EXPECTED_APP_VERSION, owner: process.pid });
+      return claim({ id: randomUUID(), code, requireReceipt, commit: params.EXPECTED_GIT_SHA, version: params.EXPECTED_APP_VERSION,
+        planId: params.DEPLOY_PLAN_ID, appId: params.EXPECTED_STORE_ID, owner: process.pid });
     },
     archive(item: Pending) {
       locked(dir, () => {
@@ -258,7 +283,7 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string) {
         checkSnapshot(stored, item);
         if (!stored || (stored.phase === "uploaded" && item.phase !== "uploaded") ||
             (stored.code && stored.code !== item.code) ||
-            (["queue", "run", "commit", "version", "appId", "groupId", "buildId"] as const)
+            (["queue", "run", "commit", "job", "controller", "planId", "sourceCommit", "version", "appId", "groupId", "buildId"] as const)
               .some(key => stored[key] !== undefined && stored[key] !== item[key])) throw new Error(J().mismatch);
         const revision = (stored.revision ?? 0) + 1;
         writeJsonAtomic(current(), { ...stored, ...item, repository: stored.repository, requireReceipt: stored.requireReceipt, revision }, options);
@@ -286,6 +311,7 @@ export interface Receipt {
   verificationCommit?: string;
   uploadRun?: number;
   accepted?: boolean;
+  planId?: string;
   requestId?: string;
   appId?: string;
   buildId?: string;
@@ -312,6 +338,9 @@ export function describeReceipt(data: Receipt, platform: string, run: number, ex
         !Number.isSafeInteger(data.uploadRun) || !data.uploadRun || data.uploadRun < 1 || !data.buildCommit ||
         [data.appId, data.buildId, data.groupId].some(id => typeof id !== "string" || !id.trim() || id.trim() !== id))) ||
       (expected && (data.action !== "publish" || data.versionCode !== expected.code ||
+        (expected.version !== undefined && expected.version !== data.version) ||
+        (expected.planId !== undefined && data.planId !== expected.planId) ||
+        (expected.appId !== undefined && data.appId !== expected.appId) ||
         (expected.commit !== undefined && source !== expected.commit)))) throw new Error(J().mismatch);
   return J().verified(data.action, platform, data.version, data.versionCode, recovery ? `build=${source ?? "?"} / verification=${revision}` : revision);
 }

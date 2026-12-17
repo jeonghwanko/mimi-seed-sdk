@@ -3,8 +3,8 @@ import { credentialFileProblemMessage } from "./credentials.js";
 import type { CiKind, DeployArgs } from "./deploy-args.js";
 import { M, log } from "./deploy-messages.js";
 import { loadJenkinsConfig, migrateLegacyJenkins, type JenkinsConfig } from "./jenkins-config.js";
-import { resolveProjectJenkins, jenkinsBuildParameters } from "./jenkins-project.js";
-import { planVersionBump, resolveVersionBump } from "./deploy-version.js";
+import { jenkinsBase, resolveProjectJenkins, jenkinsBuildParameters } from "./jenkins-project.js";
+import { planIdentity, planVersionBump, type VersionBumpPlan, resolveVersionBump } from "./deploy-version.js";
 
 // CI provider 자동 감지: --ci 옵션 우선 → Jenkins → GitHub/GitLab
 export function resolveCi(
@@ -16,6 +16,14 @@ export function resolveCi(
   if (jenkins?.url && jenkins.token) return "jenkins";
   if (ciProvider) return ciProvider.provider;
   throw new Error(M().noCiConfig);
+}
+
+export function pinJenkinsPlan(args: DeployArgs, bump: VersionBumpPlan, cfg: JenkinsConfig,
+  job: string, strict: boolean | undefined, assetsTarget?: string, appId = args.appId) {
+  return { approvedCode: bump.next, ...planIdentity(bump, {
+    platform: args.platform, ref: args.ref, controller: jenkinsBase(cfg.url), job, strict: !!strict,
+    appId, release: args.release, assetsTarget,
+  }) };
 }
 
 export function printDeployPlan(args: DeployArgs, assets?: import("#core/release-assets.js").ReleaseAssets): void {
@@ -30,9 +38,13 @@ export function printDeployPlan(args: DeployArgs, assets?: import("#core/release
     ? { ...resolveProjectJenkins(jenkins, args.platform), parameters: jenkinsBuildParameters(args.platform, args.ref, args.appId, versionCode) }
     : undefined;
   if (plan && bump?.appVersion) plan.parameters.EXPECTED_APP_VERSION = bump.appVersion;
+  const pin = plan && jenkins && bump?.appVersion
+    ? pinJenkinsPlan(args, bump, jenkins, plan.job, plan.deploymentReceipt, assets?.target) : undefined;
+  if (plan && pin) plan.parameters.DEPLOY_PLAN_ID = pin.planId;
+  if (plan && bump?.storeId) plan.parameters.EXPECTED_STORE_ID = bump.storeId;
   log(M().dryRunNotice);
   log(JSON.stringify({ platform: args.platform, appId: args.appId ?? null, ci, ref: args.ref,
-    jenkins: plan, assets, appVersion: bump?.appVersion, versionCode: versionCode ?? null,
+    jenkins: plan, assets, ...pin, storeId: bump?.storeId, appVersion: bump?.appVersion, versionCode: versionCode ?? null,
     versionBump: bump ? { file: bump.file, key: bump.key, current: bump.current, next: bump.next } : null,
     versionSource: bump
       ? "release.versionCode in .mimi-seed.json; committed and pushed before CI; never CI run ID"
