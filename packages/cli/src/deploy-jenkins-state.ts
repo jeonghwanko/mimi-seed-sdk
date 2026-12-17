@@ -2,12 +2,15 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, unlinkSync } from "node:fs";
 import { writeJsonAtomic } from "#core/atomic-write.js";
 import os from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { catalog } from "./i18n.js";
 import { jenkinsBase } from "./jenkins-project.js";
 import type { JenkinsConfig } from "./jenkins-config.js";
 
 export const J = catalog({
+  damaged: (path: string) => `손상된 Jenkins 대기 기록을 보존했습니다. 실행과 대기열을 확인하고 검증된 백업을 복구하세요. ${path}`,
+  expired: (run: number) => `Jenkins 원본 #${run}을 찾을 수 없습니다. 보관된 접수 증빙과 원본 요청 ID를 확인하세요.`,
+  replay: (run: number) => `동일한 요청의 #${run}에서 업로드 가능성이 있습니다. 실행 기록과 스토어 접수 결과를 확인하세요.`,
   pending: (platform: string, file: string) => `미확인 Jenkins 요청이 있습니다. mimi-seed deploy --local --ci jenkins --platform ${platform} --watch-jenkins pending (기록: ${file})`,
   unavailable: "Jenkins 조회 오류가 5분간 계속됐습니다. 실행 상태를 다시 확인하세요.",
   partial: (version: string, code: number) => `업로드 또는 배정 결과를 확인해야 합니다. 새 빌드 대신 Jenkins ios-assign에서 IOS_VERSION=${version}, VERSION_CODE=${code}로 확인하고, 배정이 필요하면 UPLOAD를 켜세요. 완료 후 --watch-jenkins <복구 실행 번호>로 확인하세요.`,
@@ -20,6 +23,9 @@ export const J = catalog({
     `확인한 작업: ${action} / ${platform} ${version} (${code}) / ${sha}`,
   status: (n: number) => `Jenkins #${n} 성공 (배포 여부 미검증)`,
 }, {
+  damaged: (path: string) => `Damaged Jenkins record preserved. Check the run and queue and restore a verified backup. ${path}`,
+  expired: (run: number) => `Original Jenkins run #${run} unavailable. Check the retained acceptance evidence and request ID.`,
+  replay: (run: number) => `Another run #${run} may have uploaded this request. Inspect the run and store acceptance before clearing.`,
   pending: (platform: string, file: string) => `Unresolved Jenkins request. mimi-seed deploy --local --ci jenkins --platform ${platform} --watch-jenkins pending (record: ${file})`,
   unavailable: "Jenkins unavailable for five minutes. Recheck the existing run.",
   partial: (version: string, code: number) => `Upload or assignment pending confirmation. Use ios-assign in Jenkins with IOS_VERSION=${version}, VERSION_CODE=${code}. Enable UPLOAD only to assign. Then use --watch-jenkins <recovery run>.`,
@@ -36,6 +42,7 @@ export const J = catalog({
 export interface Pending {
   id: string;
   owner?: number;
+  revision?: number;
   repository?: string;
   platform?: string;
   appId?: string;
@@ -117,14 +124,22 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string) {
       if (existsSync(path(scope))) throw new Error(J().pending(scope, path(scope)));
     }
     if (existsSync(shared)) {
-      const owner = JSON.parse(readFileSync(shared, "utf8")) as Pending;
+      const owner = decode(shared);
       throw new Error(J().pending(owner.platform ?? platform, shared));
     }
+  }
+  function decode(file: string): Pending {
+    let item: Pending;
+    try { item = JSON.parse(readFileSync(file, "utf8")) as Pending; }
+    catch (cause) { throw new Error(J().damaged(file), { cause }); }
+    if (!item || typeof item.id !== "string" || !item.id ||
+        !Number.isSafeInteger(item.revision ?? 0)) throw new Error(J().damaged(file));
+    return item;
   }
   function read(): Pending | undefined {
     const file = current();
     if (!existsSync(file)) return;
-    const item = JSON.parse(readFileSync(file, "utf8")) as Pending;
+    const item = decode(file);
     if (item.platform && item.platform !== platform) throw new Error(J().pending(item.platform, file));
     if (!item.id || !Number.isSafeInteger(item.code) || (item.code < 1 && !(item.phase === "reserved" && item.code === 0)) ||
         (item.queue !== undefined && !/^[1-9][0-9]*$/.test(item.queue)) ||
@@ -132,17 +147,40 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string) {
     return item;
   }
   const options = { mode: 0o600, dirMode: 0o700 };
+  // An independent repository index protects sibling jobs even if the job
+  // JSON is unreadable. Stale pointers are checked under the same guard.
+  function reserveRepository(repository: string) {
+    const key = createHash("sha256").update(repository).digest("hex");
+    const index = join(dir, "repo-" + key + ".index");
+    if (existsSync(index)) {
+      const name: unknown = JSON.parse(readFileSync(index, "utf8"));
+      if (typeof name !== "string" || !/^[a-f0-9]{64}[.]json$/.test(name)) throw new Error(J().damaged(index));
+      const path = join(dir, name);
+      if (existsSync(path)) {
+        const owner = decode(path);
+        if (owner.repository === repository) throw new Error(J().pending(owner.platform ?? platform, path));
+      }
+    }
+    // Upgrade readable pre-index journals without parsing unrelated broken
+    // records as owners. A corrupt record still blocks its own job.
+    for (const name of readdirSync(dir)) {
+      if (!/^[a-f0-9]{64}[.]json$/.test(name)) continue;
+      const path = join(dir, name);
+      const raw = readFileSync(path, "utf8");
+      let other: Pending;
+      try { other = JSON.parse(raw) as Pending; }
+      catch { continue; }
+      if (other?.repository === repository) throw new Error(J().pending(other.platform ?? platform, path));
+    }
+    writeJsonAtomic(index, basename(shared), options);
+  }
+  function checkSnapshot(stored: Pending | undefined, item: Pending) {
+    if (!stored || stored.id !== item.id || (stored.revision ?? 0) !== (item.revision ?? 0)) throw new Error(J().mismatch);
+  }
   function claim(item: Pending) {
     return locked(dir, () => {
       assertAvailable();
-      if (item.repository) {
-        for (const name of readdirSync(dir)) {
-          if (!/^[a-f0-9]{64}[.]json$/.test(name)) continue;
-          const path = join(dir, name);
-          const pending = JSON.parse(readFileSync(path, "utf8")) as Pending;
-          if (pending.repository === item.repository) throw new Error(J().pending(pending.platform ?? platform, path));
-        }
-      }
+      if (item.repository) reserveRepository(item.repository);
       item.platform = platform;
       writeJsonAtomic(shared, item, options);
       return item;
@@ -163,7 +201,7 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string) {
     archive(item: Pending) {
       locked(dir, () => {
         const stored = read();
-        if (stored?.id !== item.id) throw new Error(J().mismatch);
+        checkSnapshot(stored, item);
         writeJsonAtomic(current() + "." + item.id + ".resolved", stored, options);
         unlinkSync(current());
       });
@@ -171,14 +209,22 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string) {
     save(item: Pending) {
       locked(dir, () => {
         const stored = read();
-        if (stored?.id !== item.id || (stored.phase === "uploaded" && item.phase !== "uploaded") ||
-            (stored.run && item.run !== stored.run) || (stored.queue && item.queue !== stored.queue)) throw new Error(J().mismatch);
-        writeJsonAtomic(current(), { ...stored, ...item, repository: stored.repository }, options);
+        checkSnapshot(stored, item);
+        if (!stored || (stored.phase === "uploaded" && item.phase !== "uploaded") ||
+            (stored.code && stored.code !== item.code) ||
+            (["queue", "run", "commit", "version", "appId", "groupId", "buildId"] as const)
+              .some(key => stored[key] !== undefined && stored[key] !== item[key])) throw new Error(J().mismatch);
+        const revision = (stored.revision ?? 0) + 1;
+        writeJsonAtomic(current(), { ...stored, ...item, repository: stored.repository, revision }, options);
+        item.revision = revision;
       });
     },
     finish(item: Pending) {
       locked(dir, () => {
-        if (read()?.id === item.id) unlinkSync(current());
+        const stored = read();
+        if (stored?.id !== item.id) return;
+        checkSnapshot(stored, item);
+        unlinkSync(current());
       });
     },
   };
@@ -194,6 +240,7 @@ export interface Receipt {
   verificationCommit?: string;
   uploadRun?: number;
   accepted?: boolean;
+  requestId?: string;
   appId?: string;
   buildId?: string;
   groupId?: string;

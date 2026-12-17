@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { lookupProjectManifest, MANIFEST_FILENAME } from "#core/project-manifest.js";
@@ -11,6 +12,7 @@ import { catalog } from "./i18n.js";
 // CI only builds and uploads. The project declares where the number lives in `.mimi-seed.json` → release.versionCode.
 
 const M = catalog({
+  changed: "Git 동기화 후 배포 대상 또는 버전 설정이 변경됐습니다. 새 계획을 확인하세요.",
   invalidManifest: `프로젝트 ${MANIFEST_FILENAME}을 읽을 수 없습니다. JSON 객체인지 확인하세요.`,
   invalidConfig: `${MANIFEST_FILENAME}의 release.versionCode는 { "file": "<JSON 경로>", "android"?: "<키>", "ios"?: "<키>" } 형식이어야 합니다.`,
   invalidFilePath: `release.versionCode.file은 ${MANIFEST_FILENAME}이 있는 저장소 안의 상대 경로여야 합니다.`,
@@ -31,6 +33,7 @@ const M = catalog({
   pushFailed: (ref: string, detail: string) => `git push origin HEAD:${ref} 실패 — 로컬 버전 커밋을 되돌렸습니다: ${detail}`,
   bumped: (file: string, key: string, next: number, sha: string) => `  버전 ${file} ${key} → ${next} (커밋 ${sha} push 완료)`,
 }, {
+  changed: "Deployment target or version settings changed during Git synchronization. Review the new plan.",
   invalidManifest: `Cannot read the project ${MANIFEST_FILENAME}. Make sure it is a JSON object.`,
   invalidConfig: `release.versionCode in ${MANIFEST_FILENAME} must be { "file": "<JSON path>", "android"?: "<key>", "ios"?: "<key>" }.`,
   invalidFilePath: `release.versionCode.file must be a relative path inside the repository that holds ${MANIFEST_FILENAME}.`,
@@ -110,7 +113,7 @@ export function planVersionBump(config: VersionBumpConfig, requested?: number): 
  */
 export function applyVersionBump(
   config: VersionBumpConfig,
-  opts: { platform: "android" | "ios"; ref: string; requested?: number },
+  opts: { platform: "android" | "ios"; ref: string; requested?: number; validatePlan?: () => boolean },
 ): VersionBumpResult {
   const { root } = config;
   const { ref } = opts;
@@ -137,6 +140,11 @@ export function applyVersionBump(
     if (!ff.ok) throw new Error(M().fastForwardFailed(ff.err));
   }
 
+  // Never push a version for a different manifest or deliver it to a stale job.
+  if ((opts.validatePlan && !opts.validatePlan()) ||
+      (remote !== local && !isDeepStrictEqual(resolveVersionBump(opts.platform, root), config))) {
+    throw new Error(M().changed);
+  }
   // Read after the fast-forward: origin may already carry a newer number.
   const { raw, value: current } = readCurrent(config);
   const next = nextVersion(current, opts.requested);

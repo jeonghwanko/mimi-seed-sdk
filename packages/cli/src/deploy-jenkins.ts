@@ -118,8 +118,18 @@ async function verifyIOS(cfg: JenkinsConfig, job: string, saved: Pending | undef
     throw new Error(J().mismatch);
   }
   const url = jobUrl(cfg, job) + "/" + run;
-  const original = recovery ? await get<Status>(cfg, url + "/api/json", end) : status;
-  if (!original || original.number !== run || original.building !== false || replay(original) ||
+  const original = recovery ? await get<Status>(cfg, url + "/api/json", end, true) : status;
+  if (!original) {
+    // Retention may remove the original run. Only a durable acceptance
+    // carrying the same locally reserved request can replace that anchor.
+    if (!saved || saved.run !== run || !saved.commit) throw new Error(J().expired(run));
+    const binding = await evidence(cfg, jobUrl(cfg, job) + "/" + receipt.run, status, "binding-ios", end);
+    if (!binding || binding.accepted !== true || binding.action !== "uploaded" || binding.requestId !== saved.id ||
+        !binding.appId || !binding.groupId || !binding.buildId ||
+        !matchesUpload(checkpoint(saved, {}, run, binding), receipt)) throw new Error(J().expired(run));
+    return;
+  }
+  if (original.number !== run || original.building !== false || replay(original) ||
       (recovery && !["FAILURE", "ABORTED", "UNSTABLE", "SUCCESS"].includes(original.result ?? "")) ||
       (saved?.queue && String(original.queueId) !== saved.queue) ||
       original.description?.split("\n").includes("ios-upload=not-started")) throw new Error(J().mismatch);
@@ -129,16 +139,31 @@ async function verifyIOS(cfg: JenkinsConfig, job: string, saved: Pending | undef
   }
   let bound: Pending = saved ?? { id: "", code: receipt.versionCode, commit: receipt.buildCommit };
   const upload = await evidence(cfg, url, original, "upload-ios", end);
-  if (upload) bound = checkpoint(bound, original, run, upload);
+  if (upload) {
+    if (["prepared", "not-started"].includes(upload.action)) throw new Error(J().mismatch);
+    bound = checkpoint(bound, original, run, upload);
+  }
   if (recovery) {
     const binding = await evidence(cfg, jobUrl(cfg, job) + "/" + receipt.run, status, "binding-ios", end);
+    // Old read-only checks can refer to a fully bound pre-UUID run.
+    // Such evidence never releases an uncertain request.
+    const legacyRead = !saved && !upload && receipt.action === "verify" &&
+      !p.DEPLOY_REQUEST_ID && p.BUILD_TARGET === "ios" && p.IOS_UPLOAD_TO_TESTFLIGHT === "true" &&
+      p.VERSION_CODE === String(receipt.versionCode);
     if (!binding || binding.action !== "uploaded" || !binding.appId || !binding.buildId || !binding.groupId ||
-        (upload && upload.action !== "uploaded" && binding.accepted !== true) ||
+        ((saved?.phase === "uncertain" || upload?.action !== "uploaded") && binding.accepted !== true && !legacyRead) ||
+        (!upload && !saved && !legacyRead && (!p.DEPLOY_REQUEST_ID || binding.requestId !== p.DEPLOY_REQUEST_ID)) ||
         (!upload && saved && (p.DEPLOY_REQUEST_ID !== saved.id || p.EXPECTED_GIT_SHA !== saved.commit ||
           p.VERSION_CODE !== String(saved.code) || p.BUILD_TARGET !== "ios" || p.IOS_UPLOAD_TO_TESTFLIGHT !== "true"))) {
       throw new Error(J().mismatch);
     }
     bound = checkpoint(bound, original, run, binding);
+    if (original.result === "SUCCESS") {
+      const published = await evidence(cfg, url, original, "deployment-ios", end);
+      if (!published || !matchesUpload(bound, published)) throw new Error(J().mismatch);
+      matchParameters(original, published, "ios", run);
+      describeReceipt(published, "ios", run, bound);
+    }
   } else if (upload?.action !== "uploaded") throw new Error(J().mismatch);
   if (!matchesUpload(bound, receipt)) throw new Error(J().mismatch);
 }
@@ -146,6 +171,19 @@ async function verifyIOS(cfg: JenkinsConfig, job: string, saved: Pending | undef
 async function releaseStopped(cfg: JenkinsConfig, job: string, platform: string, item: Pending, end?: number) {
   const { builds, waiting } = await lookup(cfg, job, item.id, end);
   if (waiting.length || builds.some(run => run.building !== false)) throw new Error(J().active);
+  if (platform === "ios") {
+    for (const other of builds) {
+      if (other.number === item.run && !replay(other)) continue;
+      const n = other.number;
+      if (!n || !Number.isSafeInteger(n) || n < 1) throw new Error(J().mismatch);
+      const url = jobUrl(cfg, job) + "/" + n;
+      // Replay inherits the UUID. A stopped copy may still have sent an IPA.
+      const upload = await evidence(cfg, url, other, "upload-ios", end ?? Date.now() + 30_000);
+      const untouched = upload ? ["not-started", "prepared"].includes(upload.action) && (upload.accepted === undefined || upload.accepted === false) && upload.run === n && !upload.buildId :
+        other.description?.split("\n").includes("ios-upload=not-started");
+      if (!untouched || other.result === "SUCCESS" || await evidence(cfg, url, other, "deployment-ios", end ?? Date.now() + 30_000)) throw new Error(J().replay(n));
+    }
+  }
   if (end && Date.now() >= end) throw new Retryable();
   journal(cfg, job, platform).finish(item);
 }
@@ -184,19 +222,25 @@ export async function watchJenkinsBuild(
           const receipt = await artifact("deployment-" + platform);
           if (!receipt) throw new Error(J().mismatch);
           matchParameters(status, receipt, platform, run);
+          if (["verify", "assign"].includes(receipt.action) && !recovery) throw new Error(J().mismatch);
           const message = describeReceipt(receipt, platform, run, expected);
           if (platform === "ios" && receipt.action !== "build") {
             await verifyIOS(cfg, job, expected ?? (recovery ? saved : undefined), receipt, status, end);
           }
           if (Date.now() < end) {
             const matching = expected ?? (recovery ? saved : undefined);
-            if (matching) await releaseStopped(cfg, job, platform, matching, end);
+            if (matching) await releaseStopped(cfg, job, platform, { ...matching, run: recovery ? receipt.uploadRun : run }, end);
             log(kleur.green(message));
           }
         } else if (expected && platform === "ios") {
           const upload = await artifact("upload-ios");
           if (upload) {
             const pending = checkpoint(expected, status, run, upload);
+            if (["not-started", "prepared"].includes(upload.action) && !upload.buildId &&
+                !["uncertain", "uploaded"].includes(expected.phase ?? "")) {
+              await releaseStopped(cfg, job, platform, { ...expected, run }, end);
+              return result;
+            }
             journal(cfg, job, platform).save(pending);
             throw new Error(J().partial(upload.version, pending.code));
           }
@@ -204,7 +248,7 @@ export async function watchJenkinsBuild(
           // Only a positive pre-upload marker authorizes automatic release.
           if (!status.description?.split("\n").includes("ios-upload=not-started")) throw new Error(J().mismatch);
         }
-        if (result !== "SUCCESS" && expected) await releaseStopped(cfg, job, platform, expected, end);
+        if (result !== "SUCCESS" && expected) await releaseStopped(cfg, job, platform, { ...expected, run }, end);
       }
       return result;
     });
@@ -222,7 +266,7 @@ async function lookup(cfg: JenkinsConfig, job: string, id: string, deadline = In
   const queue = await get<{ items: (Status & { id: number })[] }>(cfg,
     jenkinsBase(cfg.url) + "/queue/api/json?tree=items[id," + fields + "]", end);
   const page = await get<{ builds: Status[] }>(cfg,
-    jobUrl(cfg, job) + "/api/json?tree=builds[number,building,queueId," + fields + "]{0,100}", end);
+    jobUrl(cfg, job) + "/api/json?tree=builds[number,building,result,description,queueId," + fields + "]{0,100}", end);
   if (!Array.isArray(queue?.items) || !Array.isArray(page?.builds)) throw new Error(J().mismatch);
   const matches = (s: Status) => parameters(s).DEPLOY_REQUEST_ID === id;
   const builds = page.builds.filter(matches);

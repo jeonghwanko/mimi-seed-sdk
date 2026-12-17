@@ -106,6 +106,25 @@ describe('버전 번호 올리기', () => {
     expect(run(repo, 'rev-parse', 'HEAD')).toBe(head);
     expect(fs.readFileSync(versionFile(), 'utf8')).toBe(ORIGINAL);
   });
+  it('does not commit or push when a fast-forward changes the planned version key', () => {
+    fs.writeFileSync(path.join(other, '.mimi-seed.json'), JSON.stringify({
+      release: { versionCode: { file: 'build-version.json', android: 'iosBuildNumber' } },
+    }));
+    commitAll(other, 'remap key');
+    run(other, 'push', '-q', 'origin', 'main');
+    expect(() => applyVersionBump(config(), { platform: 'android', ref: 'main' })).toThrow();
+    expect(readVersion().androidVersionCode).toBe(41);
+    expect(run(remote, 'log', '-1', '--format=%s', 'main')).toBe('remap key');
+  });
+  it('rechecks the CI plan after fast-forward and before any version write', () => {
+    fs.writeFileSync(path.join(other, 'target'), 'new-job');
+    commitAll(other, 'change target');
+    run(other, 'push', '-q', 'origin', 'main');
+    const validatePlan = vi.fn(() => !fs.existsSync(path.join(repo, 'target')));
+    expect(() => applyVersionBump(config(), { platform: 'android', ref: 'main', validatePlan })).toThrow();
+    expect(validatePlan).toHaveBeenCalledOnce();
+    expect(run(remote, 'log', '-1', '--format=%s', 'main')).toBe('change target');
+  });
   it('origin보다 뒤처졌으면 fast-forward 후 origin의 값에서 올린다', () => {
     fs.writeFileSync(path.join(other, 'build-version.json'), ORIGINAL.replace('41', '60'));
     commitAll(other, 'chore: newer');

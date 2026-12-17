@@ -1,4 +1,5 @@
 import kleur from "kleur";
+import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import { getEffectiveConfig } from "./config.js";
 import { readReleaseAssets } from "#core/release-assets.js";
@@ -97,7 +98,10 @@ export async function cmdDeploy(argv: string[]): Promise<void> {
     const reservation = store?.reserve(releaseRepository(bumpConfig.root, args.ref));
     let bumped;
     try {
-      bumped = applyVersionBump(bumpConfig, { platform: args.platform, ref: args.ref, requested: args.versionCode });
+      bumped = applyVersionBump(bumpConfig, { platform: args.platform, ref: args.ref, requested: args.versionCode,
+        validatePlan: () => isDeepStrictEqual(build, prepareBuild(args, appId, versionCode ?? undefined))
+          && isDeepStrictEqual(bumpConfig, resolveVersionBump(args.platform)),
+      });
     } catch (err) {
       if (reservation) store?.finish(reservation);
       throw err;
