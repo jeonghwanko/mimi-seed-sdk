@@ -10,7 +10,7 @@ const cfg = { url: "https://ci.example.test", username: "user", token: "unused" 
 const platform = "ios";
 const job = "folder/mobile";
 const sha = "a".repeat(40);
-const params = { VERSION_CODE: "21", EXPECTED_GIT_SHA: sha, BUILD_TARGET: platform };
+const params = { VERSION_CODE: "21", EXPECTED_GIT_SHA: sha, BUILD_TARGET: platform, IOS_UPLOAD_TO_TESTFLIGHT: "true" };
 const success = { number: 7, queueId: 88, building: false, result: "SUCCESS" };
 const receipt = { appId: "app", groupId: "g", buildId: "b", buildCommit: sha, uploadRun: 7, run: 7, version: "1.0.0", versionCode: 21, commit: sha, platform, action: "publish",
   internalBuildState: "IN_BETA_TESTING" };
@@ -40,7 +40,8 @@ describe("Jenkins queue and release identity", () => {
     expect(saved().reserve().phase).toBe("reserved");
   });
   const apple = { appId: "app", buildId: "b", groupId: "g" };
-  const upload = { ...receipt, ...apple, action: "uploaded", buildCommit: sha };
+  const upload = { ...receipt, ...apple, action: "uploaded", buildCommit: sha, accepted: true,
+    get requestId() { return saved().read()?.id; } };
   const verified = { ...receipt, ...apple, commit: undefined, run: 9, action: "verify",
     verificationCommit: "c".repeat(40), buildCommit: sha, uploadRun: 7 };
   const actions = (values: Record<string, string>) => [{ parameters: Object.entries(values).map(([name, value]) => ({ name, value })) }];
@@ -82,6 +83,7 @@ describe("Jenkins queue and release identity", () => {
       .mockResolvedValueOnce(Response.json({ ...success, result: "FAILURE" }))
       .mockResolvedValueOnce(Response.json(upload))
       .mockResolvedValueOnce(Response.json({ ...upload, ...patch }))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
       .mockResolvedValueOnce(Response.json({ items: [] }))
       .mockResolvedValueOnce(Response.json({ builds: [] })));
     await expect(resumeJenkins(cfg, job, 9, platform, true)).rejects.toThrow();
@@ -95,7 +97,7 @@ describe("Jenkins queue and release identity", () => {
     let conflict = true;
     const http = vi.fn(async (url: string) => {
       if (url.endsWith("/9/api/json")) return Response.json(recovery);
-      if (url.endsWith("deployment-ios.json")) return Response.json(verified);
+      if (url.endsWith("/9/artifact/deployment-ios.json")) return Response.json(verified);
       if (url.endsWith("/7/api/json")) return Response.json({ ...success, result: "FAILURE" });
       if (url.endsWith("upload-ios.json")) return Response.json(upload);
       if (url.endsWith("binding-ios.json")) return Response.json(conflict ? { ...upload, buildId: "other" } : upload);
@@ -112,7 +114,7 @@ describe("Jenkins queue and release identity", () => {
     const item = saved().start(params);
     saved().save({ ...item, phase: "submitted", queue: "88" });
     const original = { ...success, result: "FAILURE", description: "ios-upload=not-started",
-      actions: actions({ DEPLOY_REQUEST_ID: item.id }) };
+      actions: actions({ ...params, DEPLOY_REQUEST_ID: item.id }) };
     const copy = { ...original, number: 8, id: 89, actions: [...original.actions, { causes: [{ _class: "ci.ReplayCause" }] }] };
     let phase = "queued";
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
@@ -152,10 +154,10 @@ describe("Jenkins queue and release identity", () => {
       const idle = stopped(url);
       if (idle) return idle;
       if (url.endsWith("/9/api/json")) return Response.json(recovery);
-      if (url.endsWith("/deployment-ios.json")) return Response.json(verified);
+      if (url.endsWith("/9/artifact/deployment-ios.json")) return Response.json(verified);
       if (url.endsWith("/7/api/json")) return Response.json(original);
       if (url.endsWith("/7/artifact/upload-ios.json") && mode !== "missing") {
-        return Response.json(mode === "bound" ? upload : { ...upload, action: "uploading", buildId: undefined });
+        return Response.json(mode === "bound" ? upload : { ...upload, action: "uploading", accepted: false, buildId: undefined });
       }
       if (url.endsWith("/9/artifact/binding-ios.json") && mode !== "unbound") return Response.json({ ...upload, accepted: mode !== "uncertain" });
       return new Response(null, { status: 404 });
@@ -173,7 +175,7 @@ describe("Jenkins queue and release identity", () => {
   it("ignores Replay during lookup but blocks explicit archival until all matches stop", async () => {
     const item = saved().start(params);
     saved().save({ ...item, phase: "submitted", owner: undefined });
-    const original = { ...success, actions: actions({ DEPLOY_REQUEST_ID: item.id }) };
+    const original = { ...success, actions: actions({ ...params, DEPLOY_REQUEST_ID: item.id }) };
     const replay = { ...original, number: 8, result: "FAILURE", description: "ios-upload=not-started", actions: [...original.actions, { causes: [{ _class: "ci.ReplayCause" }] }] };
     const pair = (building: boolean) => Response.json({ builds: [{ ...replay, building }, original] });
     const queue = () => Response.json({ items: [] });
@@ -189,7 +191,7 @@ describe("Jenkins queue and release identity", () => {
     expect(saved().read()).toBeUndefined();
     const next = saved().reserve();
     saved().save({ ...next, owner: undefined });
-    const stopped = { ...original, actions: actions({ DEPLOY_REQUEST_ID: next.id }) };
+    const stopped = { ...original, actions: actions({ ...params, DEPLOY_REQUEST_ID: next.id }) };
     fetcher.mockResolvedValueOnce(queue()).mockResolvedValueOnce(Response.json({ builds: [stopped, { ...stopped, number: 8 }] }));
     await clearJenkins(cfg, job, platform, next.id);
     expect(saved().read()).toBeUndefined();
@@ -199,7 +201,7 @@ describe("Jenkins queue and release identity", () => {
     saved().save({ ...pending, queue: "88", run: 7 });
     const retry = verified;
     const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ ...success, result: "FAILURE" }))
-      .mockResolvedValueOnce(Response.json(upload));
+      .mockResolvedValueOnce(Response.json(upload)).mockResolvedValueOnce(new Response(null, { status: 404 }));
     vi.stubGlobal("fetch", fetcher);
     await expect(resumeJenkins(cfg, job, "pending", platform, true)).rejects.toThrow(/ios-assign/);
     expect(saved().read()?.phase).toBe("uploaded");
@@ -209,6 +211,7 @@ describe("Jenkins queue and release identity", () => {
         .mockResolvedValueOnce(Response.json({ ...retry, uploadRun: n }));
       if (n === 7) fetcher.mockResolvedValueOnce(Response.json({ ...success, result: "FAILURE" }))
         .mockResolvedValueOnce(Response.json(upload)).mockResolvedValueOnce(Response.json(upload))
+        .mockResolvedValueOnce(new Response(null, { status: 404 }))
         .mockResolvedValueOnce(Response.json({ items: [] })).mockResolvedValueOnce(Response.json({ builds: [] }));
       const done = resumeJenkins(cfg, job, 9, platform, true);
       if (n === 6) await expect(done).rejects.toThrow();

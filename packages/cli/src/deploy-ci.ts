@@ -29,9 +29,10 @@ export function printDeployPlan(args: DeployArgs, assets?: import("#core/release
   const plan = ci === "jenkins" && jenkins
     ? { ...resolveProjectJenkins(jenkins, args.platform), parameters: jenkinsBuildParameters(args.platform, args.ref, args.appId, versionCode) }
     : undefined;
+  if (plan && bump?.appVersion) plan.parameters.EXPECTED_APP_VERSION = bump.appVersion;
   log(M().dryRunNotice);
   log(JSON.stringify({ platform: args.platform, appId: args.appId ?? null, ci, ref: args.ref,
-    jenkins: plan, assets, versionCode: versionCode ?? null,
+    jenkins: plan, assets, appVersion: bump?.appVersion, versionCode: versionCode ?? null,
     versionBump: bump ? { file: bump.file, key: bump.key, current: bump.current, next: bump.next } : null,
     versionSource: bump
       ? "release.versionCode in .mimi-seed.json; committed and pushed before CI; never CI run ID"

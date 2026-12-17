@@ -44,6 +44,7 @@ export interface Pending {
   owner?: number;
   revision?: number;
   repository?: string;
+  requireReceipt?: boolean;
   platform?: string;
   appId?: string;
   groupId?: string;
@@ -149,19 +150,33 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string) {
   const options = { mode: 0o600, dirMode: 0o700 };
   // An independent repository index protects sibling jobs even if the job
   // JSON is unreadable. Stale pointers are checked under the same guard.
-  function reserveRepository(repository: string) {
-    const key = createHash("sha256").update(repository).digest("hex");
-    const index = join(dir, "repo-" + key + ".index");
-    if (existsSync(index)) {
-      let name: unknown;
-      try { name = JSON.parse(readFileSync(index, "utf8")); }
-      catch (cause) { throw new Error(J().damaged(index), { cause }); }
-      if (typeof name !== "string" || !/^[a-f0-9]{64}[.]json$/.test(name)) throw new Error(J().damaged(index));
-      const path = join(dir, name);
-      if (existsSync(path)) {
-        const owner = decode(path);
-        if (owner.repository === repository) throw new Error(J().pending(owner.platform ?? platform, path));
+  const indexPath = (repository: string) => join(dir,
+    "repo-" + createHash("sha256").update(repository).digest("hex") + ".index");
+  function ownerRef(repository: string) {
+    const index = indexPath(repository);
+    if (!existsSync(index)) return;
+    let ref: { name: string; id?: string; repository?: string };
+    try {
+      const data = JSON.parse(readFileSync(index, "utf8"));
+      // Legacy pointers contain just the journal basename.
+      ref = typeof data === "string" ? { name: data } : data;
+      if (!ref || typeof ref.name !== "string" || !/^[a-f0-9]{64}[.]json$/.test(ref.name) ||
+          (typeof data !== "string" && (!ref.id || typeof ref.id !== "string" || ref.repository !== repository))) {
+        throw new Error(J().mismatch);
       }
+    } catch (cause) { throw new Error(J().damaged(index), { cause }); }
+    return ref;
+  }
+  function reserveRepository(repository: string, id: string) {
+    const index = indexPath(repository);
+    const ref = ownerRef(repository);
+    if (ref && existsSync(join(dir, ref.name))) {
+      const file = join(dir, ref.name);
+      const owner = decode(file);
+      if (!owner.repository || (ref.id && (ref.id !== owner.id || owner.repository !== repository))) {
+        throw new Error(J().damaged(file));
+      }
+      if (owner.repository === repository) throw new Error(J().pending(owner.platform ?? platform, file));
     }
     // Upgrade readable pre-index journals without parsing unrelated broken
     // records as owners. A corrupt record still blocks its own job.
@@ -178,7 +193,18 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string) {
       }
       if (other?.repository === repository) throw new Error(J().pending(other.platform ?? platform, path));
     }
-    writeJsonAtomic(index, basename(shared), options);
+    writeJsonAtomic(index, { name: basename(shared), repository, id }, options);
+  }
+  // Both files are protected by the same process lock. Remove the pointer
+  // first so a crash leaves a discoverable journal, never a recycled owner.
+  function removeOwner(stored: Pending) {
+    const file = current();
+    if (stored.repository) {
+      const ref = ownerRef(stored.repository);
+      if (ref && (ref.name !== basename(file) || (ref.id && ref.id !== stored.id))) throw new Error(J().damaged(file));
+      if (ref) unlinkSync(indexPath(stored.repository));
+    }
+    unlinkSync(file);
   }
   function checkSnapshot(stored: Pending | undefined, item: Pending) {
     if (!stored || stored.id !== item.id || (stored.revision ?? 0) !== (item.revision ?? 0)) throw new Error(J().mismatch);
@@ -186,7 +212,21 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string) {
   function claim(item: Pending) {
     return locked(dir, () => {
       assertAvailable();
-      if (item.repository) reserveRepository(item.repository);
+      // Retire orphan pointers from an older client before reuse of this job.
+      for (const name of readdirSync(dir)) {
+        if (!/^repo-[a-f0-9]{64}\.index$/.test(name)) continue;
+        const index = join(dir, name);
+        const raw = readFileSync(index, "utf8");
+        let ref;
+        try { ref = JSON.parse(raw); }
+        catch (cause) {
+          // Only the requested index must be parseable. Keep other damaged indexes for diagnosis.
+          if (!(cause instanceof SyntaxError)) throw cause;
+          continue;
+        }
+        if ((typeof ref === "string" ? ref : ref?.name) === basename(shared)) unlinkSync(index);
+      }
+      if (item.repository) reserveRepository(item.repository, item.id);
       item.platform = platform;
       writeJsonAtomic(shared, item, options);
       return item;
@@ -196,20 +236,20 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string) {
     get file() { return current(); },
     read: () => locked(dir, read),
     assertAvailable: () => locked(dir, assertAvailable),
-    reserve(repository?: string): Pending {
-      return claim({ id: randomUUID(), code: 0, owner: process.pid, phase: "reserved", repository });
+    reserve(repository?: string, requireReceipt = true): Pending {
+      return claim({ id: randomUUID(), code: 0, owner: process.pid, phase: "reserved", repository, requireReceipt });
     },
-    start(params: Record<string, string>): Pending {
+    start(params: Record<string, string>, requireReceipt = true): Pending {
       const code = Number(params.VERSION_CODE);
       if (!Number.isSafeInteger(code) || code < 1) throw new Error(J().mismatch);
-      return claim({ id: randomUUID(), code, commit: params.EXPECTED_GIT_SHA, owner: process.pid });
+      return claim({ id: randomUUID(), code, requireReceipt, commit: params.EXPECTED_GIT_SHA, version: params.EXPECTED_APP_VERSION, owner: process.pid });
     },
     archive(item: Pending) {
       locked(dir, () => {
         const stored = read();
         checkSnapshot(stored, item);
         writeJsonAtomic(current() + "." + item.id + ".resolved", stored, options);
-        unlinkSync(current());
+        if (stored) removeOwner(stored);
       });
     },
     save(item: Pending) {
@@ -221,7 +261,7 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string) {
             (["queue", "run", "commit", "version", "appId", "groupId", "buildId"] as const)
               .some(key => stored[key] !== undefined && stored[key] !== item[key])) throw new Error(J().mismatch);
         const revision = (stored.revision ?? 0) + 1;
-        writeJsonAtomic(current(), { ...stored, ...item, repository: stored.repository, revision }, options);
+        writeJsonAtomic(current(), { ...stored, ...item, repository: stored.repository, requireReceipt: stored.requireReceipt, revision }, options);
         item.revision = revision;
       });
     },
@@ -230,7 +270,7 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string) {
         const stored = read();
         if (stored?.id !== item.id) return;
         checkSnapshot(stored, item);
-        unlinkSync(current());
+        removeOwner(stored);
       });
     },
   };

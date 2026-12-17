@@ -24,7 +24,7 @@ const M = catalog({
   notWorkTree: (dir: string) => `${dir}은 git 작업 트리가 아닙니다. 버전 번호를 올릴 수 없습니다.`,
   wrongBranch: (current: string, ref: string) => `현재 브랜치(${current})가 --ref(${ref})와 다릅니다. git switch ${ref} 후 다시 실행하세요.`,
   stagedChanges: "스테이징된 변경이 있습니다. 커밋하거나 git restore --staged로 내린 뒤 다시 실행하세요.",
-  dirtyFile: (file: string) => `버전 파일 ${file}에 커밋하지 않은 변경이 있습니다. 정리한 뒤 다시 실행하세요.`,
+  dirtyFile: (file: string) => `배포 파일 ${file}에 커밋하지 않은 변경이 있습니다. 정리한 뒤 다시 실행하세요.`,
   fetchFailed: (ref: string, detail: string) => `git fetch origin ${ref} 실패: ${detail}`,
   fastForwardFailed: (detail: string) => `origin으로 fast-forward하지 못했습니다: ${detail}`,
   diverged: (ref: string) => `로컬 ${ref}와 origin/${ref}의 기록이 갈라졌습니다. 정리한 뒤 다시 실행하세요.`,
@@ -45,7 +45,7 @@ const M = catalog({
   notWorkTree: (dir: string) => `${dir} is not a git work tree, so the version number cannot be bumped.`,
   wrongBranch: (current: string, ref: string) => `The current branch (${current}) differs from --ref (${ref}). Run git switch ${ref} and retry.`,
   stagedChanges: "There are staged changes. Commit them or unstage with git restore --staged, then retry.",
-  dirtyFile: (file: string) => `The version file ${file} has uncommitted changes. Clean it up and retry.`,
+  dirtyFile: (file: string) => `The deployment file ${file} has uncommitted changes. Clean it up and retry.`,
   fetchFailed: (ref: string, detail: string) => `git fetch origin ${ref} failed: ${detail}`,
   fastForwardFailed: (detail: string) => `Could not fast-forward to origin: ${detail}`,
   diverged: (ref: string) => `Local ${ref} and origin/${ref} have diverged. Reconcile them and retry.`,
@@ -61,6 +61,7 @@ export interface VersionBumpConfig {
   /** Version file path as written in the manifest (relative to root, `/`-separated). */
   file: string;
   key: string;
+  appVersion?: string;
 }
 
 export interface VersionBumpPlan extends VersionBumpConfig {
@@ -98,7 +99,16 @@ export function resolveVersionBump(platform: "android" | "ios", cwd = process.cw
   const root = path.dirname(lookup.loaded.filePath);
   resolveInside(root, file);
   const key = section[platform] as string | undefined;
-  return key === undefined ? null : { root, file, key };
+  if (key === undefined) return null;
+  const names = release.appVersion;
+  if (names === undefined) return { root, file, key };
+  if (!isPlainObject(names)) throw new Error(M().invalidConfig);
+  const field = names[platform];
+  if (field === undefined) return { root, file, key };
+  if (typeof field !== "string" || !field.trim() || field === key) throw new Error(M().invalidConfig);
+  const appVersion = JSON.parse(readCurrent({ root, file, key }).raw)[field];
+  if (typeof appVersion !== "string" || !/^\d+\.\d+\.\d+$/.test(appVersion)) throw new Error(M().invalidConfig);
+  return { root, file, key, appVersion };
 }
 
 /** Current value and the number deploy would use. Local reads only — safe for --dry-run. */
@@ -127,6 +137,14 @@ export function applyVersionBump(
   const filePath = resolveInside(root, config.file);
   if (tryGit(root, ["status", "--porcelain", "--", filePath]).out.trim()) throw new Error(M().dirtyFile(config.file));
 
+  const checkInputs = () => {
+    for (const name of [MANIFEST_FILENAME, config.file]) {
+      const tracked = tryGit(root, ["ls-files", "--error-unmatch", "--", name]);
+      const clean = tryGit(root, ["diff", "--quiet", "HEAD", "--", name]);
+      if (!tracked.ok || !clean.ok) throw new Error(M().dirtyFile(name));
+    }
+  };
+  checkInputs();
   const fetched = tryGit(root, ["fetch", "--quiet", "origin", `refs/heads/${ref}`]);
   if (!fetched.ok) throw new Error(M().fetchFailed(ref, fetched.err));
   const remote = git(root, ["rev-parse", "FETCH_HEAD^{commit}"]).trim();
@@ -140,6 +158,7 @@ export function applyVersionBump(
     if (!ff.ok) throw new Error(M().fastForwardFailed(ff.err));
   }
 
+  checkInputs();
   // Never push a version for a different manifest or deliver it to a stale job.
   if ((opts.validatePlan && !opts.validatePlan()) ||
       (remote !== local && !isDeepStrictEqual(resolveVersionBump(opts.platform, root), config))) {
