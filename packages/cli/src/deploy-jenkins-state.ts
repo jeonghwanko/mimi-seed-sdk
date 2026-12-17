@@ -153,7 +153,9 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string) {
     const key = createHash("sha256").update(repository).digest("hex");
     const index = join(dir, "repo-" + key + ".index");
     if (existsSync(index)) {
-      const name: unknown = JSON.parse(readFileSync(index, "utf8"));
+      let name: unknown;
+      try { name = JSON.parse(readFileSync(index, "utf8")); }
+      catch (cause) { throw new Error(J().damaged(index), { cause }); }
       if (typeof name !== "string" || !/^[a-f0-9]{64}[.]json$/.test(name)) throw new Error(J().damaged(index));
       const path = join(dir, name);
       if (existsSync(path)) {
@@ -169,7 +171,11 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string) {
       const raw = readFileSync(path, "utf8");
       let other: Pending;
       try { other = JSON.parse(raw) as Pending; }
-      catch { continue; }
+      catch (cause) {
+        // The job and repository index were checked strictly above. Preserve unrelated malformed journals.
+        if (!(cause instanceof SyntaxError)) throw cause;
+        continue;
+      }
       if (other?.repository === repository) throw new Error(J().pending(other.platform ?? platform, path));
     }
     writeJsonAtomic(index, basename(shared), options);
