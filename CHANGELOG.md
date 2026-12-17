@@ -18,46 +18,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Changed
-
-- Pin Jenkins iOS asset revisions, validate retained release evidence on watch and reserve a separate, single-run approval for group reassignment.
-
-- Separate Jenkins approval snapshots and completed iOS receipts from temporary execution locks. Protect recovery across refs and repositories, and resolve linked apps during preview.
-
-- Pin versioned Jenkins deployments to an approved Git revision, app version, build number and destination. Preserve the original job and request identity for recovery.
-
-- Jenkins deploy pins the configured app version, keeps pending requests across reporting changes
-  and reconciles original and Replay evidence before releasing a reservation.
-
-- Jenkins deploy rechecks the synchronized release plan, rejects stale journal writes and checks
-  stopped Replay uploads and original receipts before releasing an iOS reservation.
-
-- Jenkins receipt checks now require complete iOS upload evidence for direct and recovery watches.
-  Pending releases protect the Git origin and branch across jobs and remain reserved during Replay.
-
-- Receipt-enabled Jenkins jobs serialize iOS and Android releases. Recovery validates the original
-  request and Apple identities even when watched first. Replay copies no longer prevent explicit
-  archival after the queue and all matching runs have stopped.
-
-- Jenkins deployments with receipts now reserve a release before updating Git, reconcile lost queue
-  responses, and retain uploaded iOS builds for group verification. Check the pending request before
-  using the explicit local recovery command. Receipts distinguish the build and verification revisions.
+## [0.40.0] - 2026-12-18
 
 ### Added
 
-- Jenkins projects can opt into deployment receipts with `services.jenkins.deploymentReceipt`.
-  Use `mimi-seed deploy --local --ci jenkins --platform ios --watch-jenkins pending` to reconnect
-  to a saved queue item or run without submitting another build. An explicit run number also works.
+- Jenkins projects can enable deployment receipts with `services.jenkins.deploymentReceipt`.
+  Reconnect to a queued or running deployment with `--watch-jenkins pending` or watch a specific
+  run by number without submitting a second build.
+- iOS release plans can pin external assets with `--asset-commit`. Group reassignment now uses
+  a separate, single-run approval. Use `--approve-recovery` before queueing the job and
+  `--cancel-recovery` to revoke an unused approval or release a stopped recovery.
+
+### Changed
+
+- Versioned Jenkins deployments bind approval to the app version, build number, source revision
+  and destination. Preview resolves the linked app. A changed plan requires a new approval.
+- Receipt-enabled jobs reserve the release before updating Git and keep the original job,
+  repository and branch for recovery. Back up the approval and completed receipt alongside
+  the active reservation. A completed receipt permits verification without authorizing new writes.
+- The game SDK isolates opt-in catalog grants and refund reversals.
 
 ### Fixed
 
-- Deploy waits through long Jenkins queues and temporary status errors. Jobs receive the version
-  commit as `EXPECTED_GIT_SHA`. With receipts enabled, the CLI checks the commit, platform,
-  action and store build number before confirming a deployment.
+- Deploy tolerates long Jenkins queues and temporary status errors. Jobs receive the version
+  commit as `EXPECTED_GIT_SHA`. Concurrent deployments and stale updates cannot overwrite a reservation.
+- Direct and recovery watches check the original upload, Apple build and internal group against
+  retained evidence. Interrupted uploads and Replay runs are reconciled before releasing a reservation.
 
 ### Tool changes
 
-- none
+- None.
 
 ## [0.39.0] - 2026-12-16
 
