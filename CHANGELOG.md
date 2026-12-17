@@ -18,6 +18,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Jenkins projects can opt into deployment receipts with `services.jenkins.deploymentReceipt`.
+  Use `mimi-seed deploy --local --ci jenkins --platform ios --watch-jenkins pending` to reconnect
+  to a saved queue item or run without submitting another build. An explicit run number also works.
+
+### Fixed
+
+- Deploy waits through long Jenkins queues and temporary status errors. Jobs receive the version
+  commit as `EXPECTED_GIT_SHA`. With receipts enabled, the CLI checks the commit, platform,
+  action and store build number before confirming a deployment.
+
 ### Tool changes
 
 - none
