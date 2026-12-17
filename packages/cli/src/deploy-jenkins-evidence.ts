@@ -50,6 +50,7 @@ const identifier = (value: unknown) => typeof value === "string" && value.trim()
 
 export function checkpoint(item: Pending, status: Status, run: number, upload: Receipt): Pending {
   matchParameters(status, upload, "ios", run);
+  if (upload.accepted !== undefined && upload.accepted !== (upload.action === "uploaded")) throw new Error(J().mismatch);
   if (!["uploaded", "uploading", "prepared", "uncertain"].includes(upload.action) || !item.commit || upload.buildCommit !== item.commit ||
       upload.versionCode !== item.code || !/^\d+\.\d+\.\d+$/.test(upload.version) ||
       (item.run && item.run !== run) || (item.version && item.version !== upload.version)) throw new Error(J().mismatch);

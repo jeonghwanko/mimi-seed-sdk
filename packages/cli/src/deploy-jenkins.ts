@@ -132,7 +132,7 @@ async function verifyIOS(cfg: JenkinsConfig, job: string, saved: Pending | undef
   if (upload) bound = checkpoint(bound, original, run, upload);
   if (recovery) {
     const binding = await evidence(cfg, jobUrl(cfg, job) + "/" + receipt.run, status, "binding-ios", end);
-    if (!binding || binding.action !== "uploaded" ||
+    if (!binding || binding.action !== "uploaded" || !binding.appId || !binding.buildId || !binding.groupId ||
         (upload && upload.action !== "uploaded" && binding.accepted !== true) ||
         (!upload && saved && (p.DEPLOY_REQUEST_ID !== saved.id || p.EXPECTED_GIT_SHA !== saved.commit ||
           p.VERSION_CODE !== String(saved.code) || p.BUILD_TARGET !== "ios" || p.IOS_UPLOAD_TO_TESTFLIGHT !== "true"))) {

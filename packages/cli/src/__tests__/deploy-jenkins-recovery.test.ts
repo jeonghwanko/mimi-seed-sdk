@@ -74,6 +74,19 @@ describe("Jenkins queue and release identity", () => {
     await expect(resumeJenkins(cfg, job, 7, platform, true)).rejects.toThrow();
     expect(saved().read()?.id).toBe(item.id);
   });
+  it.each([{ accepted: false }, { appId: undefined }, { buildId: undefined }])("requires independent binding evidence %j", async patch => {
+    const item = saved().start(params);
+    saved().save({ ...item, ...apple, phase: "uploaded", version: receipt.version, run: 7, queue: "88" });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json(recovery))
+      .mockResolvedValueOnce(Response.json(verified))
+      .mockResolvedValueOnce(Response.json({ ...success, result: "FAILURE" }))
+      .mockResolvedValueOnce(Response.json(upload))
+      .mockResolvedValueOnce(Response.json({ ...upload, ...patch }))
+      .mockResolvedValueOnce(Response.json({ items: [] }))
+      .mockResolvedValueOnce(Response.json({ builds: [] })));
+    await expect(resumeJenkins(cfg, job, 9, platform, true)).rejects.toThrow();
+    expect(saved().read()?.id).toBe(item.id);
+  });
   it.each([true, false])("rejects binding conflict even with a complete saved checkpoint (%s)", async pending => {
     if (pending) {
       const item = saved().start(params);
