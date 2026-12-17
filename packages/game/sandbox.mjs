@@ -14,6 +14,18 @@ function plus(total, grant, count = 1) {
 
 // Only mounted by a separate QA process. The verifier receives opaque store evidence.
 export function sandboxLedger(pool, products, verify, clock = Date.now) {
+  return orderLedger(pool, products, verify, clock, null);
+}
+
+// Only a trusted Node host can select an exact private schema. QA never switches
+// scope based on a header, an environment flag or an incoming store payload.
+export function catalogLedger(pool, products, verify, schema) {
+  if (!/^game_(?!qa_)[a-z0-9_]{1,54}$/.test(schema)) throw Error('Invalid store schema');
+  return orderLedger(pool, products, verify, Date.now, schema);
+}
+
+function orderLedger(pool, products, verify, clock, schema) {
+  const sandbox = schema === null;
   const catalog = new Map(structuredClone(products).map(p => [p.id, p]));
   if (!catalog.size || catalog.size !== products.length || typeof verify !== 'function') throw Error('Invalid QA catalog');
   for (const p of catalog.values()) {
@@ -26,19 +38,19 @@ export function sandboxLedger(pool, products, verify, clock = Date.now) {
         (p.kind === 'non_consumable' && p.limit !== 'account')) throw Error('Invalid QA policy');
     if (p.kind !== 'subscription') {
       validate(p.grant);
-      if (!Object.keys(p.grant).length) throw Error('Empty grant');
+      if (p.limit !== 'active' && !Object.keys(p.grant).length) throw Error('Empty grant');
     }
     if (p.limit === 'active') {
       validate(p.daily);
       validate(p.bonus);
-      if (!Number.isSafeInteger(p.days) || p.days < 1 || !Array.isArray(p.bonusDays) ||
+      if (p.kind !== 'consumable' || !Object.keys(p.daily).length || !Number.isSafeInteger(p.days) || p.days < 1 || !Array.isArray(p.bonusDays) ||
           new Set(p.bonusDays).size !== p.bonusDays.length ||
           p.bonusDays.some(d => !Number.isSafeInteger(d) || d < 1 || d > p.days)) throw Error('Invalid pass');
     }
   }
   async function assertScope(DB) {
     const scope = await DB.prepare('SELECT current_schema AS name, cardinality(current_schemas(false)) AS count').first();
-    if (scope.count !== 1 || !/^game_qa_[a-z0-9_]+$/.test(scope.name)) reject(503);
+    if (sandbox ? scope.count !== 1 || !/^game_qa_[a-z0-9_]+$/.test(scope.name) : scope.name !== schema) reject(503);
   }
   async function run(uid, operation, body) {
     if (!['session','economy','verify','reconcile'].includes(operation)) reject(404);
@@ -49,14 +61,16 @@ export function sandboxLedger(pool, products, verify, clock = Date.now) {
           !body.receipt || /\s/.test(body.receipt) || body.receipt.length > 20000 || Object.keys(body).length !== 3) reject(400);
       // Reject missing sessions before performing network I/O. Recheck ownership
       // under the player lock after verification, without holding it over the network.
+      let owner;
       if (operation === 'verify') {
         await transaction(pool, async DB => {
           await assertScope(DB);
-          if (!await DB.prepare('SELECT uid FROM players WHERE uid=?').bind(uid).first()) reject(401);
+          owner = (await DB.prepare('SELECT customer FROM players WHERE uid=?').bind(uid).first())?.customer;
+          if (!owner) reject(401);
         });
       }
-      proof = await verify(body.platform, product.id, product.kind, body.receipt);
-      if (typeof proof?.customer !== 'string' || !proof.customer || proof.test !== true || proof.platform !== body.platform || proof.sku !== product.id ||
+      proof = await verify(body.platform, product.id, product.kind, body.receipt, owner);
+      if (typeof proof?.customer !== 'string' || !proof.customer || proof.test !== sandbox || proof.platform !== body.platform || proof.sku !== product.id ||
           typeof proof.id !== 'string' || !/^[A-Za-z0-9._-]{1,180}$/.test(proof.id) ||
           typeof proof.revoked !== 'boolean' || !Number.isSafeInteger(proof.bought) ||
           proof.bought < 1 || proof.bought > clock() + 60000 ||
@@ -65,7 +79,8 @@ export function sandboxLedger(pool, products, verify, clock = Date.now) {
     }
     let result;
     await transaction(pool, async DB => {
-      const sql = (query, ...args) => DB.prepare(query).bind(...args);
+      const sql = (query, ...args) => DB.prepare(sandbox ? query :
+        query.replaceAll('sandbox_orders','paid_orders').replaceAll('sandbox_levels','paid_levels')).bind(...args);
       await assertScope(DB);
       // Trusted jobs may replay signed revocations or query Play after a notification.
       // Never derive a player from the notification envelope or expose this via HTTP.
@@ -81,7 +96,7 @@ export function sandboxLedger(pool, products, verify, clock = Date.now) {
       if (!player) reject(401);
       const { customer } = player;
       const now = clock();
-      if (operation === 'session') { result = {sandbox:true,customer}; return; }
+      if (operation === 'session') { result = {sandbox,customer}; return; }
       const level = (await sql('SELECT level FROM sandbox_levels WHERE uid=?',uid).first())?.level ?? 1;
       const env = { DB, PRODUCTS:{} };
       // Completed repeatable consumables do not affect future eligibility or accrual.
@@ -101,7 +116,11 @@ export function sandboxLedger(pool, products, verify, clock = Date.now) {
       };
       if (proof) {
         if (proof.customer !== customer) reject(403);
-        const id = JSON.stringify(['qa',proof.platform,proof.id]);
+        const id = JSON.stringify([sandbox ? 'qa' : 'paid',proof.platform,proof.id]);
+        if (!sandbox) {
+          await sql('SELECT pg_advisory_xact_lock(hashtext(?))',id).run();
+          if (await sql('SELECT id FROM paid_reversals WHERE id=?',id).first()) reject(409);
+        }
         if (operation === 'reconcile' && !proof.revoked && product.kind !== 'subscription') reject();
         const expires = product.kind === 'subscription' ? proof.expires : 0;
         const fresh = await sql('INSERT INTO sandbox_orders(id,uid,sku,bought,expires,revoked,policy) VALUES(?,?,?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING id',
@@ -119,7 +138,7 @@ export function sandboxLedger(pool, products, verify, clock = Date.now) {
         }
         if (!row.revoked && !proof.revoked && expires > Number(row.expires))
           await sql('UPDATE sandbox_orders SET expires=? WHERE id=?',expires,id).run();
-        result = {sandbox:true,customer,productId:product.id,recorded:true,revoked:proof.revoked || row.revoked};
+        result = {sandbox,customer,productId:product.id,recorded:true,revoked:proof.revoked || row.revoked};
       }
       const rows = await orders();
       let adFreeUntil = 0;
@@ -130,7 +149,7 @@ export function sandboxLedger(pool, products, verify, clock = Date.now) {
           continue;
         }
         const days = p.limit === 'active' ? Math.min(p.days,1 + Math.max(0,Math.floor((now-Number(row.bought))/day))) : 1;
-        if (days <= row.days) continue;
+        if (days <= row.days || Number(row.bought) > now) continue;
         const delta = row.days ? {} : {...p.grant};
         if (p.limit === 'active') {
           plus(delta,p.daily,days-row.days);
@@ -142,9 +161,18 @@ export function sandboxLedger(pool, products, verify, clock = Date.now) {
         plus(granted,delta);
         await sql('UPDATE sandbox_orders SET days=?,granted=? WHERE id=?',days,JSON.stringify(granted),row.id).run();
       }
-      if (!proof) result = {sandbox:true,customer,adFreeUntil,adFree:adFreeUntil>now,
-        assets:(await economy(env,uid)).assets,
-        available:[...catalog.values()].filter(p=>eligible(p,rows,now)).map(p=>p.id)};
+      if (!proof) {
+        const wallet = await economy(env,uid);
+        const available = [...catalog.values()].filter(p=>eligible(p,rows,now)).map(p=>p.id);
+        result = {sandbox,customer,adFreeUntil,adFree:adFreeUntil>now,assets:wallet.assets,available};
+        if (!sandbox) {
+          result = {...wallet,...result,purchases:[...catalog.values()].map(p=>({
+            ...p, productId:p.id, enabled:true, eligible:available.includes(p.id),
+            rewards:p.kind === 'subscription' ? {ad_free:1} : p.grant,
+            limit:p.kind === 'subscription' ? 'active' : p.limit
+          }))};
+        }
+      }
     });
     return result;
   }

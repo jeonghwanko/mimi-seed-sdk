@@ -34,7 +34,12 @@ for (const cfg of JSON.parse(secret('games'))) {
   connections.set(id,pool);
   games.set(id,{ DB:postgres(pool), APP_ID:id, SUPABASE_URL:'https://' + project + '.supabase.co',
     DAILY:cfg.daily ?? [], COUPONS:cfg.coupons ?? {}, PRODUCTS:{}, OFFERS:[], ONESUB_ORIGIN:'' });
-  if (!operator && cfg.billing?.enabled===true) games.set(id,
-    configureSales(games.get(id),cfg.billing,secret('tenant-'+id)));
+  if (!operator && cfg.billing?.enabled===true) {
+    const key = secret('tenant-'+id);
+    if (cfg.billing.catalogVersion === 1) {
+      const {configureCatalog} = await import('./store.mjs');
+      games.set(id,configureCatalog(games.get(id),pool,{...cfg.billing,schema},key));
+    } else games.set(id,configureSales(games.get(id),cfg.billing,key));
+  }
 }
 if (!games.size) throw Error('Missing game');
