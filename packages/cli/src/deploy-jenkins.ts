@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { archived, checkpoint, replay, matchesUpload, matchParameters, parameters, type Status } from "./deploy-jenkins-evidence.js";
 import { journal, J, describeReceipt, type Pending, type Receipt } from "./deploy-jenkins-state.js";
 import kleur from "kleur";
@@ -99,40 +100,54 @@ export function checkPending(cfg: JenkinsConfig, job: string, platform: string) 
 }
 
 async function evidence(cfg: JenkinsConfig, url: string, status: Status, name: string, end: number) {
-  return await get<Receipt>(cfg, url + "/artifact/" + name + ".json", end, true) ?? archived(status, name);
+  const file = await get<Receipt>(cfg, url + "/artifact/" + name + ".json", end, true);
+  const copy = archived(status, name);
+  if (file && copy && !isDeepStrictEqual(file, copy)) throw new Error(J().mismatch);
+  return file ?? copy;
 }
 
-// A recovery may be watched before the failed upload. Only the original
-// request and its durable Apple binding can release that reservation.
-async function reconcile(cfg: JenkinsConfig, job: string, saved: Pending, receipt: Receipt, status: Status, end: number) {
+// Direct watches and pending recovery use the same independent evidence.
+// A successful group check alone cannot prove who uploaded the binary.
+async function verifyIOS(cfg: JenkinsConfig, job: string, saved: Pending | undefined, receipt: Receipt, status: Status, end: number) {
   const run = receipt.uploadRun;
-  if (!run || !Number.isSafeInteger(run) || run < 1 || run >= receipt.run ||
-      (saved.run && saved.run !== run) || !["uploaded", "submitted"].includes(saved.phase ?? "")) {
+  const recovery = receipt.action !== "publish";
+  if (!run || !Number.isSafeInteger(run) || run < 1 || !receipt.buildCommit ||
+      (recovery ? run >= receipt.run : run !== receipt.run) ||
+      (saved?.run && saved.run !== run) ||
+      (recovery && saved && !["uploaded", "submitted", "uncertain"].includes(saved.phase ?? ""))) {
     throw new Error(J().mismatch);
   }
-  let bound = saved;
-  if (!saved.buildId || !saved.appId || !saved.groupId || saved.phase !== "uploaded") {
-    const url = jobUrl(cfg, job) + "/" + run;
-    const original = await get<Status>(cfg, url + "/api/json", end);
-    if (!original || original.number !== run || original.building !== false || replay(original) ||
-        !["FAILURE", "ABORTED", "UNSTABLE"].includes(original.result ?? "") ||
-        (saved.queue && String(original.queueId) !== saved.queue) ||
-        original.description?.split("\n").includes("ios-upload=not-started")) throw new Error(J().mismatch);
-    const p = parameters(original);
-    if ((p.DEPLOY_REQUEST_ID || (!saved.queue && !saved.run)) && p.DEPLOY_REQUEST_ID !== saved.id) throw new Error(J().mismatch);
-    const upload = await evidence(cfg, url, original, "upload-ios", end);
-    if (upload) bound = checkpoint(saved, original, run, upload);
-    else if (p.DEPLOY_REQUEST_ID !== saved.id || p.EXPECTED_GIT_SHA !== saved.commit ||
-        p.VERSION_CODE !== String(saved.code) || p.BUILD_TARGET !== "ios" || p.IOS_UPLOAD_TO_TESTFLIGHT !== "true") {
+  const url = jobUrl(cfg, job) + "/" + run;
+  const original = recovery ? await get<Status>(cfg, url + "/api/json", end) : status;
+  if (!original || original.number !== run || original.building !== false || replay(original) ||
+      (recovery && !["FAILURE", "ABORTED", "UNSTABLE", "SUCCESS"].includes(original.result ?? "")) ||
+      (saved?.queue && String(original.queueId) !== saved.queue) ||
+      original.description?.split("\n").includes("ios-upload=not-started")) throw new Error(J().mismatch);
+  const p = parameters(original);
+  if (saved && (p.DEPLOY_REQUEST_ID || (!saved.queue && !saved.run)) && p.DEPLOY_REQUEST_ID !== saved.id) {
+    throw new Error(J().mismatch);
+  }
+  let bound: Pending = saved ?? { id: "", code: receipt.versionCode, commit: receipt.buildCommit };
+  const upload = await evidence(cfg, url, original, "upload-ios", end);
+  if (upload) bound = checkpoint(bound, original, run, upload);
+  if (recovery) {
+    const binding = await evidence(cfg, jobUrl(cfg, job) + "/" + receipt.run, status, "binding-ios", end);
+    if (!binding || binding.action !== "uploaded" || !binding.appId || !binding.buildId || !binding.groupId ||
+        (upload && upload.action !== "uploaded" && binding.accepted !== true) ||
+        (!upload && saved && (p.DEPLOY_REQUEST_ID !== saved.id || p.EXPECTED_GIT_SHA !== saved.commit ||
+          p.VERSION_CODE !== String(saved.code) || p.BUILD_TARGET !== "ios" || p.IOS_UPLOAD_TO_TESTFLIGHT !== "true"))) {
       throw new Error(J().mismatch);
     }
-    if (!bound.buildId || !bound.appId || !bound.groupId || bound.phase !== "uploaded") {
-      const binding = await evidence(cfg, jobUrl(cfg, job) + "/" + receipt.run, status, "binding-ios", end);
-      if (!binding || binding.action !== "uploaded") throw new Error(J().mismatch);
-      bound = checkpoint(bound, original, run, binding);
-    }
-  }
+    bound = checkpoint(bound, original, run, binding);
+  } else if (upload?.action !== "uploaded") throw new Error(J().mismatch);
   if (!matchesUpload(bound, receipt)) throw new Error(J().mismatch);
+}
+
+async function releaseStopped(cfg: JenkinsConfig, job: string, platform: string, item: Pending, end?: number) {
+  const { builds, waiting } = await lookup(cfg, job, item.id, end);
+  if (waiting.length || builds.some(run => run.building !== false)) throw new Error(J().active);
+  if (end && Date.now() >= end) throw new Retryable();
+  journal(cfg, job, platform).finish(item);
 }
 
 export async function watchJenkinsBuild(
@@ -170,17 +185,12 @@ export async function watchJenkinsBuild(
           if (!receipt) throw new Error(J().mismatch);
           matchParameters(status, receipt, platform, run);
           const message = describeReceipt(receipt, platform, run, expected);
-          const recovering = ["verify", "assign"].includes(receipt.action);
-          if (!expected && saved && recovering) {
-            await reconcile(cfg, job, saved, receipt, status, end);
-          } else if (expected && platform === "ios" && receipt.uploadRun !== undefined) {
-            const upload = await artifact("upload-ios");
-            if (!upload || upload.action !== "uploaded" || !matchesUpload(checkpoint(expected, status, run, upload), receipt)) {
-              throw new Error(J().mismatch);
-            }
+          if (platform === "ios" && receipt.action !== "build") {
+            await verifyIOS(cfg, job, expected ?? (recovery ? saved : undefined), receipt, status, end);
           }
           if (Date.now() < end) {
-            if (!item && saved && (expected || recovering)) journal(cfg, job, platform).finish(saved);
+            const matching = expected ?? (recovery ? saved : undefined);
+            if (matching) await releaseStopped(cfg, job, platform, matching, end);
             log(kleur.green(message));
           }
         } else if (expected && platform === "ios") {
@@ -194,6 +204,7 @@ export async function watchJenkinsBuild(
           // Only a positive pre-upload marker authorizes automatic release.
           if (!status.description?.split("\n").includes("ios-upload=not-started")) throw new Error(J().mismatch);
         }
+        if (result !== "SUCCESS" && expected) await releaseStopped(cfg, job, platform, expected, end);
       }
       return result;
     });
@@ -205,8 +216,8 @@ export async function watchJenkinsBuild(
   }
 }
 
-async function lookup(cfg: JenkinsConfig, job: string, id: string) {
-  const end = Date.now() + 60_000;
+async function lookup(cfg: JenkinsConfig, job: string, id: string, deadline = Infinity) {
+  const end = Math.min(deadline, Date.now() + 60_000);
   const fields = "actions[parameters[name,value],causes[_class]]";
   const queue = await get<{ items: (Status & { id: number })[] }>(cfg,
     jenkinsBase(cfg.url) + "/queue/api/json?tree=items[id," + fields + "]", end);
@@ -259,7 +270,7 @@ export async function resumeJenkins(cfg: JenkinsConfig, job: string, id: number 
   }
   if (!run && saved?.queue) {
     try { run = await waitForNumber(cfg, job, saved.queue); }
-    catch (err) { if (err instanceof Cancelled) store.finish(saved); throw err; }
+    catch (err) { if (err instanceof Cancelled) await releaseStopped(cfg, job, platform, saved); throw err; }
   }
   if (!run || !Number.isSafeInteger(run) || run < 1) throw new Error(J().missing);
   const item = saved && (id === "pending" || saved.run === run) ? saved : undefined;
@@ -267,9 +278,8 @@ export async function resumeJenkins(cfg: JenkinsConfig, job: string, id: number 
     item.run = run;
     store.save(item);
   }
-  if (saved?.phase === "uploaded" && item) throw new Error(J().partial(saved.version!, saved.code));
+  if ((saved?.phase === "uploaded" || saved?.phase === "uncertain") && item) throw new Error(J().partial(saved.version!, saved.code));
   const result = await watchJenkinsBuild(cfg, job, run, platform, strict, item, saved);
-  if (item && (item.queue || item.run || result === "SUCCESS")) store.finish(item);
   if (result !== "SUCCESS") throw new Error(M().buildFailed(result));
   if (!strict) log(kleur.green(J().status(run)));
 }
@@ -297,7 +307,6 @@ export async function runJenkinsBuild(
     log(M().buildStarted(buildNumber));
     await onStarted(buildNumber);
     const result = await watchJenkinsBuild(cfg, job, buildNumber, platform, strict, item);
-    if (item) store.finish(item);
     if (result !== "SUCCESS") {
       log(kleur.dim(M().jenkinsLink(`${jobUrl(cfg, job)}/${buildNumber}/`)));
       return { ok: false, message: M().buildFailed(result) };
@@ -306,7 +315,8 @@ export async function runJenkinsBuild(
     return { ok: true, buildNumber };
   } catch (err) {
     if (item) {
-      if (err instanceof Cancelled || err instanceof Rejected) store.finish(item);
+      if (err instanceof Cancelled) await releaseStopped(cfg, job, platform, item);
+      else if (err instanceof Rejected) store.finish(item);
       else log(kleur.yellow(J().pending(platform, store.file) + " / " + item.id));
     }
     throw err;

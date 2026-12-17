@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, linkSync, readFileSync, unlinkSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, unlinkSync } from "node:fs";
 import { writeJsonAtomic } from "#core/atomic-write.js";
 import os from "node:os";
 import { join } from "node:path";
@@ -10,7 +10,7 @@ import type { JenkinsConfig } from "./jenkins-config.js";
 export const J = catalog({
   pending: (platform: string, file: string) => `미확인 Jenkins 요청이 있습니다. mimi-seed deploy --local --ci jenkins --platform ${platform} --watch-jenkins pending (기록: ${file})`,
   unavailable: "Jenkins 조회 오류가 5분간 계속됐습니다. 실행 상태를 다시 확인하세요.",
-  partial: (version: string, code: number) => `업로드 후 확인 대기 중입니다. 새 빌드 대신 Jenkins ios-assign에서 IOS_VERSION=${version}, VERSION_CODE=${code}로 확인하고, 배정이 필요하면 UPLOAD를 켜세요. 완료 후 --watch-jenkins <복구 실행 번호>로 확인하세요.`,
+  partial: (version: string, code: number) => `업로드 또는 배정 결과를 확인해야 합니다. 새 빌드 대신 Jenkins ios-assign에서 IOS_VERSION=${version}, VERSION_CODE=${code}로 확인하고, 배정이 필요하면 UPLOAD를 켜세요. 완료 후 --watch-jenkins <복구 실행 번호>로 확인하세요.`,
   active: "진행 중이거나 요청 ID가 다릅니다. 실행 상태를 확인하세요.",
   cleared: "로컬 대기 기록만 보관 처리했습니다. Jenkins 실행은 변경되지 않았습니다.",
   missing: "재개할 Jenkins 실행 번호나 대기열 ID가 없습니다. Jenkins에서 요청 접수 여부를 확인하세요.",
@@ -22,7 +22,7 @@ export const J = catalog({
 }, {
   pending: (platform: string, file: string) => `Unresolved Jenkins request. mimi-seed deploy --local --ci jenkins --platform ${platform} --watch-jenkins pending (record: ${file})`,
   unavailable: "Jenkins unavailable for five minutes. Recheck the existing run.",
-  partial: (version: string, code: number) => `Upload pending confirmation. Use ios-assign in Jenkins with IOS_VERSION=${version}, VERSION_CODE=${code}. Enable UPLOAD only to assign. Then use --watch-jenkins <recovery run>.`,
+  partial: (version: string, code: number) => `Upload or assignment pending confirmation. Use ios-assign in Jenkins with IOS_VERSION=${version}, VERSION_CODE=${code}. Enable UPLOAD only to assign. Then use --watch-jenkins <recovery run>.`,
   active: "Request still active or ID mismatch. Check the current run.",
   cleared: "Archived the local pending record. Jenkins is unchanged.",
   missing: "No saved run or queue ID. Check Jenkins for acceptance before retrying.",
@@ -36,10 +36,11 @@ export const J = catalog({
 export interface Pending {
   id: string;
   owner?: number;
+  repository?: string;
   platform?: string;
   appId?: string;
   groupId?: string;
-  phase?: "reserved" | "prepared" | "submitted" | "uploaded";
+  phase?: "reserved" | "prepared" | "submitted" | "uploaded" | "uncertain";
   version?: string;
   buildId?: string;
   code: number;
@@ -48,16 +49,69 @@ export interface Pending {
   run?: number;
 }
 
+// Publish a non-empty directory atomically. Its unique child prevents a
+// delayed owner (or stale-lock cleaner) from removing a successor's lock.
+// No Git, HTTP or callbacks outside this module run inside the guard.
+function locked<T>(dir: string, operation: () => T): T {
+  const gate = join(dir, ".journal-lock");
+  const token = process.pid + "-" + randomUUID();
+  const staging = join(dir, "." + token);
+  mkdirSync(join(staging, token), { recursive: true, mode: 0o700 });
+  function discard(path: string, owner: string) {
+    for (const part of [join(path, owner), path]) {
+      try { rmdirSync(part); }
+      catch (error) {
+        if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+      }
+    }
+  }
+  let held = false;
+  try {
+    for (let attempt = 0; attempt < 100; attempt++) {
+      try { renameSync(staging, gate); held = true; break; }
+      catch (error) {
+        if (!["EEXIST", "ENOTEMPTY", "EPERM", "EACCES"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+      }
+      let owners: string[];
+      try { owners = readdirSync(gate); }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+        throw error;
+      }
+      if (!owners.length) {
+        try { rmdirSync(gate); }
+        catch (error) {
+          if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+        }
+        continue;
+      }
+      const owner = owners[0];
+      if (owners.length !== 1 || !/^[1-9]\d*-[a-f0-9-]{36}$/.test(owner)) throw new Error(J().mismatch);
+      const pid = Number(owner.split("-")[0]);
+      if (pid === process.pid) throw new Error(J().active);
+      try { process.kill(pid, 0); }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+        discard(gate, owner);
+        continue;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+    if (!held) throw new Error(J().active);
+    return operation();
+  } finally { discard(held ? gate : staging, token); }
+}
+
 export function journal(cfg: JenkinsConfig, job: string, platform: string) {
   const dir = join(os.homedir(), ".mimi-seed", "jenkins-runs");
   const path = (scope: string) => join(dir, createHash("sha256")
     .update(JSON.stringify([jenkinsBase(cfg.url), job, scope])).digest("hex") + ".json");
   // Old per-platform requests remain resumable. New callers compete for one
-  // atomic link, including callers from another checkout of the same project.
+  // shared slot, including callers from another checkout of the same project.
   const shared = path("shared-release");
   const legacy = path(platform);
   const other = platform === "ios" ? "android" : "ios";
-  const file = existsSync(legacy) ? legacy : shared;
+  const current = () => existsSync(legacy) ? legacy : shared;
   function assertAvailable() {
     for (const scope of [platform, other]) {
       if (existsSync(path(scope))) throw new Error(J().pending(scope, path(scope)));
@@ -68,6 +122,7 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string) {
     }
   }
   function read(): Pending | undefined {
+    const file = current();
     if (!existsSync(file)) return;
     const item = JSON.parse(readFileSync(file, "utf8")) as Pending;
     if (item.platform && item.platform !== platform) throw new Error(J().pending(item.platform, file));
@@ -76,22 +131,29 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string) {
         (item.run !== undefined && (!Number.isSafeInteger(item.run) || item.run < 1))) throw new Error(J().mismatch);
     return item;
   }
+  const options = { mode: 0o600, dirMode: 0o700 };
   function claim(item: Pending) {
-    assertAvailable();
-    item.platform = platform;
-    const tmp = shared + "." + item.id;
-    writeJsonAtomic(tmp, item, { mode: 0o600, dirMode: 0o700 });
-    try { linkSync(tmp, shared); }
-    catch (cause) {
-      if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause;
-      throw new Error(J().pending(platform, file), { cause });
-    } finally { unlinkSync(tmp); }
-    return item;
+    return locked(dir, () => {
+      assertAvailable();
+      if (item.repository) {
+        for (const name of readdirSync(dir)) {
+          if (!/^[a-f0-9]{64}[.]json$/.test(name)) continue;
+          const path = join(dir, name);
+          const pending = JSON.parse(readFileSync(path, "utf8")) as Pending;
+          if (pending.repository === item.repository) throw new Error(J().pending(pending.platform ?? platform, path));
+        }
+      }
+      item.platform = platform;
+      writeJsonAtomic(shared, item, options);
+      return item;
+    });
   }
   return {
-    file, read, assertAvailable,
-    reserve(): Pending {
-      return claim({ id: randomUUID(), code: 0, owner: process.pid, phase: "reserved" });
+    get file() { return current(); },
+    read: () => locked(dir, read),
+    assertAvailable: () => locked(dir, assertAvailable),
+    reserve(repository?: string): Pending {
+      return claim({ id: randomUUID(), code: 0, owner: process.pid, phase: "reserved", repository });
     },
     start(params: Record<string, string>): Pending {
       const code = Number(params.VERSION_CODE);
@@ -99,16 +161,25 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string) {
       return claim({ id: randomUUID(), code, commit: params.EXPECTED_GIT_SHA, owner: process.pid });
     },
     archive(item: Pending) {
-      if (read()?.id !== item.id) throw new Error(J().mismatch);
-      writeJsonAtomic(file + "." + item.id + ".resolved", item, { mode: 0o600, dirMode: 0o700 });
-      this.finish(item);
+      locked(dir, () => {
+        const stored = read();
+        if (stored?.id !== item.id) throw new Error(J().mismatch);
+        writeJsonAtomic(current() + "." + item.id + ".resolved", stored, options);
+        unlinkSync(current());
+      });
     },
     save(item: Pending) {
-      if (read()?.id !== item.id) throw new Error(J().mismatch);
-      writeJsonAtomic(file, item, { mode: 0o600, dirMode: 0o700 });
+      locked(dir, () => {
+        const stored = read();
+        if (stored?.id !== item.id || (stored.phase === "uploaded" && item.phase !== "uploaded") ||
+            (stored.run && item.run !== stored.run) || (stored.queue && item.queue !== stored.queue)) throw new Error(J().mismatch);
+        writeJsonAtomic(current(), { ...stored, ...item, repository: stored.repository }, options);
+      });
     },
     finish(item: Pending) {
-      if (read()?.id === item.id) unlinkSync(file);
+      locked(dir, () => {
+        if (read()?.id === item.id) unlinkSync(current());
+      });
     },
   };
 }
@@ -122,6 +193,7 @@ export interface Receipt {
   buildCommit?: string | null;
   verificationCommit?: string;
   uploadRun?: number;
+  accepted?: boolean;
   appId?: string;
   buildId?: string;
   groupId?: string;
@@ -143,7 +215,9 @@ export function describeReceipt(data: Receipt, platform: string, run: number, ex
       (source != null && !/^[a-f0-9]{40}$/.test(source)) ||
       (!recovery && source !== revision) ||
       !(platform === "ios" ? ["publish", "assign", "verify", "build"] : ["publish", "build"]).includes(data.action) ||
-      (platform === "ios" && data.action !== "build" && data.internalBuildState !== "IN_BETA_TESTING") ||
+      (platform === "ios" && data.action !== "build" && (data.internalBuildState !== "IN_BETA_TESTING" ||
+        !Number.isSafeInteger(data.uploadRun) || !data.uploadRun || data.uploadRun < 1 || !data.buildCommit ||
+        [data.appId, data.buildId, data.groupId].some(id => typeof id !== "string" || !id.trim() || id.trim() !== id))) ||
       (expected && (data.action !== "publish" || data.versionCode !== expected.code ||
         (expected.commit !== undefined && source !== expected.commit)))) throw new Error(J().mismatch);
   return J().verified(data.action, platform, data.version, data.versionCode, recovery ? `build=${source ?? "?"} / verification=${revision}` : revision);
