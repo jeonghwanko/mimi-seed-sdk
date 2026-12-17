@@ -199,6 +199,16 @@ CI build (ci-providers.ts)  →  check (readiness)  →  notes (git → AI)  →
   when the CLI pushes a version commit. Missing or mismatched evidence fails closed.
   To pin the marketing version alongside a Git build number, set `release.appVersion.ios`
   (or `android`) to the key containing x.y.z in the same JSON file as `release.versionCode.file`.
+  Use canonical decimal components without leading zeros. Optionally set `release.storeId.ios`
+  to the App Store app ID as a string. Release assets must match the app version and configured store.
+  Run `deploy --local --ci jenkins --platform ios --dry-run`, inspect the plan, then repeat
+  with `--plan-id <planId> --yes` in place of `--dry-run`. The digest binds the repository,
+  source commit, platform, ref, version, number, destination, job and reporting mode. A changed
+  remote requires another preview. Declare DEPLOY_PLAN_ID and EXPECTED_APP_VERSION as Jenkins
+  strings, plus EXPECTED_STORE_ID when configured. Copy the digest to planId in upload and
+  deployment receipts. Watch and clear resolve the original reserved job on the same controller.
+  For recovery after retention, `deploy --local --ci jenkins --platform ios --jenkins-reservation`
+  reports only a strict pending run in this repository. Compare its identity before mutation.
   The dry run shows appVersion and EXPECTED_APP_VERSION. Declare that string parameter in Jenkins,
   verify it against the checkout before upload, and use the same version in receipts. Commit the
   manifest and version file first. An app version can have multiple builds.

@@ -32,6 +32,16 @@ describe("Jenkins retained evidence and journal isolation", () => {
     vi.unstubAllGlobals();
     rmSync(dir, { recursive: true, force: true });
   });
+  it("keeps the original release job across manifest changes without switching controllers", () => {
+    const pin = { planId: "a".repeat(64), sourceCommit: sha, version: "1.2.3", appId: "123" };
+    const owner = slot().reserve("repo/main", true, pin);
+    const renamed = journal(cfg, "renamed", "ios");
+    expect(renamed.originalJob("repo/main")).toBe(job);
+    expect(() => journal({ ...cfg, url: "https://other.example" }, "renamed", "ios").originalJob("repo/main")).toThrow();
+    expect(() => slot().save({ ...owner, planId: "b".repeat(64) })).toThrow();
+    slot().finish(owner);
+    expect(renamed.originalJob("repo/main")).toBe("renamed");
+  });
   it("isolates a damaged journal while protecting the job and its other platform job", () => {
     slot().reserve("repo/main");
     writeFileSync(slot().file, "{");

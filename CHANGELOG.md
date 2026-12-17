@@ -20,6 +20,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Pin versioned Jenkins deployments to an approved Git revision, app version, build number and destination. Preserve the original job and request identity for recovery.
+
 - Jenkins deploy pins the configured app version, keeps pending requests across reporting changes
   and reconciles original and Replay evidence before releasing a reservation.
 

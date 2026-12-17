@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyVersionBump, planVersionBump, resolveVersionBump, writeVersion } from '../deploy-version.js';
+import { guardManifest, planIdentity, applyVersionBump, planVersionBump, resolveVersionBump, writeVersion } from '../deploy-version.js';
 
 let root: string;
 let remote: string;
@@ -71,6 +71,35 @@ describe('release.versionCode 매니페스트', () => {
     fs.symlinkSync(path.join(root, 'outside.json'), path.join(repo, 'link.json'));
     write({ release: { versionCode: { file: 'link.json', android: 'androidVersionCode' } } });
     expect(() => resolveVersionBump('android', repo)).toThrow();
+  });
+  it('rejects misspelled platform keys, noncanonical versions and removal of tracked settings', () => {
+    const versionCode = { file: 'build-version.json', ios: 'iosBuildNumber' };
+    write({ release: { versionCode, appVersion: { iOS: 'marketing' } } });
+    expect(() => resolveVersionBump('ios', repo)).toThrow();
+    write({ release: { versionCode, appVersion: { ios: 'marketing' } } });
+    fs.writeFileSync(versionFile(), JSON.stringify({ ...readVersion(), marketing: '01.2.3' }));
+    expect(() => resolveVersionBump('ios', repo)).toThrow();
+    write({ services: { jenkins: { jobIos: 'other' } } });
+    expect(() => guardManifest(repo)).toThrow();
+    run(repo, 'rm', '-f', '.mimi-seed.json');
+    expect(() => guardManifest(repo)).toThrow();
+  });
+  it('pins release, destination, revision and code before modifying Git', () => {
+    const target = { platform: 'ios', ref: 'main', controller: 'https://example.org', job: 'mobile', strict: true };
+    const bump = { ...planVersionBump(resolveVersionBump('ios', repo)!), appVersion: '1.2.3', storeId: '123' };
+    expect(() => planIdentity(bump, { ...target, release: '1.2.4' })).toThrow();
+    expect(() => planIdentity(bump, { ...target, assetsTarget: '124' })).toThrow();
+    const plan = planIdentity(bump, target);
+    expect(plan.planId).not.toBe(planIdentity(bump, { ...target, job: 'other' }).planId);
+    expect(plan.planId).not.toBe(planIdentity({ ...bump, next: 9 }, target).planId);
+    const opts = { platform: 'ios' as const, ref: 'main', sourceCommit: plan.sourceCommit, approvedCode: 8 };
+    expect(() => applyVersionBump(bump, { ...opts, approvedCode: 9 })).toThrow();
+    fs.writeFileSync(path.join(other, 'note'), 'new revision');
+    commitAll(other, 'change remote');
+    run(other, 'push', 'origin', 'main');
+    expect(() => applyVersionBump(bump, opts)).toThrow();
+    expect(run(repo, 'rev-parse', 'HEAD')).toBe(plan.sourceCommit);
+    expect(readVersion().iosBuildNumber).toBe(7);
   });
   it('pins the app version and rejects an uncommitted release target', () => {
     const manifest = { release: { versionCode: { file: 'build-version.json', ios: 'iosBuildNumber' }, appVersion: { ios: 'iosVersion' } } };
