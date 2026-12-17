@@ -72,6 +72,18 @@ describe('release.versionCode 매니페스트', () => {
     write({ release: { versionCode: { file: 'link.json', android: 'androidVersionCode' } } });
     expect(() => resolveVersionBump('android', repo)).toThrow();
   });
+  it('pins the app version and rejects an uncommitted release target', () => {
+    const manifest = { release: { versionCode: { file: 'build-version.json', ios: 'iosBuildNumber' }, appVersion: { ios: 'iosVersion' } } };
+    write(manifest);
+    fs.writeFileSync(versionFile(), JSON.stringify({ ...readVersion(), iosVersion: '1.0.2' }));
+    commitAll(repo, 'pin version');
+    run(repo, 'push', 'origin', 'main');
+    const plan = resolveVersionBump('ios', repo)!;
+    expect(planVersionBump(plan)).toMatchObject({ appVersion: '1.0.2', next: 8 });
+    write({ ...manifest, services: { jenkins: { jobIos: 'local-only' } } });
+    expect(() => applyVersionBump(plan, { platform: 'ios', ref: 'main' })).toThrow(/mimi-seed/);
+    expect(readVersion().iosBuildNumber).toBe(7);
+  });
   it('계획은 현재 값과 다음 값을 보여주고 파일을 바꾸지 않는다', () => {
     expect(planVersionBump(config())).toMatchObject({ current: 41, next: 42 });
     expect(planVersionBump(config(), 50)).toMatchObject({ current: 41, next: 50 });

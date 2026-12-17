@@ -197,8 +197,15 @@ CI build (ci-providers.ts)  →  check (readiness)  →  notes (git → AI)  →
   `action` (publish, build, assign or verify) and, for iOS distribution, `internalBuildState: IN_BETA_TESTING`.
   Deploy requires publish for the requested commit and version code. Jobs must check `EXPECTED_GIT_SHA`
   when the CLI pushes a version commit. Missing or mismatched evidence fails closed.
+  To pin the marketing version alongside a Git build number, set `release.appVersion.ios`
+  (or `android`) to the key containing x.y.z in the same JSON file as `release.versionCode.file`.
+  The dry run shows appVersion and EXPECTED_APP_VERSION. Declare that string parameter in Jenkins,
+  verify it against the checkout before upload, and use the same version in receipts. Commit the
+  manifest and version file first. An app version can have multiple builds.
   The CLI reserves one pending request per controller/job across both platforms under `~/.mimi-seed/jenkins-runs`.
   Jobs that bump a Git version also share a reservation for the same origin and branch in that home.
+  Reservation is independent of deploymentReceipt. A pending request keeps its original reporting
+  mode even if the manifest changes. A status-only job cannot override a strict reservation.
   A short process lock protects journal reads, updates and removal. Automatic and explicit releases
   both check for queued or running copies, including Replay. Automatic release also requires evidence
   that stopped iOS copies never sent an upload. Investigate ambiguous copies before manual archival.
@@ -215,6 +222,9 @@ CI build (ci-providers.ts)  →  check (readiness)  →  notes (git → AI)  →
 - The CLI reserves the release before pushing a version. Define `DEPLOY_REQUEST_ID` as a Jenkins
   string parameter to recover lost queue responses. For iOS, archive `upload-ios.json` with action `prepared`
   before invoking the uploader and switch to `uploading` at the send boundary. Include run, platform, version, versionCode, buildCommit, appId and groupId.
+  A failed run can already have emitted a receipt. Recovery checks it regardless of the final result.
+  Only an explicit HTTP 404 can select the pruned-run fallback. Pre-request-ID evidence without
+  acceptance is limited to read-only verification of an already identified legacy upload.
   Include the original DEPLOY_REQUEST_ID as requestId and set accepted to false until acceptance.
   Use not-started only for definitive failures before sending. Update to uploaded with accepted set
   to true after acceptance and append buildId when the store resolves it, even if assignment fails.

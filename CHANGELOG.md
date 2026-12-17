@@ -20,6 +20,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Jenkins deploy pins the configured app version, keeps pending requests across reporting changes
+  and reconciles original and Replay evidence before releasing a reservation.
+
 - Jenkins deploy rechecks the synchronized release plan, rejects stale journal writes and checks
   stopped Replay uploads and original receipts before releasing an iOS reservation.
 

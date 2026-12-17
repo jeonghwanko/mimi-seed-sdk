@@ -24,8 +24,11 @@ import { cmdDeploy, parseArgs } from '../deploy.js';
 import { jenkinsBuildParameters } from '../jenkins-project.js';
 
 describe('배포 안전 경계', () => {
+  let home: string;
   beforeEach(() => {
     vi.resetAllMocks();
+    home = fs.mkdtempSync(path.join(os.tmpdir(), 'jenkins-home-'));
+    vi.spyOn(os, 'homedir').mockReturnValue(home);
     vi.useFakeTimers();
     vi.spyOn(process.stdout, 'write').mockReturnValue(true);
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
@@ -41,7 +44,7 @@ describe('배포 안전 경계', () => {
     mocks.project.mockReturnValue({ job: 'team/mobile', source: '.mimi-seed.json' });
     mocks.ci.mockReturnValue({ provider: 'github', owner: 'example', repo: 'app' });
   });
-  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  afterEach(() => { fs.rmSync(home, { recursive: true, force: true }); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
   it.each(['jenkins', 'github', 'gitlab'])('dry-run은 %s 빌드·인증·설정·서버를 호출하지 않는다', async ci => {
     await cmdDeploy(['--dry-run', '--ci', ci, '--app', 'example-app', '--version-code', '900']);
@@ -287,6 +290,7 @@ describe('배포가 git에서 빌드 번호를 올린다', () => {
     vi.useFakeTimers();
     vi.spyOn(process.stdout, 'write').mockReturnValue(true);
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'mimi-deploy-bump-'));
+    vi.spyOn(os, 'homedir').mockReturnValue(root);
     const globalConfig = path.join(root, 'gitconfig');
     fs.writeFileSync(globalConfig, '[user]\n\tname = Example\n\temail = dev@example.com\n[init]\n\tdefaultBranch = main\n');
     vi.stubEnv('GIT_CONFIG_GLOBAL', globalConfig);

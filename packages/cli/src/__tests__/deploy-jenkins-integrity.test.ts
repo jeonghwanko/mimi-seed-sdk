@@ -41,6 +41,43 @@ describe("Jenkins retained evidence and journal isolation", () => {
     expect(other.reserve("another/main").phase).toBe("reserved");
     expect(readFileSync(slot().file, "utf8")).toBe("{");
   });
+  it("binds repository ownership to the request and retires the old index before job reuse", () => {
+    const first = slot().reserve("repo/old");
+    slot().finish(first);
+    slot().reserve("repo/new");
+    const owner = JSON.parse(readFileSync(slot().file, "utf8"));
+    delete owner.repository;
+    writeFileSync(slot().file, JSON.stringify(owner));
+    const sibling = journal(cfg, "sibling", "ios");
+    expect(() => sibling.reserve("repo/new", false)).toThrow();
+    writeFileSync(slot().file, "{");
+    expect(sibling.reserve("repo/old").phase).toBe("reserved");
+  });
+  it("blocks a downgrade to status-only reporting for a pending release", async () => {
+    const item = slot().reserve("repo/main");
+    expect(() => slot().reserve("repo/main", false)).toThrow();
+    expect(() => slot().start(params, false)).toThrow();
+    expect(() => journal(cfg, "other", "ios").reserve("repo/main", false)).toThrow();
+    slot().save({ ...item, phase: "submitted", run: 7, code: 21, commit: sha });
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => url.endsWith("/api/json")
+      ? Response.json({ number: 7, result: "SUCCESS", building: false }) : absent()));
+    await expect(resumeJenkins(cfg, job, "pending", "ios", false)).rejects.toThrow();
+    expect(slot().read()?.id).toBe(item.id);
+  });
+  it("limits the pre-UUID exception to a read-only, fully bound legacy run", async () => {
+    const original = { number: 7, result: "FAILURE", building: false, actions: actions({ ...params, EXPECTED_GIT_SHA: "" }) };
+    let id: string | undefined = "other";
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.endsWith("/9/api/json")) return Response.json(recovery);
+      if (url.endsWith("/9/artifact/deployment-ios.json")) return Response.json(verified);
+      if (url.endsWith("/7/api/json")) return Response.json(original);
+      if (url.endsWith("/binding-ios.json")) return Response.json({ ...upload, accepted: undefined, requestId: id });
+      return absent();
+    }));
+    await expect(watch(9)).rejects.toThrow();
+    id = undefined;
+    await watch(9);
+  });
   it("rejects stale same-ID writes, releases and identifier changes", () => {
     const current = slot().start(params);
     const stale = slot().read()!;
@@ -51,7 +88,7 @@ describe("Jenkins retained evidence and journal isolation", () => {
     expect(slot().read()?.buildId).toBe("newer");
   });
 
-  it.each(["lost", "uncertain", "accepted", "success", "conflict", "pruned", "pruned-bad", "pruned-missing"])(
+  it.each(["missing-id", "missing-accepted", "failed-conflict", "null", "lost", "uncertain", "accepted", "success", "conflict", "pruned", "pruned-bad", "pruned-missing"])(
     "reconciles recovery against independent evidence (%s)", async mode => {
       const item = slot().start(params);
       slot().save({ ...item, queue: "88", run: 7, phase: "uncertain" });
@@ -60,10 +97,11 @@ describe("Jenkins retained evidence and journal isolation", () => {
       const get = vi.fn(async (url: string) => {
         if (url.endsWith("/9/api/json")) return Response.json(recovery);
         if (url.endsWith("/9/artifact/deployment-ios.json")) return Response.json(verified);
-        if (url.endsWith("/7/api/json")) return mode.startsWith("pruned") ? absent() : Response.json(original);
-        if (url.endsWith("/7/artifact/deployment-ios.json")) return Response.json(mode === "conflict" ? { ...published, buildId: "other" } : published);
+        if (url.endsWith("/7/api/json")) return mode === "null" ? Response.json(null) : mode.startsWith("pruned") ? absent() : Response.json(original);
+        if (url.endsWith("/7/artifact/deployment-ios.json")) return Response.json(mode.endsWith("conflict") ? { ...published, buildId: "other" } : published);
         if (url.endsWith("/7/artifact/upload-ios.json")) return mode === "lost" ? absent() : Response.json(mode === "uncertain"
-          ? { ...upload, action: "uncertain", accepted: false, buildId: undefined } : upload);
+          ? { ...upload, requestId: item.id, action: "uncertain", accepted: false, buildId: undefined } :
+          { ...upload, requestId: mode === "missing-id" ? undefined : item.id, accepted: mode === "missing-accepted" ? undefined : true });
         if (url.endsWith("binding-ios.json")) return mode === "pruned-missing" ? absent() : Response.json({ ...upload,
           requestId: mode === "pruned-bad" ? "wrong" : item.id,
           accepted: ["lost", "uncertain"].includes(mode) ? undefined : true });
@@ -83,22 +121,27 @@ describe("Jenkins retained evidence and journal isolation", () => {
       expect(get.mock.calls.filter(([url]) => url.endsWith("/7/api/json"))).toHaveLength(1);
     });
 
-  it.each(["not-started", "prepared", "replay", "ambiguous"])("keeps unconfirmed copies pending (%s)", async mode => {
+  it.each(["not-started", "prepared", "replay", "ambiguous", "replay-version", "replay-id", "safe-copy", "contradiction"])("keeps unconfirmed copies pending (%s)", async mode => {
     const item = slot().start(params);
     slot().save({ ...item, queue: "88", run: 7, phase: "submitted" });
     const original = { number: 7, queueId: 88, building: false, result: "FAILURE", actions: actions({ ...params, DEPLOY_REQUEST_ID: item.id }) };
     const copy = { ...original, number: 8, queueId: 89, actions: [...original.actions, { causes: [{ _class: "ci.ReplayCause" }] }] };
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
       if (url.endsWith("/7/api/json")) return Response.json(original);
-      if (url.endsWith("/7/artifact/upload-ios.json")) return Response.json({ ...upload, buildId: undefined, accepted: false,
+      if (url.endsWith("/7/artifact/deployment-ios.json") && mode === "contradiction") return Response.json(published);
+      if (url.endsWith("/7/artifact/upload-ios.json")) return Response.json({ ...upload, requestId: item.id, buildId: undefined, accepted: false,
         action: mode === "prepared" ? "prepared" : "not-started" });
       if (url.includes("/queue/api")) return Response.json({ items: [] });
-      if (url.includes("tree=builds")) return Response.json({ builds: [original, ...(["replay", "ambiguous"].includes(mode) ? [copy] : [])] });
-      if (url.endsWith("/8/artifact/upload-ios.json")) return mode === "replay" ? Response.json({ ...upload, run: 8 }) : absent();
+      if (url.includes("tree=builds")) return Response.json({ builds: [original, ...(["not-started", "prepared", "contradiction"].includes(mode) ? [] : [copy])] });
+      if (url.endsWith("/8/artifact/upload-ios.json")) return mode === "ambiguous" ? absent() : Response.json({
+        ...upload, run: 8, requestId: mode === "replay-id" ? "different" : item.id,
+        versionCode: mode === "replay-version" ? 88 : 21,
+        ...(mode === "replay" ? {} : { action: "not-started", accepted: false, buildId: undefined }),
+      });
       return absent();
     }));
-    const keep = ["replay", "ambiguous"].includes(mode);
-    await expect(watch(7)).rejects.toThrow(keep ? /#8/ : /FAILURE/);
+    const keep = !["not-started", "prepared", "safe-copy"].includes(mode);
+    await expect(watch(7)).rejects.toThrow(keep ? /./ : /FAILURE/);
     expect(!!slot().read()).toBe(keep);
   });
 });

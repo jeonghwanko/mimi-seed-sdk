@@ -26,7 +26,7 @@ export async function cmdDeploy(argv: string[]): Promise<void> {
   const args = parseArgs(argv);
   if (args.clearJenkins !== undefined) {
     const plan = prepareBuild(args);
-    if (plan.kind !== "jenkins" || !plan.deploymentReceipt) throw new Error(M().invalidWatch);
+    if (plan.kind !== "jenkins") throw new Error(M().invalidWatch);
     return clearJenkins(plan.config, plan.job, args.platform, args.clearJenkins);
   }
   if (args.watchJenkins !== undefined) {
@@ -93,9 +93,9 @@ export async function cmdDeploy(argv: string[]): Promise<void> {
   const build = resumed || args.skipBuild ? null : prepareBuild(args, appId, versionCode ?? undefined);
   if (bumpConfig) {
     // Claim the same slot used for submission before any git side effect.
-    const store = build?.kind === "jenkins" && build.deploymentReceipt
+    const store = build?.kind === "jenkins"
       ? journal(build.config, build.job, args.platform) : undefined;
-    const reservation = store?.reserve(releaseRepository(bumpConfig.root, args.ref));
+    const reservation = store?.reserve(releaseRepository(bumpConfig.root, args.ref), build?.kind === "jenkins" && !!build.deploymentReceipt);
     let bumped;
     try {
       bumped = applyVersionBump(bumpConfig, { platform: args.platform, ref: args.ref, requested: args.versionCode,
@@ -109,7 +109,9 @@ export async function cmdDeploy(argv: string[]): Promise<void> {
     versionCode = bumped.next;
     if (build?.kind === "jenkins") {
       build.parameters = { ...build.parameters, VERSION_CODE: String(versionCode), EXPECTED_GIT_SHA: bumped.commit };
+      if (bumped.appVersion) build.parameters.EXPECTED_APP_VERSION = bumped.appVersion;
       if (reservation) {
+        reservation.version = bumped.appVersion;
         reservation.code = bumped.next;
         reservation.commit = bumped.commit;
         reservation.phase = "prepared";

@@ -19,7 +19,13 @@ export function archived(status: Status, name: string): Receipt | undefined {
   const lines = status.description?.split("\n").filter(v => v.startsWith(prefix)) ?? [];
   if (lines.length > 1) throw new Error(J().mismatch);
   const [line] = lines;
-  return line ? JSON.parse(line.slice(prefix.length)) as Receipt : undefined;
+  if (!line) return;
+  return record<Receipt>(JSON.parse(line.slice(prefix.length)));
+}
+
+export function record<T>(value: unknown): T {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(J().mismatch);
+  return value as T;
 }
 
 export function matchParameters(status: Status, data: Receipt, platform: string, run: number) {
@@ -35,6 +41,7 @@ export function matchParameters(status: Status, data: Receipt, platform: string,
       data.run !== run || data.platform !== platform ||
       (p.VERSION_CODE && p.VERSION_CODE !== String(data.versionCode)) ||
       (p.IOS_VERSION && p.IOS_VERSION !== data.version) ||
+      (p.EXPECTED_APP_VERSION && p.EXPECTED_APP_VERSION !== data.version) ||
       (p.EXPECTED_GIT_SHA && revision !== p.EXPECTED_GIT_SHA) ||
       (target && recovery !== ["assign", "verify"].includes(data.action)) ||
       (uploading !== undefined && (uploading === "true") !== ["publish", "assign", "uploaded", "uploading", "prepared", "not-started", "uncertain"].includes(data.action))) {
@@ -48,15 +55,19 @@ export function replay(status: Status) {
 
 const identifier = (value: unknown) => typeof value === "string" && value.trim() === value && value.length > 0;
 
-export function checkpoint(item: Pending, status: Status, run: number, upload: Receipt): Pending {
+export function checkpoint(item: Pending, status: Status, run: number, upload: Receipt, legacyRead = false): Pending {
   matchParameters(status, upload, "ios", run);
-  if (upload.requestId !== undefined && (!identifier(upload.requestId) ||
-      (item.id && upload.requestId !== item.id) ||
-      (parameters(status).DEPLOY_REQUEST_ID && parameters(status).DEPLOY_REQUEST_ID !== upload.requestId))) throw new Error(J().mismatch);
-  if (upload.accepted !== undefined && upload.accepted !== (upload.action === "uploaded")) throw new Error(J().mismatch);
+  const requested = parameters(status).DEPLOY_REQUEST_ID;
+  const id = item.id || requested || undefined;
+  if ((requested && requested !== id) || upload.requestId !== id ||
+      (id && !identifier(id))) throw new Error(J().mismatch);
+  const legacy = legacyRead && !id && upload.accepted === undefined && upload.action === "uploaded" &&
+    [upload.appId, upload.buildId, upload.groupId].every(identifier);
+  if (!legacy && upload.accepted !== (upload.action === "uploaded")) throw new Error(J().mismatch);
   if (!["uploaded", "uploading", "prepared", "not-started", "uncertain"].includes(upload.action) || !item.commit || upload.buildCommit !== item.commit ||
       upload.versionCode !== item.code || !/^\d+\.\d+\.\d+$/.test(upload.version) ||
       (item.run && item.run !== run) || (item.version && item.version !== upload.version)) throw new Error(J().mismatch);
+  if (["prepared", "not-started"].includes(upload.action) && upload.buildId !== undefined) throw new Error(J().mismatch);
   const result: Pending = { ...item, run, version: upload.version, phase: upload.action === "uploaded" ? "uploaded" : "uncertain" };
   for (const key of ["appId", "buildId", "groupId"] as const) {
     if (upload[key] === undefined) continue;
