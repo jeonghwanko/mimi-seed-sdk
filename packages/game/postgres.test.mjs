@@ -177,3 +177,107 @@ test('Godot and SDK share one HTTP contract with atomic PostgreSQL rewards', asy
   assert.equal((await a.economy()).assets.gold,before+3);
   assert.equal((await b.economy()).assets.gold,0);
 });
+
+test('typed OneSub catalog, pass accrual, store ownership and irreversible refunds', async t => {
+  const {PGlite}=await import('@electric-sql/pglite');
+  const {configureCatalog}=await import('./store.mjs');
+  const {bindTenant}=await import('./billing.mjs');
+  const db=new PGlite();
+  t.after(()=>db.close());
+  await db.exec('CREATE SCHEMA game_demo; SET search_path TO game_demo');
+  for (const file of ['postgres.sql','paid.sql']) await db.exec(readFileSync(file,'utf8'));
+  const pool={query:(q,p)=>db.query(q,p),connect:async()=>({query:pool.query,release(){}})};
+  const key='x'.repeat(48);
+  const products=[
+    {id:'pack',kind:'consumable',level:1,grant:{energy:10},limit:'none'},
+    {id:'storage',kind:'non_consumable',level:1,grant:{slots:4},limit:'account'},
+    {id:'contract',kind:'consumable',level:1,limit:'active',grant:{},days:30,
+      daily:{'item:ticket':1},bonusDays:[1,8,15,22],bonus:{'item:box':1}},
+    {id:'ads',kind:'subscription',level:1,limit:'none'}
+  ];
+  const cfg={enabled:true,reversalsReady:true,origin:'https://example.invalid/api/demo',schema:'game_demo',products};
+  const base={APP_ID:'demo',DB:postgres(pool),PRODUCTS:{}};
+  assert.throws(()=>configureCatalog(base,pool,{...cfg,enabled:false},key));
+  const now=Date.now();
+  const env=configureCatalog(base,pool,cfg,key,async(url,options)=>{
+    const {userId,platform,receipt,productId,type}=JSON.parse(options.body);
+    const sub=productId==='ads';
+    assert.equal(options.headers['X-OneSub-Api-Key'],key);
+    assert.equal(url.pathname,'/api/demo/onesub/'+(sub?'validate':'purchase/validate'));
+    assert.equal(type,sub?undefined:products.find(p=>p.id===productId).kind);
+    const row={userId:receipt==='foreign'?'other':userId,platform,productId,type,quantity:1,
+      purchasedAt:new Date(now-(productId==='contract'?29:0)*86400000).toISOString()};
+    return Response.json(sub?{valid:true,subscription:{...row,status:'active',originalTransactionId:receipt,
+      expiresAt:new Date(now+60000).toISOString()}}:{valid:true,action:'restored',purchase:{...row,transactionId:receipt}});
+  });
+  const reverse=bindTenant({id:'demo',apiKey:key},env,pool).onPurchaseReversal;
+  const worker=makeWorker(async token=>token);
+  const call=(path,body)=>worker.fetch(new Request('https://example.invalid/v1/'+path,{
+    headers:{Authorization:'Bearer alice'},method:body?'POST':'GET',body:body&&JSON.stringify(body)}),env);
+  const buy=(productId,receipt=productId)=>call('purchase',{productId,platform:'apple',receipt});
+  const wallet=async()=> (await call('economy')).json();
+  const {customer}=await (await call('session',{})).json();
+  assert.equal((await buy('pack','foreign')).status,422);
+  for (const p of products) for(let i=0;i<2;i++){
+    const ack=await (await buy(p.id)).json();
+    assert.equal(ack.customer,customer);
+    assert.equal(ack.recorded,true);
+    assert.equal(ack.sandbox,false);
+  }
+  const state=await wallet();
+  assert.equal(state.assets.slots,4);
+  assert.equal(state.assets.energy,110);
+  assert.equal(state.assets['item:ticket'],30);
+  assert.equal(state.assets['item:box'],4);
+  assert.equal(state.adFree,true);
+  assert.deepEqual(state.purchases.filter(p=>p.eligible).map(p=>p.productId),['pack']);
+  for (const transactionId of ['contract','contract','early']) await reverse({platform:'apple',transactionId});
+  assert.equal((await buy('pack','early')).status,409);
+  assert.equal((await buy('contract')).status,409);
+  const after=await wallet();
+  assert.equal(after.assets['item:ticket'],undefined);
+  assert.equal(after.assets['item:box'],undefined);
+  assert.equal(after.assets.slots,4);
+});
+
+test('typed catalog through OneSub tenant middleware on both stores', {skip:!process.env.ONESUB_ROOT}, async t=>{
+  const load=createRequire(join(process.env.ONESUB_ROOT,'package.json'));
+  const {PGlite}=await import('@electric-sql/pglite');
+  const {configureCatalog}=await import('./store.mjs');
+  const {bindTenant}=await import('./billing.mjs');
+  const {createTenantMiddleware,generateTenantKey}=load('@onesub/server');
+  const db=new PGlite();
+  t.after(()=>db.close());
+  await db.exec('CREATE SCHEMA game_demo; SET search_path TO game_demo');
+  for(const file of ['postgres.sql','paid.sql']) await db.exec(readFileSync(file,'utf8'));
+  const pool={query:(q,p)=>db.query(q,p),connect:async()=>({query:pool.query,release(){}})};
+  const key=generateTenantKey();
+  const products=[
+    {id:'potion',kind:'consumable',level:1,limit:'none',grant:{energy:150}},
+    {id:'vault',kind:'non_consumable',level:1,limit:'account',grant:{slots:4}},
+    {id:'monthly',kind:'subscription',level:1,limit:'none'}
+  ];
+  let api;
+  const env=configureCatalog({APP_ID:'demo',DB:postgres(pool),PRODUCTS:{}},pool,{
+    enabled:true,reversalsReady:true,origin:'https://example.invalid/api/demo',schema:'game_demo',products
+  },key,async(url,options)=>{
+    const res=await api.post(url.pathname).set(options.headers).send(JSON.parse(options.body));
+    return Response.json(res.body,{status:res.status});
+  });
+  const app=bindTenant({id:'demo',apiKey:key,adminSecret:generateTenantKey(),storage:{kind:'memory'},
+    google:{packageName:'example.game',mockMode:true},apple:{bundleId:'example.game',mockMode:true}},env,pool);
+  const service=await createTenantMiddleware({apps:[app]});
+  t.after(()=>service.close());
+  api=load('supertest')(load('express')().use('/api',service.router));
+  const {customer}=await env.store('alice','session');
+  for(const p of products){
+    const body={platform:p.id==='vault'?'apple':'google',productId:p.id,receipt:`${p.id}#token=${customer}`};
+    const ack=await env.store('alice','verify',body);
+    assert.equal(ack.recorded,true);
+    if(p.id!=='monthly') assert.equal((await env.store('alice','verify',body)).recorded,true);
+  }
+  const result=await env.store('alice','economy');
+  assert.equal(result.assets.energy,250);
+  assert.equal(result.assets.slots,4);
+  assert.equal(result.adFree,true);
+});

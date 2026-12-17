@@ -105,6 +105,6 @@ test('sandbox server cannot activate real purchase or change shared routes',asyn
 
 test('misconfigured limits cannot silently disable checks or pay duplicate bonuses',()=>{
   for (const bad of [{...products[3],count:undefined},{...products[4],bonusDays:[7,7]},
-    {...products[2],limit:'none'},{...products[0],grant:{}}])
+    {...products[2],limit:'none'},{...products[0],grant:{}},{...products[4],daily:{},grant:{}}])
     assert.throws(()=>sandboxLedger({},[bad],async()=>null));
 });

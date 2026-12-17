@@ -8,7 +8,8 @@ import { sku } from './dist/economy.js';
 export function bindTenant(app, game, pool) {
   if (app.id !== game.APP_ID || !game.ONESUB_TENANT_KEY || app.apiKey !== game.ONESUB_TENANT_KEY ||
       app.onPurchaseReversal) throw Error('OneSub tenant mismatch');
-  return {...app, onPurchaseReversal: boundReversal(game.DB, pool)};
+  const legacy = boundReversal(game.DB, pool);
+  return {...app, onPurchaseReversal: game.store ? game.reverse : legacy};
 }
 export function configureSales(game, config, key) {
   const base=new URL(config.origin);

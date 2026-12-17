@@ -21,6 +21,7 @@ export interface Env extends RewardsConfig {
   ONESUB_ORIGIN: string;
   PRODUCTS: Record<string, number | Assets>;
   OFFERS?: Offer[];
+  store?: (uid: string, action: 'verify'|'economy', body?: Record<string,unknown>) => Promise<unknown>;
 }
 
 const keys = createRemoteJWKSet(new URL(
@@ -142,7 +143,13 @@ export function makeWorker(authenticate = verify, send = fetch) {
     const uid = await (env.SUPABASE_URL !== undefined
       ? verifySupabase(token, env.SUPABASE_URL)
       : authenticate(token, env.FIREBASE_PROJECT ?? '')).catch(() => fail(401, 'Unauthorized'));
-    if (path === 'POST /v1/purchase') return purchase(req, env, uid, send);
+    if (path === 'POST /v1/purchase') {
+      if (env.store) {
+        if (!env.ONESUB_TENANT_KEY) fail(503, 'sales_disabled');
+        return Response.json(await env.store(uid, 'verify', await read(req)));
+      }
+      return purchase(req, env, uid, send);
+    }
     const db = env.DB;
     if (path === 'POST /v1/session') {
       await db.prepare('INSERT INTO players(uid,customer) VALUES(?,?) ON CONFLICT(uid) DO NOTHING')
@@ -162,7 +169,8 @@ export function makeWorker(authenticate = verify, send = fetch) {
         WHERE uid=? AND revision=? RETURNING revision`).bind(JSON.stringify(state), uid, revision).first();
       return Response.json(result ?? fail(409, 'Reload save'));
     }
-    if (path === 'GET /v1/economy') return Response.json(await economy(env, uid));
+    if (path === 'GET /v1/economy') return Response.json(env.store && env.ONESUB_TENANT_KEY
+      ? await env.store(uid, 'economy') : await economy(env, uid));
     const exchange = path === 'POST /v1/exchange';
     if (path === 'POST /v1/energy' || exchange) {
       const body = await read(req);
