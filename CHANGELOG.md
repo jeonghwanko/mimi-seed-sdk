@@ -20,6 +20,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Jenkins receipt checks now require complete iOS upload evidence for direct and recovery watches.
+  Pending releases protect the Git origin and branch across jobs and remain reserved during Replay.
+
 - Receipt-enabled Jenkins jobs serialize iOS and Android releases. Recovery validates the original
   request and Apple identities even when watched first. Replay copies no longer prevent explicit
   archival after the queue and all matching runs have stopped.

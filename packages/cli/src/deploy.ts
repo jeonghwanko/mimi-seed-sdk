@@ -14,7 +14,7 @@ import { promptGitProviderSetup, runGitProviderBuild } from "./deploy-git.js";
 import { runJenkinsBuild, resumeJenkins, clearJenkins } from "./deploy-jenkins.js";
 import { journal } from "./deploy-jenkins-state.js";
 import { M, log } from "./deploy-messages.js";
-import { applyVersionBump, resolveVersionBump, versionBumpMessage } from "./deploy-version.js";
+import { applyVersionBump, releaseRepository, resolveVersionBump, versionBumpMessage } from "./deploy-version.js";
 import { streamDeploy } from "./deploy-submit.js";
 
 export { parseArgs, ANDROID_VERSION_CODE_MAX, type CiKind, type DeployArgs } from "./deploy-args.js";
@@ -94,7 +94,7 @@ export async function cmdDeploy(argv: string[]): Promise<void> {
     // Claim the same slot used for submission before any git side effect.
     const store = build?.kind === "jenkins" && build.deploymentReceipt
       ? journal(build.config, build.job, args.platform) : undefined;
-    const reservation = store?.reserve();
+    const reservation = store?.reserve(releaseRepository(bumpConfig.root, args.ref));
     let bumped;
     try {
       bumped = applyVersionBump(bumpConfig, { platform: args.platform, ref: args.ref, requested: args.versionCode });

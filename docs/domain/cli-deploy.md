@@ -198,6 +198,9 @@ CI build (ci-providers.ts)  →  check (readiness)  →  notes (git → AI)  →
   Deploy requires publish for the requested commit and version code. Jobs must check `EXPECTED_GIT_SHA`
   when the CLI pushes a version commit. Missing or mismatched evidence fails closed.
   The CLI reserves one pending request per controller/job across both platforms under `~/.mimi-seed/jenkins-runs`.
+  Jobs that bump a Git version also share a reservation for the same origin and branch in that home.
+  A short process lock protects journal reads, updates and removal. Automatic and explicit releases
+  both check for queued or running copies, including Replay.
   Reconnect from the project with `deploy --local --ci jenkins --platform ios --watch-jenkins pending`
   (or supply the run number). This checks Jenkins only. Uncertain triggers block resubmission.
   If Jenkins never accepted the trigger, confirm that in its queue and run history before removing
@@ -205,16 +208,21 @@ CI build (ci-providers.ts)  →  check (readiness)  →  notes (git → AI)  →
   This archives a local record after checking the owner, queue and all matching runs including Replays. It never cancels work.
   Read the UUID with `--watch-jenkins pending`. Generic jobs without receipts only report Jenkins status.
 - The CLI reserves the release before pushing a version. Define `DEPLOY_REQUEST_ID` as a Jenkins
-  string parameter to recover lost queue responses. For iOS, archive `upload-ios.json` with action `uploading`
-  before invoking the uploader. Include run, platform, version, versionCode, buildCommit, appId and groupId.
+  string parameter to recover lost queue responses. For iOS, archive `upload-ios.json` with action `prepared`
+  before invoking the uploader and switch to `uploading` at the send boundary. Include run, platform, version, versionCode, buildCommit, appId and groupId.
   Update to `uploaded` after acceptance and append buildId when the store resolves it, even if assignment fails.
+  Leave interrupted transfers `uncertain`. Never infer acceptance from a matching store version.
+  If the original checkpoint predates acceptance, the binding needs explicit `accepted: true`
+  from the successful uploader.
   A recovery job archives the resolved original checkpoint as `binding-ios.json` (description `binding-ios=`).
   Preserve compact JSON in build description lines named `upload-ios=` and `deployment-ios=`
   for recovery when artifacts expire. A definitive pre-upload failure may use `ios-upload=not-started`.
   After an upload failure with a checkpoint, use the job's `ios-assign` mode with the same version
   and code. Verify first. Enable UPLOAD only to assign. Watch the successful recovery run by number.
   The receipt must link uploadRun, buildCommit, verificationCommit, appId, buildId and groupId.
-  Watching recovery first checks the original request and requires independent matching Apple IDs.
+  Every strict iOS distribution watch requires all these fields and independent matching Apple IDs.
+  The CLI compares artifacts with controller metadata, the original run, recovery binding and any
+  local request. Legacy records with incomplete evidence cannot establish a verified deployment.
   A conflicting commit alias or ambiguous original leaves the reservation in place.
   Unknown legacy build SHAs remain unknown. A verification checkout never substitutes for a build SHA.
 - Jenkins credentials stay in the local credential file. Project-specific job selection lives in

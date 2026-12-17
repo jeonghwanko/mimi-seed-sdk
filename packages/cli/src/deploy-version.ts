@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { lookupProjectManifest, MANIFEST_FILENAME } from "#core/project-manifest.js";
 import { ANDROID_VERSION_CODE_MAX } from "./deploy-args.js";
@@ -155,6 +156,16 @@ export function applyVersionBump(
   }
   const commit = git(root, ["rev-parse", "HEAD"]).trim();
   return { ...config, current, next, commit };
+}
+
+// Share a release slot across job names, worktrees and SSH/HTTPS aliases.
+export function releaseRepository(root: string, ref: string): string {
+  const url = tryGit(root, ["remote", "get-url", "origin"]).out.trim();
+  const remote = url.match(/^(?:[\w+.-]+:\/\/(?:[^/]*@)?|[^@/]+@)([^/:]+)[:/](.+)$/);
+  const identity = remote
+    ? remote[1].toLowerCase() + "/" + remote[2].replace(/[?#].*$/, "").replace(/\/$/, "").replace(/\.git$/, "")
+    : path.resolve(root, url || ".");
+  return createHash("sha256").update(JSON.stringify([identity, ref])).digest("hex");
 }
 
 export function versionBumpMessage(result: VersionBumpResult): string {

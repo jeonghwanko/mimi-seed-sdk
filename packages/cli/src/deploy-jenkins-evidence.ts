@@ -16,7 +16,9 @@ export function parameters(status: Status): Record<string, string> {
 // only to a matching machine-readable line from that very run.
 export function archived(status: Status, name: string): Receipt | undefined {
   const prefix = name + "=";
-  const line = status.description?.split("\n").find(v => v.startsWith(prefix));
+  const lines = status.description?.split("\n").filter(v => v.startsWith(prefix)) ?? [];
+  if (lines.length > 1) throw new Error(J().mismatch);
+  const [line] = lines;
   return line ? JSON.parse(line.slice(prefix.length)) as Receipt : undefined;
 }
 
@@ -35,7 +37,7 @@ export function matchParameters(status: Status, data: Receipt, platform: string,
       (p.IOS_VERSION && p.IOS_VERSION !== data.version) ||
       (p.EXPECTED_GIT_SHA && revision !== p.EXPECTED_GIT_SHA) ||
       (target && recovery !== ["assign", "verify"].includes(data.action)) ||
-      (uploading !== undefined && (uploading === "true") !== ["publish", "assign", "uploaded", "uploading"].includes(data.action))) {
+      (uploading !== undefined && (uploading === "true") !== ["publish", "assign", "uploaded", "uploading", "prepared", "uncertain"].includes(data.action))) {
     throw new Error(J().mismatch);
   }
 }
@@ -48,10 +50,10 @@ const identifier = (value: unknown) => typeof value === "string" && value.trim()
 
 export function checkpoint(item: Pending, status: Status, run: number, upload: Receipt): Pending {
   matchParameters(status, upload, "ios", run);
-  if (!["uploaded", "uploading"].includes(upload.action) || !item.commit || upload.buildCommit !== item.commit ||
+  if (!["uploaded", "uploading", "prepared", "uncertain"].includes(upload.action) || !item.commit || upload.buildCommit !== item.commit ||
       upload.versionCode !== item.code || !/^\d+\.\d+\.\d+$/.test(upload.version) ||
       (item.run && item.run !== run) || (item.version && item.version !== upload.version)) throw new Error(J().mismatch);
-  const result: Pending = { ...item, run, version: upload.version, phase: "uploaded" };
+  const result: Pending = { ...item, run, version: upload.version, phase: upload.action === "uploaded" ? "uploaded" : "uncertain" };
   for (const key of ["appId", "buildId", "groupId"] as const) {
     if (upload[key] === undefined) continue;
     if (!identifier(upload[key]) || (item[key] && item[key] !== upload[key])) throw new Error(J().mismatch);
