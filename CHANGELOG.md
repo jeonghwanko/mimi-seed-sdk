@@ -20,6 +20,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Receipt-enabled Jenkins jobs serialize iOS and Android releases. Recovery validates the original
+  request and Apple identities even when watched first. Replay copies no longer prevent explicit
+  archival after the queue and all matching runs have stopped.
+
 - Jenkins deployments with receipts now reserve a release before updating Git, reconcile lost queue
   responses, and retain uploaded iOS builds for group verification. Check the pending request before
   using the explicit local recovery command. Receipts distinguish the build and verification revisions.

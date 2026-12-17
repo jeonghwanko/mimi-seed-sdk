@@ -36,6 +36,9 @@ export const J = catalog({
 export interface Pending {
   id: string;
   owner?: number;
+  platform?: string;
+  appId?: string;
+  groupId?: string;
   phase?: "reserved" | "prepared" | "submitted" | "uploaded";
   version?: string;
   buildId?: string;
@@ -47,20 +50,38 @@ export interface Pending {
 
 export function journal(cfg: JenkinsConfig, job: string, platform: string) {
   const dir = join(os.homedir(), ".mimi-seed", "jenkins-runs");
-  const key = createHash("sha256").update(JSON.stringify([jenkinsBase(cfg.url), job, platform])).digest("hex");
-  const file = join(dir, key + ".json");
+  const path = (scope: string) => join(dir, createHash("sha256")
+    .update(JSON.stringify([jenkinsBase(cfg.url), job, scope])).digest("hex") + ".json");
+  // Old per-platform requests remain resumable. New callers compete for one
+  // atomic link, including callers from another checkout of the same project.
+  const shared = path("shared-release");
+  const legacy = path(platform);
+  const other = platform === "ios" ? "android" : "ios";
+  const file = existsSync(legacy) ? legacy : shared;
+  function assertAvailable() {
+    for (const scope of [platform, other]) {
+      if (existsSync(path(scope))) throw new Error(J().pending(scope, path(scope)));
+    }
+    if (existsSync(shared)) {
+      const owner = JSON.parse(readFileSync(shared, "utf8")) as Pending;
+      throw new Error(J().pending(owner.platform ?? platform, shared));
+    }
+  }
   function read(): Pending | undefined {
     if (!existsSync(file)) return;
     const item = JSON.parse(readFileSync(file, "utf8")) as Pending;
+    if (item.platform && item.platform !== platform) throw new Error(J().pending(item.platform, file));
     if (!item.id || !Number.isSafeInteger(item.code) || (item.code < 1 && !(item.phase === "reserved" && item.code === 0)) ||
         (item.queue !== undefined && !/^[1-9][0-9]*$/.test(item.queue)) ||
         (item.run !== undefined && (!Number.isSafeInteger(item.run) || item.run < 1))) throw new Error(J().mismatch);
     return item;
   }
   function claim(item: Pending) {
-    const tmp = file + "." + item.id;
+    assertAvailable();
+    item.platform = platform;
+    const tmp = shared + "." + item.id;
     writeJsonAtomic(tmp, item, { mode: 0o600, dirMode: 0o700 });
-    try { linkSync(tmp, file); }
+    try { linkSync(tmp, shared); }
     catch (cause) {
       if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause;
       throw new Error(J().pending(platform, file), { cause });
@@ -68,7 +89,7 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string) {
     return item;
   }
   return {
-    file, read,
+    file, read, assertAvailable,
     reserve(): Pending {
       return claim({ id: randomUUID(), code: 0, owner: process.pid, phase: "reserved" });
     },
@@ -101,6 +122,7 @@ export interface Receipt {
   buildCommit?: string | null;
   verificationCommit?: string;
   uploadRun?: number;
+  appId?: string;
   buildId?: string;
   groupId?: string;
   action: string;
@@ -111,7 +133,10 @@ export function describeReceipt(data: Receipt, platform: string, run: number, ex
   const recovery = data.action === "assign" || data.action === "verify";
   const source = recovery ? data.buildCommit : data.buildCommit ?? data.commit;
   const revision = data.verificationCommit ?? data.commit;
-  if (data.run !== run || data.platform !== platform ||
+  if ((data.commit !== undefined && data.commit !== revision) ||
+      (data.buildCommit === null && !recovery) ||
+      (data.verificationCommit !== undefined && data.verificationCommit !== revision) ||
+      data.run !== run || data.platform !== platform ||
       !Number.isSafeInteger(data.versionCode) || data.versionCode <= 0 ||
       typeof data.version !== "string" || !/^[0-9]+(?:\.[0-9]+){1,3}$/.test(data.version) ||
       !revision || !/^[a-f0-9]{40}$/.test(revision) ||

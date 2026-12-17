@@ -1,11 +1,15 @@
 import { J, type Pending, type Receipt } from "./deploy-jenkins-state.js";
 
 export type Status = { building?: boolean; result?: string | null; queueId?: number; number?: number; description?: string;
-  actions?: { parameters?: { name: string; value: string | boolean }[] }[] };
+  actions?: { causes?: { _class?: string }[]; parameters?: { name: string; value: string | boolean }[] }[] };
 
 export function parameters(status: Status): Record<string, string> {
-  return Object.fromEntries((status.actions ?? []).flatMap(a => a.parameters ?? [])
-    .map(p => [p.name, String(p.value)]));
+  const result: Record<string, string> = Object.create(null);
+  for (const p of (status.actions ?? []).flatMap(a => a.parameters ?? [])) {
+    if (p.name in result && result[p.name] !== String(p.value)) throw new Error(J().mismatch);
+    result[p.name] = String(p.value);
+  }
+  return result;
 }
 
 // The controller retains build metadata longer than artifacts. Fall back
@@ -19,24 +23,47 @@ export function archived(status: Status, name: string): Receipt | undefined {
 export function matchParameters(status: Status, data: Receipt, platform: string, run: number) {
   const p = parameters(status);
   const target = p.BUILD_TARGET || p.PLATFORM;
-  const recovery = target === "ios-assign";
+  const recovery = target ? target === "ios-assign" : ["assign", "verify"].includes(data.action);
   const uploading = p.BUILD_TARGET ?
     p[platform === "ios" ? "IOS_UPLOAD_TO_TESTFLIGHT" : "ANDROID_PUBLISH_TO_GOOGLEPLAY"] : p.UPLOAD;
   if (target && target !== "both" && (recovery ? "ios" : target) !== platform) throw new Error(J().mismatch);
-  if (data.run !== run || data.platform !== platform ||
+  const revision = data.verificationCommit ?? data.commit ?? data.buildCommit;
+  if ((data.commit !== undefined && data.commit !== revision) ||
+      (!recovery && data.buildCommit !== undefined && data.buildCommit !== revision) ||
+      data.run !== run || data.platform !== platform ||
       (p.VERSION_CODE && p.VERSION_CODE !== String(data.versionCode)) ||
       (p.IOS_VERSION && p.IOS_VERSION !== data.version) ||
-      (p.EXPECTED_GIT_SHA && (data.commit ?? data.buildCommit) !== p.EXPECTED_GIT_SHA) ||
+      (p.EXPECTED_GIT_SHA && revision !== p.EXPECTED_GIT_SHA) ||
       (target && recovery !== ["assign", "verify"].includes(data.action)) ||
-      (uploading !== undefined && (uploading === "true") !== ["publish", "assign", "uploaded"].includes(data.action))) {
+      (uploading !== undefined && (uploading === "true") !== ["publish", "assign", "uploaded", "uploading"].includes(data.action))) {
     throw new Error(J().mismatch);
   }
+}
+
+export function replay(status: Status) {
+  return status.actions?.some(a => a.causes?.some(c => c._class?.endsWith(".ReplayCause"))) ?? false;
+}
+
+const identifier = (value: unknown) => typeof value === "string" && value.trim() === value && value.length > 0;
+
+export function checkpoint(item: Pending, status: Status, run: number, upload: Receipt): Pending {
+  matchParameters(status, upload, "ios", run);
+  if (!["uploaded", "uploading"].includes(upload.action) || !item.commit || upload.buildCommit !== item.commit ||
+      upload.versionCode !== item.code || !/^\d+\.\d+\.\d+$/.test(upload.version) ||
+      (item.run && item.run !== run) || (item.version && item.version !== upload.version)) throw new Error(J().mismatch);
+  const result: Pending = { ...item, run, version: upload.version, phase: "uploaded" };
+  for (const key of ["appId", "buildId", "groupId"] as const) {
+    if (upload[key] === undefined) continue;
+    if (!identifier(upload[key]) || (item[key] && item[key] !== upload[key])) throw new Error(J().mismatch);
+    result[key] = upload[key];
+  }
+  return result;
 }
 
 export function matchesUpload(item: Pending, receipt: Receipt): boolean {
   return item.phase === "uploaded" && !!item.run && receipt.uploadRun === item.run &&
     !!item.commit && receipt.buildCommit === item.commit && receipt.versionCode === item.code &&
-    receipt.version === item.version && !!receipt.buildId && !!receipt.groupId &&
-    (!item.buildId || item.buildId === receipt.buildId) && receipt.internalBuildState === "IN_BETA_TESTING" &&
-    ["verify", "assign"].includes(receipt.action);
+    receipt.version === item.version && receipt.internalBuildState === "IN_BETA_TESTING" &&
+    (["appId", "buildId", "groupId"] as const).every(k => identifier(item[k]) && item[k] === receipt[k]) &&
+    ["publish", "verify", "assign"].includes(receipt.action);
 }
