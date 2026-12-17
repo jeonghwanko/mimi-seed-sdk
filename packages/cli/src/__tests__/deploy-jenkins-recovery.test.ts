@@ -174,13 +174,14 @@ describe("Jenkins queue and release identity", () => {
     const item = saved().start(params);
     saved().save({ ...item, phase: "submitted", owner: undefined });
     const original = { ...success, actions: actions({ DEPLOY_REQUEST_ID: item.id }) };
-    const replay = { ...original, number: 8, actions: [...original.actions, { causes: [{ _class: "ci.ReplayCause" }] }] };
+    const replay = { ...original, number: 8, result: "FAILURE", description: "ios-upload=not-started", actions: [...original.actions, { causes: [{ _class: "ci.ReplayCause" }] }] };
     const pair = (building: boolean) => Response.json({ builds: [{ ...replay, building }, original] });
     const queue = () => Response.json({ items: [] });
     const fetcher = vi.fn().mockResolvedValueOnce(queue()).mockResolvedValueOnce(pair(true))
       .mockResolvedValueOnce(queue()).mockResolvedValueOnce(pair(false))
       .mockResolvedValueOnce(Response.json(original)).mockResolvedValueOnce(Response.json(receipt))
-      .mockResolvedValueOnce(Response.json(upload)).mockResolvedValueOnce(queue()).mockResolvedValueOnce(pair(false));
+      .mockResolvedValueOnce(Response.json(upload)).mockResolvedValueOnce(queue()).mockResolvedValueOnce(pair(false))
+      .mockResolvedValueOnce(new Response(null, { status: 404 })).mockResolvedValueOnce(new Response(null, { status: 404 }));
     vi.stubGlobal("fetch", fetcher);
     await expect(clearJenkins(cfg, job, platform, item.id)).rejects.toThrow();
     await resumeJenkins(cfg, job, "pending", platform, true);

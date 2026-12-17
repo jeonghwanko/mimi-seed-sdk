@@ -20,6 +20,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Jenkins deploy rechecks the synchronized release plan, rejects stale journal writes and checks
+  stopped Replay uploads and original receipts before releasing an iOS reservation.
+
 - Jenkins receipt checks now require complete iOS upload evidence for direct and recovery watches.
   Pending releases protect the Git origin and branch across jobs and remain reserved during Replay.
 

@@ -37,7 +37,7 @@ export function matchParameters(status: Status, data: Receipt, platform: string,
       (p.IOS_VERSION && p.IOS_VERSION !== data.version) ||
       (p.EXPECTED_GIT_SHA && revision !== p.EXPECTED_GIT_SHA) ||
       (target && recovery !== ["assign", "verify"].includes(data.action)) ||
-      (uploading !== undefined && (uploading === "true") !== ["publish", "assign", "uploaded", "uploading", "prepared", "uncertain"].includes(data.action))) {
+      (uploading !== undefined && (uploading === "true") !== ["publish", "assign", "uploaded", "uploading", "prepared", "not-started", "uncertain"].includes(data.action))) {
     throw new Error(J().mismatch);
   }
 }
@@ -50,8 +50,11 @@ const identifier = (value: unknown) => typeof value === "string" && value.trim()
 
 export function checkpoint(item: Pending, status: Status, run: number, upload: Receipt): Pending {
   matchParameters(status, upload, "ios", run);
+  if (upload.requestId !== undefined && (!identifier(upload.requestId) ||
+      (item.id && upload.requestId !== item.id) ||
+      (parameters(status).DEPLOY_REQUEST_ID && parameters(status).DEPLOY_REQUEST_ID !== upload.requestId))) throw new Error(J().mismatch);
   if (upload.accepted !== undefined && upload.accepted !== (upload.action === "uploaded")) throw new Error(J().mismatch);
-  if (!["uploaded", "uploading", "prepared", "uncertain"].includes(upload.action) || !item.commit || upload.buildCommit !== item.commit ||
+  if (!["uploaded", "uploading", "prepared", "not-started", "uncertain"].includes(upload.action) || !item.commit || upload.buildCommit !== item.commit ||
       upload.versionCode !== item.code || !/^\d+\.\d+\.\d+$/.test(upload.version) ||
       (item.run && item.run !== run) || (item.version && item.version !== upload.version)) throw new Error(J().mismatch);
   const result: Pending = { ...item, run, version: upload.version, phase: upload.action === "uploaded" ? "uploaded" : "uncertain" };

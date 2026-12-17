@@ -200,7 +200,12 @@ CI build (ci-providers.ts)  →  check (readiness)  →  notes (git → AI)  →
   The CLI reserves one pending request per controller/job across both platforms under `~/.mimi-seed/jenkins-runs`.
   Jobs that bump a Git version also share a reservation for the same origin and branch in that home.
   A short process lock protects journal reads, updates and removal. Automatic and explicit releases
-  both check for queued or running copies, including Replay.
+  both check for queued or running copies, including Replay. Automatic release also requires evidence
+  that stopped iOS copies never sent an upload. Investigate ambiguous copies before manual archival.
+  A concurrent journal update invalidates older watchers. Reread pending state before retrying.
+  Keep the repository index alongside its journal. Restore damaged records from verified backups
+  after reconciling Jenkins history. Unrelated jobs can continue while a damaged record is preserved.
+  If synchronization changes the job or version plan, review it again before deploying.
   Reconnect from the project with `deploy --local --ci jenkins --platform ios --watch-jenkins pending`
   (or supply the run number). This checks Jenkins only. Uncertain triggers block resubmission.
   If Jenkins never accepted the trigger, confirm that in its queue and run history before removing
@@ -210,7 +215,12 @@ CI build (ci-providers.ts)  →  check (readiness)  →  notes (git → AI)  →
 - The CLI reserves the release before pushing a version. Define `DEPLOY_REQUEST_ID` as a Jenkins
   string parameter to recover lost queue responses. For iOS, archive `upload-ios.json` with action `prepared`
   before invoking the uploader and switch to `uploading` at the send boundary. Include run, platform, version, versionCode, buildCommit, appId and groupId.
-  Update to `uploaded` after acceptance and append buildId when the store resolves it, even if assignment fails.
+  Include the original DEPLOY_REQUEST_ID as requestId and set accepted to false until acceptance.
+  Use not-started only for definitive failures before sending. Update to uploaded with accepted set
+  to true after acceptance and append buildId when the store resolves it, even if assignment fails.
+  Recovery cross-checks a successful original run's receipt. If the original run was pruned, keep
+  an accepted binding with the original requestId, run, commit, version and Apple IDs to match
+  the local reservation. Otherwise reconcile manually.
   Leave interrupted transfers `uncertain`. Never infer acceptance from a matching store version.
   If the original checkpoint predates acceptance, the binding needs explicit `accepted: true`
   from the successful uploader.
