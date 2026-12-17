@@ -49,18 +49,31 @@ async function getBuildStatus(cfg: JenkinsConfig, jobName: string, buildNumber: 
   };
 }
 
+// Give long-running store pipelines time to archive, upload and finish processing.
+const JENKINS_WAIT_MINUTES = 210;
+
+export async function watchJenkinsBuild(
+  cfg: JenkinsConfig, jobName: string, buildNumber: number, platform: string,
+): Promise<string> {
+  try {
+    return await pollBuildComplete(cfg, jobName, buildNumber);
+  } catch (error) {
+    log(kleur.yellow(M().watchHint(platform, buildNumber)));
+    throw error;
+  }
+}
+
 async function pollBuildComplete(
   cfg: JenkinsConfig,
   jobName: string,
   buildNumber: number,
-  timeoutMs = 30 * 60 * 1000,
+  timeoutMs = JENKINS_WAIT_MINUTES * 60_000,
 ): Promise<string> {
   const start = Date.now();
   const intervalMs = 15_000;
   let dots = 0;
   let consecutiveErrors = 0;
   while (Date.now() - start < timeoutMs) {
-    await new Promise((r) => setTimeout(r, intervalMs));
     let status;
     try {
       status = await getBuildStatus(cfg, jobName, buildNumber);
@@ -68,6 +81,7 @@ async function pollBuildComplete(
     } catch {
       consecutiveErrors++;
       if (consecutiveErrors >= 3) throw new Error(M().jenkinsConnErrorFatal);
+      await new Promise((r) => setTimeout(r, intervalMs));
       process.stdout.write(`\r  ⚠ ${M().jenkinsConnErrorRetry(consecutiveErrors)}    `);
       continue;
     }
@@ -86,8 +100,9 @@ async function pollBuildComplete(
           throw new Error(M().unknownBuildResult);
       }
     }
+    await new Promise((r) => setTimeout(r, intervalMs));
   }
-  throw new Error(M().buildTimeout);
+  throw new Error(M().buildTimeout(JENKINS_WAIT_MINUTES));
 }
 
 export async function runJenkinsBuild(
@@ -122,7 +137,7 @@ export async function runJenkinsBuild(
 
   log(M().buildStarted(buildNumber));
   await onStarted(buildNumber);
-  const result = await pollBuildComplete(jenkins, jobName, buildNumber);
+  const result = await watchJenkinsBuild(jenkins, jobName, buildNumber, platform);
 
   if (result !== "SUCCESS") {
     log(kleur.red(M().buildFailed(result)));

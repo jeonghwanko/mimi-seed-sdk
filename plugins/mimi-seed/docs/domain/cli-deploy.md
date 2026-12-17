@@ -27,7 +27,7 @@ Routed by `main()` in `cli/src/index.ts`:
 | `telemetry` | `telemetry.ts` | CLI and local MCP [usage consent](../growth/measurement.md). The CLI writes the shared decision and installation ID. Only check/setup include a salted project hash |
 | `notes` | `notes.ts` | release notes: git log → AI → optional store apply. Prints the range as full SHAs, says when `--limit` cut the range short, and warns about uncommitted changes when the range ends at HEAD. `--apply` targets `--app`, else the project link, else the only registered app — it refuses when several apps are registered, never picking the first |
 | `review` | `review.ts` | AI review-reply draft → optional Play post |
-| `deploy` | `deploy.ts` | local CI and reviewed store assets, or optional console deployment |
+| `deploy` | `deploy.ts` | local CI, read-only monitoring of existing Jenkins runs, reviewed store assets, or optional console deployment |
 | `mcp` | `mcp-config.ts` | print / write Claude Code & Codex MCP registration |
 | `restart` | `mcp-restart.ts` | Stop matching local stdio servers and show [client recovery steps](#restarting-a-local-mcp-server). |
 | `logout` | `index.ts` (`cmdLogout`) | delete local `config.json` |

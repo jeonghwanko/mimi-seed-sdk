@@ -11,7 +11,7 @@ import { saveCiProviderConfig } from "./ci-providers.js";
 import { parseArgs } from "./deploy-args.js";
 import { prepareBuild, printDeployPlan } from "./deploy-ci.js";
 import { promptGitProviderSetup, runGitProviderBuild } from "./deploy-git.js";
-import { runJenkinsBuild } from "./deploy-jenkins.js";
+import { runJenkinsBuild, watchJenkinsBuild } from "./deploy-jenkins.js";
 import { M, log } from "./deploy-messages.js";
 import { applyVersionBump, resolveVersionBump, versionBumpMessage } from "./deploy-version.js";
 import { streamDeploy } from "./deploy-submit.js";
@@ -22,6 +22,14 @@ export { promptGitProviderSetup } from "./deploy-git.js";
 
 export async function cmdDeploy(argv: string[]): Promise<void> {
   const args = parseArgs(argv);
+  if (args.watchJenkins !== undefined) {
+    const plan = prepareBuild(args);
+    if (plan.kind !== "jenkins") throw new Error(M().invalidWatch);
+    const result = await watchJenkinsBuild(plan.config, plan.job, args.watchJenkins, args.platform);
+    if (result !== "SUCCESS") throw new Error(M().buildFailed(result));
+    log(kleur.green(M().buildSucceeded(args.watchJenkins)));
+    return;
+  }
   const assets = args.release ? readReleaseAssets(args.platform, args.release, args.versionCode) : undefined;
   if (assets) args.versionCode = assets.versionCode;
   // This boundary precedes auth, migrations, prompts, remote requests and every CI provider.

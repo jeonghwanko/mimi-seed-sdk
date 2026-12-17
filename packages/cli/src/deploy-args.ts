@@ -21,6 +21,7 @@ export interface DeployArgs {
   skipBuild: boolean;
   prepareOnly: boolean;
   resume?: string;
+  watchJenkins?: number;
   setupJenkins: boolean;
   setupGithub: boolean;
   setupGitlab: boolean;
@@ -68,6 +69,12 @@ export function parseArgs(argv: string[]): DeployArgs {
       case "--yes": case "-y": args.yes = true; break;
       case "--skip-build": args.skipBuild = true; break;
       case "--prepare-only": args.prepareOnly = true; break;
+      case "--watch-jenkins": {
+        const id = value();
+        if (!/^[1-9][0-9]*$/.test(id) || !Number.isSafeInteger(Number(id))) throw new Error(M().invalidWatch);
+        args.watchJenkins = Number(id);
+        break;
+      }
       case "--resume": args.resume = value(); break;
       case "--ci": args.ci = value() as CiKind; break;
       case "--workflow": args.workflow = value(); break;
@@ -86,6 +93,12 @@ export function parseArgs(argv: string[]): DeployArgs {
   if ([args.setupJenkins, args.setupGithub, args.setupGitlab].filter(Boolean).length > 1) throw new Error(M().multipleSetup);
   if (args.dryRun && (args.setupJenkins || args.setupGithub || args.setupGitlab)) throw new Error(M().drySetup);
   if (args.resume && (args.skipBuild || args.prepareOnly || args.dryRun)) throw new Error(M().invalidResume);
+  // Watch accepts just the job selectors and a Jenkins run number. Never
+  // mix it with build approval, a store version, or remote submission.
+  if (args.watchJenkins !== undefined &&
+      (!args.local || !args.platformExplicit || args.ci !== "jenkins" || argv.length !== 7)) {
+    throw new Error(M().invalidWatch);
+  }
   if (args.release) args.local = true;
   if ((args.local && (args.remote || args.appId || args.resume || args.prepareOnly || args.fromRef || args.toRef || argv.includes("--language"))) ||
       (args.applyAssets && (!args.release || !args.skipBuild || !args.yes || args.dryRun || !/^[a-f0-9]{64}$/.test(args.applyAssets))) ||
