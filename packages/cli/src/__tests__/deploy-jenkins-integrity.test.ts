@@ -3,7 +3,8 @@ import os from "node:os";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { journal } from "../deploy-jenkins-state.js";
-import { resumeJenkins } from "../deploy-jenkins.js";
+import { parseArgs } from "../deploy-args.js";
+import { clearJenkins, resumeJenkins } from "../deploy-jenkins.js";
 
 const cfg = { url: "https://ci.example.test", username: "user", token: "unused" };
 const job = "mobile";
@@ -41,6 +42,46 @@ describe("Jenkins retained evidence and journal isolation", () => {
     expect(() => slot().save({ ...owner, planId: "b".repeat(64) })).toThrow();
     slot().finish(owner);
     expect(renamed.originalJob("repo/main")).toBe("renamed");
+  });
+  it("scopes approval to a ref and repository and detects a changed lease", async () => {
+    const selector = ["--local", "--ci", "jenkins", "--platform", "ios", "--ref", "release"];
+    const item = slot().reserve("repo/release", true, {
+      planId: "c".repeat(64), version: "1.2.3", sourceCommit: sha, appId: "123",
+    });
+    for (const mode of [["--watch-jenkins", "pending"], ["--clear-jenkins", item.id, "--yes"],
+      ["--jenkins-reservation", "--upload-run", "7"]]) {
+      expect(parseArgs([...selector, ...mode]).ref).toBe("release");
+    }
+    expect(() => parseArgs([...selector, "--upload-run", "7"])).toThrow();
+    const owner = journal(cfg, job, "ios", "repo/release");
+    const other = journal(cfg, job, "ios", "other/release");
+    expect(() => owner.authorization()).toThrow();
+    Object.assign(item, { phase: "prepared", code: 21, commit: "d".repeat(40) });
+    owner.save(item);
+    item.phase = "submitted";
+    owner.save(item);
+    item.run = 7;
+    owner.save(item);
+    expect(owner.authorization(7).id).toBe(item.id);
+    expect(() => owner.authorization(8)).toThrow();
+    expect(() => other.read()).toThrow();
+    await expect(clearJenkins(cfg, job, "ios", item.id, "other/release")).rejects.toThrow();
+    await expect(resumeJenkins(cfg, job, "pending", "ios", true, "other/release")).rejects.toThrow();
+    writeFileSync(owner.file, JSON.stringify({ ...item, planId: "e".repeat(64) }));
+    expect(() => owner.authorization(7)).toThrow();
+  });
+  it.each(["queued", "running"])("keeps the upload lease during %s recovery", async state => {
+    const item = slot().reserve("repo/main");
+    slot().save({ ...item, owner: undefined, phase: "uploaded", version: "1.0.0", code: 21, run: 7, commit: sha });
+    const child = { number: 8, building: true,
+      actions: actions({ PLATFORM: "ios-assign", IOS_VERSION: "1.0.0", VERSION_CODE: "21" }) };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.includes("/queue/")) return Response.json({ items: state === "queued" ? [child] : [] });
+      if (url.includes("?tree=builds")) return Response.json({ builds: state === "running" ? [child] : [] });
+      return Response.json({ building: false });
+    }));
+    await expect(clearJenkins(cfg, job, "ios", item.id)).rejects.toThrow();
+    expect(slot().read()?.id).toBe(item.id);
   });
   it("isolates a damaged journal while protecting the job and its other platform job", () => {
     slot().reserve("repo/main");
@@ -129,6 +170,11 @@ describe("Jenkins retained evidence and journal isolation", () => {
         expect(slot().read()?.phase).toBe("uncertain");
       }
       expect(get.mock.calls.filter(([url]) => url.endsWith("/7/api/json"))).toHaveLength(1);
+      if (mode === "pruned") {
+        expect(slot().completed(7)?.id).toBe(item.id);
+        await watch(9);
+        expect(slot().read()).toBeUndefined();
+      }
     });
 
   it.each(["not-started", "prepared", "replay", "ambiguous", "replay-version", "replay-id", "safe-copy", "contradiction"])("keeps unconfirmed copies pending (%s)", async mode => {

@@ -12,6 +12,7 @@ export interface DeployArgs {
   release?: string;
   planId?: string;
   reservation?: boolean;
+  uploadRun?: number;
   applyAssets?: string;
   appId?: string;
   versionCode?: number;
@@ -62,6 +63,12 @@ export function parseArgs(argv: string[]): DeployArgs {
       case "--local": args.local = true; break;
       case "--remote": args.remote = true; break;
       case "--plan-id": args.planId = value(); break;
+      case "--upload-run": {
+        const run = value();
+        if (!/^[1-9]\d*$/.test(run) || !Number.isSafeInteger(Number(run))) throw new Error(M().invalidWatch);
+        args.uploadRun = Number(run);
+        break;
+      }
       case "--jenkins-reservation": args.reservation = true; break;
       case "--release": args.release = value(); break;
       case "--apply-assets": args.applyAssets = value(); break;
@@ -100,18 +107,21 @@ export function parseArgs(argv: string[]): DeployArgs {
   if ([args.setupJenkins, args.setupGithub, args.setupGitlab].filter(Boolean).length > 1) throw new Error(M().multipleSetup);
   if (args.dryRun && (args.setupJenkins || args.setupGithub || args.setupGitlab)) throw new Error(M().drySetup);
   if (args.resume && (args.skipBuild || args.prepareOnly || args.dryRun)) throw new Error(M().invalidResume);
+  // The repository slot is scoped to a ref. Keep recovery selectors exclusive.
+  const count = argv.length - (argv.includes("--ref") ? 2 : 0);
+  if (args.uploadRun && !args.reservation) throw new Error(M().invalidWatch);
   if (args.clearJenkins !== undefined &&
-      (!args.local || !args.platformExplicit || args.ci !== "jenkins" || !args.yes || argv.length !== 8 ||
+      (!args.local || !args.platformExplicit || args.ci !== "jenkins" || !args.yes || count !== 8 ||
        !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(args.clearJenkins))) {
     throw new Error(M().invalidWatch);
   }
   // Watch accepts just the job selectors and a Jenkins run number. Never
   // mix it with build approval, a store version, or remote submission.
   if (args.watchJenkins !== undefined &&
-      (!args.local || !args.platformExplicit || args.ci !== "jenkins" || argv.length !== 7)) {
+      (!args.local || !args.platformExplicit || args.ci !== "jenkins" || count !== 7)) {
     throw new Error(M().invalidWatch);
   }
-  if (args.reservation && (!args.local || !args.platformExplicit || args.ci !== "jenkins" || argv.length !== 6)) {
+  if (args.reservation && (!args.local || !args.platformExplicit || args.ci !== "jenkins" || count !== (args.uploadRun ? 8 : 6))) {
     throw new Error(M().invalidWatch);
   }
   if (args.planId !== undefined && (!/^[a-f0-9]{64}$/.test(args.planId) || args.dryRun || !args.yes ||

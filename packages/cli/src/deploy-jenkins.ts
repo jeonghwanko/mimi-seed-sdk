@@ -169,8 +169,8 @@ async function verifyIOS(cfg: JenkinsConfig, job: string, saved: Pending | undef
   if (!matchesUpload(bound, receipt)) throw new Error(J().mismatch);
 }
 
-async function releaseStopped(cfg: JenkinsConfig, job: string, platform: string, item: Pending, end?: number) {
-  const { builds, waiting } = await lookup(cfg, job, item.id, end);
+async function releaseStopped(cfg: JenkinsConfig, job: string, platform: string, item: Pending, end?: number, verified?: Receipt) {
+  const { builds, waiting } = await lookup(cfg, job, item.id, end, item);
   if (waiting.length || builds.some(run => run.building !== false)) throw new Error(J().active);
   if (platform === "ios") {
     for (const other of builds) {
@@ -192,11 +192,11 @@ async function releaseStopped(cfg: JenkinsConfig, job: string, platform: string,
     }
   }
   if (end && Date.now() >= end) throw new Retryable();
-  journal(cfg, job, platform).finish(item);
+  journal(cfg, job, platform, item.repository).finish(item, verified);
 }
 
 export async function watchJenkinsBuild(
-  cfg: JenkinsConfig, job: string, run: number, platform: string, strict = false, item?: Pending, saved?: Pending,
+  cfg: JenkinsConfig, job: string, run: number, platform: string, strict = false, item?: Pending, saved?: Pending, repository?: string,
 ): Promise<string> {
   const url = `${jobUrl(cfg, job)}/${run}`;
   let dots = 0;
@@ -236,13 +236,15 @@ export async function watchJenkinsBuild(
           matchParameters(status, receipt, platform, run);
           if (["verify", "assign"].includes(receipt.action) && !recovery) throw new Error(J().mismatch);
           const message = describeReceipt(receipt, platform, run, expected);
+          const closed = recovery && receipt.uploadRun
+            ? journal(cfg, job, platform, repository).completed(receipt.uploadRun) : undefined;
+          const matching = expected ?? (recovery && (!closed || saved?.id === closed.id) ? saved : undefined);
           if (platform === "ios" && receipt.action !== "build") {
-            await verifyIOS(cfg, job, expected ?? (recovery ? saved : undefined), receipt, status, end);
+            await verifyIOS(cfg, job, matching ?? closed, receipt, status, end);
           }
           if (Date.now() < end) {
-            const matching = expected ?? (recovery ? saved : undefined);
             if (matching) await releaseStopped(cfg, job, platform, { ...matching,
-              version: receipt.version, appId: receipt.appId, groupId: receipt.groupId, run: recovery ? receipt.uploadRun : run }, end);
+              version: receipt.version, appId: receipt.appId, groupId: receipt.groupId, run: recovery ? receipt.uploadRun : run }, end, receipt);
             log(kleur.green(message));
           }
         } else if (expected && platform === "ios") {
@@ -282,14 +284,25 @@ export async function watchJenkinsBuild(
   }
 }
 
-async function lookup(cfg: JenkinsConfig, job: string, id: string, deadline = Infinity) {
+async function lookup(cfg: JenkinsConfig, job: string, id: string, deadline = Infinity, lease?: Pending) {
   const end = Math.min(deadline, Date.now() + 60_000);
   const fields = "actions[parameters[name,value],causes[_class]]";
-  const queue = await get<{ items: (Status & { id: number })[] }>(cfg,
-    jenkinsBase(cfg.url) + "/queue/api/json?tree=items[id," + fields + "]", end);
+  const queue = await get<{ items: (Status & { id: number; task?: { fullName?: string } })[] }>(cfg,
+    jenkinsBase(cfg.url) + "/queue/api/json?tree=items[id,task[fullName]," + fields + "]", end);
   const page = await get<{ builds: Status[] }>(cfg,
     jobUrl(cfg, job) + "/api/json?tree=builds[number,building,result,description,queueId," + fields + "]{0,100}", end);
   if (!Array.isArray(queue?.items) || !Array.isArray(page?.builds)) throw new Error(J().mismatch);
+  // Recovery has its own run number and never inherits the upload UUID.
+  // The controller owns the execution lease, including queued recovery work.
+  if (lease?.platform === "ios") {
+    const recovery = (s: Status) => {
+      const p = parameters(s);
+      return p.PLATFORM === "ios-assign" && p.VERSION_CODE === String(lease.code) &&
+        (!lease.version || !p.IOS_VERSION || p.IOS_VERSION === lease.version);
+    };
+    if (queue.items.some(s => (!s.task?.fullName || s.task.fullName === job) && recovery(s)) ||
+        page.builds.some(s => s.building !== false && recovery(s))) throw new Error(J().active);
+  }
   const matches = (s: Status) => parameters(s).DEPLOY_REQUEST_ID === id;
   const builds = page.builds.filter(matches);
   const waiting = queue.items.filter(matches);
@@ -297,15 +310,15 @@ async function lookup(cfg: JenkinsConfig, job: string, id: string, deadline = In
 }
 
 // Explicitly archive an unrecoverable local request. Never cancel or submit.
-export async function clearJenkins(cfg: JenkinsConfig, job: string, platform: string, id: string) {
-  const store = journal(cfg, job, platform);
+export async function clearJenkins(cfg: JenkinsConfig, job: string, platform: string, id: string, repository?: string) {
+  const store = journal(cfg, job, platform, repository);
   const item = store.read();
   if (!item || item.id !== id) throw new Error(J().active);
   if (item.owner) {
     try { process.kill(item.owner, 0); throw new Error(J().active); }
     catch (err) { if ((err as NodeJS.ErrnoException).code !== "ESRCH") throw err; }
   }
-  const { builds, waiting } = await lookup(cfg, job, id);
+  const { builds, waiting } = await lookup(cfg, job, id, Infinity, item);
   if (waiting.length || builds.some(run => run.building !== false)) throw new Error(J().active);
   const end = Date.now() + 60_000;
   if (item.run) {
@@ -320,8 +333,8 @@ export async function clearJenkins(cfg: JenkinsConfig, job: string, platform: st
   log(J().cleared);
 }
 
-export async function resumeJenkins(cfg: JenkinsConfig, job: string, id: number | "pending", platform: string, strict = false) {
-  const store = journal(cfg, job, platform);
+export async function resumeJenkins(cfg: JenkinsConfig, job: string, id: number | "pending", platform: string, strict = false, repository?: string) {
+  const store = journal(cfg, job, platform, repository);
   const saved = store.read();
   if (saved) strict = saved.requireReceipt !== false;
   if (saved) log(`Jenkins ${saved.id} / ${saved.phase ?? "pending"} / #${saved.run ?? "?"}`);
@@ -346,7 +359,7 @@ export async function resumeJenkins(cfg: JenkinsConfig, job: string, id: number 
     store.save(item);
   }
   if ((saved?.phase === "uploaded" || saved?.phase === "uncertain") && item) throw new Error(J().partial(saved.version!, saved.code));
-  const result = await watchJenkinsBuild(cfg, job, run, platform, strict, item, saved);
+  const result = await watchJenkinsBuild(cfg, job, run, platform, strict, item, saved, repository);
   if (result !== "SUCCESS") throw new Error(M().buildFailed(result));
   if (!strict) log(kleur.green(J().status(run)));
 }

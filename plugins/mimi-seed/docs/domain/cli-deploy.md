@@ -207,8 +207,16 @@ CI build (ci-providers.ts)  →  check (readiness)  →  notes (git → AI)  →
   remote requires another preview. Declare DEPLOY_PLAN_ID and EXPECTED_APP_VERSION as Jenkins
   strings, plus EXPECTED_STORE_ID when configured. Copy the digest to planId in upload and
   deployment receipts. Watch and clear resolve the original reserved job on the same controller.
-  For recovery after retention, `deploy --local --ci jenkins --platform ios --jenkins-reservation`
-  reports only a strict pending run in this repository. Compare its identity before mutation.
+  All recovery selectors accept the original `--ref <branch>` (default `main`).
+  Use `deploy --local --ci jenkins --platform ios --jenkins-reservation` on the release
+  host to check the active approval. Match the request UUID, plan digest, controller job,
+  run, version commit, app version, store and number before upload or changing a group.
+  The command rejects an unbound request. Wait for the CLI to record the run before upload.
+  For recovery only, append `--upload-run <original-number>` to also allow a durable,
+  previously verified receipt. Check its Apple build and group IDs before writing.
+  Keep the approval and receipt files with the journal. Both outlive the execution lease.
+  A verified receipt is written before unlocking and remains available after job retention.
+  A queued or running iOS recovery for the same version and code blocks release or archival.
   The dry run shows appVersion and EXPECTED_APP_VERSION. Declare that string parameter in Jenkins,
   verify it against the checkout before upload, and use the same version in receipts. Commit the
   manifest and version file first. An app version can have multiple builds.

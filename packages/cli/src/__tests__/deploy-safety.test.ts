@@ -5,13 +5,13 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  config: vi.fn(), jenkins: vi.fn(), migrate: vi.fn(), ci: vi.fn(), save: vi.fn(),
+  link: vi.fn(), config: vi.fn(), jenkins: vi.fn(), migrate: vi.fn(), ci: vi.fn(), save: vi.fn(),
   gh: vi.fn(), gl: vi.fn(), poll: vi.fn(), bin: vi.fn(), project: vi.fn(),
 }));
 vi.mock('../config.js', () => ({ getEffectiveConfig: mocks.config }));
 // CI 테스트가 실행 디렉터리나 상위 폴더의 실제 프로젝트 연결에 의존하지 않도록 한다.
 vi.mock('../project-link.js', async importOriginal => ({
-  ...await importOriginal<typeof import('../project-link.js')>(), findProjectLink: async () => null,
+  ...await importOriginal<typeof import('../project-link.js')>(), findProjectLink: mocks.link,
 }));
 vi.mock('../jenkins-config.js', () => ({ loadJenkinsConfig: mocks.jenkins, migrateLegacyJenkins: mocks.migrate }));
 vi.mock('../ci-providers.js', () => ({ loadCiProviderConfig: mocks.ci, saveCiProviderConfig: mocks.save,
@@ -322,7 +322,12 @@ describe('배포가 git에서 빌드 번호를 올린다', () => {
       }
       if (url.endsWith('/buildWithParameters')) return new Response('', { status: 201, headers: { Location: 'https://ci.example.com/queue/item/12/' } });
       if (url.endsWith('/queue/item/12/api/json')) return Response.json({ executable: { number: 41 } });
-      if (url.endsWith('/api/json')) return Response.json({ building: false, result: 'SUCCESS' });
+      if (url.endsWith('/api/json')) {
+        const trigger = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith('/buildWithParameters'))!;
+        const sent = new URLSearchParams(String(trigger[1]?.body));
+        const parameters = Array.from(sent.entries(), ([name, value]) => ({ name, value }));
+        return Response.json({ building: false, result: 'SUCCESS', actions: [{ parameters }] });
+      }
       throw new Error(`Unexpected fetch: ${url}`);
     }));
   });
@@ -334,6 +339,27 @@ describe('배포가 git에서 빌드 번호를 올린다', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
+  it('uses the same linked app in a versioned preview and submission', async () => {
+    mocks.link.mockResolvedValue({ webBase: 'https://example.com', appId: 'example-app' });
+    fs.writeFileSync(path.join(repo, '.mimi-seed.json'), JSON.stringify({ release: {
+      versionCode: { file: 'build-version.json', android: 'androidVersionCode' },
+      appVersion: { android: 'name' },
+    } }));
+    fs.writeFileSync(versionFile(), JSON.stringify({ name: '1.0.0', androidVersionCode: 41 }));
+    run(repo, 'commit', '-qam', 'versioned');
+    run(repo, 'push', 'origin', 'main');
+    await cmdDeploy(['--dry-run', '--ci', 'jenkins']);
+    const plan = JSON.parse(output().slice(output().indexOf('{')));
+    expect(plan.appId).toBe('example-app');
+    expect(plan.jenkins.parameters.MIMI_APP_ID).toBe(plan.appId);
+    expect(plan.planId).toMatch(/^[a-f0-9]{64}$/);
+    expect(mocks.config).not.toHaveBeenCalled();
+    const task = cmdDeploy(['--ci', 'jenkins', '--plan-id', plan.planId, '--yes', '--prepare-only']);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await task;
+    const trigger = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith('/buildWithParameters'))!;
+    expect(new URLSearchParams(String(trigger[1]?.body)).get('DEPLOY_PLAN_ID')).toBe(plan.planId);
+  });
   it('dry-run 계획에 올릴 번호를 보여주고 아무것도 쓰지 않는다', async () => {
     const head = run(repo, 'rev-parse', 'HEAD');
     await cmdDeploy(['--dry-run', '--ci', 'jenkins', '--app', 'example-app']);

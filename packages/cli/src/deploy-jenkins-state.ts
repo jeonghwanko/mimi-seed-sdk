@@ -51,6 +51,7 @@ export interface Pending {
   job?: string;
   planId?: string;
   sourceCommit?: string;
+  completed?: Receipt;
   platform?: string;
   appId?: string;
   groupId?: string;
@@ -116,7 +117,7 @@ function locked<T>(dir: string, operation: () => T): T {
   } finally { discard(held ? gate : staging, token); }
 }
 
-export function journal(cfg: JenkinsConfig, job: string, platform: string) {
+export function journal(cfg: JenkinsConfig, job: string, platform: string, repositoryScope?: string) {
   const dir = join(os.homedir(), ".mimi-seed", "jenkins-runs");
   const path = (scope: string, name = job) => join(dir, createHash("sha256")
     .update(JSON.stringify([jenkinsBase(cfg.url), name, scope])).digest("hex") + ".json");
@@ -147,6 +148,7 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string) {
     const file = current();
     if (!existsSync(file)) return;
     const item = decode(file);
+    if (repositoryScope && item.repository && item.repository !== repositoryScope) throw new Error(J().mismatch);
     if (item.platform && item.platform !== platform) throw new Error(J().pending(item.platform, file));
     if (!item.id || !Number.isSafeInteger(item.code) || (item.code < 1 && !(item.phase === "reserved" && item.code === 0)) ||
         (item.queue !== undefined && !/^[1-9][0-9]*$/.test(item.queue)) ||
@@ -212,6 +214,35 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string) {
     }
     unlinkSync(file);
   }
+  // A request is authorized once, after the version commit, before any POST.
+  // Only the lease is mutable. Neither the approval nor a completed receipt
+  // is an active lock. Both are scoped by controller, job and platform.
+  const approvalPath = (id: string) => path("approval-" + platform + "-" + id) + ".approval";
+  const receiptPath = (run: number) => path("receipt-" + platform + "-" + run) + ".receipt";
+  function approval(item: Pending) {
+    const { id, repository, platform, controller, job, planId, sourceCommit, code, version, commit, appId } = item;
+    return { id, repository, platform, controller, job, planId, sourceCommit, code, version, commit, appId };
+  }
+  function assertApproved(item: Pending) {
+    if (!item.planId) return; // Pre-plan receipts have no approval file.
+    const approved = decode(approvalPath(item.id));
+    if (JSON.stringify(approval(approved)) !== JSON.stringify(approval({ ...item, appId: approved.appId ? item.appId : undefined }))) throw new Error(J().mismatch);
+  }
+  function completed(run: number) {
+    const file = receiptPath(run);
+    if (!existsSync(file)) return;
+    const item = decode(file);
+    const data = item.completed;
+    if (!data || item.run !== run || item.job !== job || item.controller !== jenkinsBase(cfg.url) ||
+        item.platform !== platform || (repositoryScope && item.repository !== repositoryScope) ||
+        data.platform !== platform || data.uploadRun !== run || data.buildCommit !== item.commit ||
+        data.versionCode !== item.code || data.version !== item.version || data.planId !== item.planId ||
+        data.internalBuildState !== "IN_BETA_TESTING" || !item.buildId || !item.appId || !item.groupId ||
+        data.appId !== item.appId || data.groupId !== item.groupId || data.buildId !== item.buildId) {
+      throw new Error(J().mismatch);
+    }
+    return item;
+  }
   function checkSnapshot(stored: Pending | undefined, item: Pending) {
     if (!stored || stored.id !== item.id || (stored.revision ?? 0) !== (item.revision ?? 0)) throw new Error(J().mismatch);
   }
@@ -258,6 +289,15 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string) {
       });
     },
     read: () => locked(dir, read),
+    completed: (run: number) => locked(dir, () => completed(run)),
+    authorization: (run?: number) => locked(dir, () => {
+      const proof = run ? completed(run) : undefined;
+      if (proof) return proof;
+      const item = read();
+      if (!item || (run && item.run !== run)) throw new Error(J().missing);
+      assertApproved(item);
+      return item;
+    }),
     assertAvailable: () => locked(dir, assertAvailable),
     reserve(repository?: string, requireReceipt = true,
       plan?: Pick<Pending, "planId" | "sourceCommit" | "version" | "appId">): Pending {
@@ -285,16 +325,36 @@ export function journal(cfg: JenkinsConfig, job: string, platform: string) {
             (stored.code && stored.code !== item.code) ||
             (["queue", "run", "commit", "job", "controller", "planId", "sourceCommit", "version", "appId", "groupId", "buildId"] as const)
               .some(key => stored[key] !== undefined && stored[key] !== item[key])) throw new Error(J().mismatch);
+        if (item.planId && item.phase === "submitted" && stored.phase === "prepared") {
+          if (!item.repository || !item.sourceCommit || !item.version || !item.commit || !item.code ||
+              !/^[a-f0-9]{64}$/.test(item.planId)) throw new Error(J().mismatch);
+          const file = approvalPath(item.id);
+          if (existsSync(file)) assertApproved(item);
+          else writeJsonAtomic(file, approval(item), options);
+        }
         const revision = (stored.revision ?? 0) + 1;
         writeJsonAtomic(current(), { ...stored, ...item, repository: stored.repository, requireReceipt: stored.requireReceipt, revision }, options);
         item.revision = revision;
       });
     },
-    finish(item: Pending) {
+    finish(item: Pending, verified?: Receipt) {
       locked(dir, () => {
         const stored = read();
         if (stored?.id !== item.id) return;
         checkSnapshot(stored, item);
+        if (verified && platform === "ios" && verified.uploadRun && verified.buildId && verified.appId && verified.groupId) {
+          if (verified.uploadRun !== item.run || verified.buildCommit !== stored.commit ||
+              verified.versionCode !== stored.code || verified.internalBuildState !== "IN_BETA_TESTING" ||
+              (stored.version && stored.version !== verified.version) || stored.planId !== verified.planId) throw new Error(J().mismatch);
+          const proof: Pending = { ...stored, phase: "uploaded", run: verified.uploadRun,
+            version: verified.version, appId: verified.appId, buildId: verified.buildId, groupId: verified.groupId,
+            completed: verified };
+          const prior = completed(verified.uploadRun);
+          if (prior) {
+            if (prior.id !== stored.id || prior.buildId !== proof.buildId || prior.commit !== proof.commit ||
+                prior.groupId !== proof.groupId || prior.appId !== proof.appId) throw new Error(J().mismatch);
+          } else writeJsonAtomic(receiptPath(verified.uploadRun), proof, options);
+        }
         removeOwner(stored);
       });
     },

@@ -29,16 +29,16 @@ export async function cmdDeploy(argv: string[]): Promise<void> {
     if (plan.kind !== "jenkins") throw new Error(M().invalidWatch);
     const repo = releaseRepository(projectRoot(), args.ref);
     const job = journal(plan.config, plan.job, args.platform).originalJob(repo);
-    if (args.clearJenkins) return clearJenkins(plan.config, job, args.platform, args.clearJenkins);
+    if (args.clearJenkins) return clearJenkins(plan.config, job, args.platform, args.clearJenkins, repo);
     if (args.reservation) {
-      const saved = journal(plan.config, job, args.platform).read();
+      const saved = journal(plan.config, job, args.platform, repo).authorization(args.uploadRun);
       if (!saved || saved.repository !== repo || !saved.requireReceipt || !saved.run || !saved.commit ||
           !saved.version || !["submitted", "uncertain", "uploaded"].includes(saved.phase ?? "")) throw new Error(J().missing);
       const { id, run, commit, version, code, planId, appId, buildId, groupId, platform } = saved;
-      log(JSON.stringify({ id, run, commit, version, code, planId, appId, buildId, groupId, platform, job }));
+      log(JSON.stringify({ id, run, commit, version, code, planId, appId, buildId, groupId, platform, job, completed: !!saved.completed }));
       return;
     }
-    return resumeJenkins(plan.config, job, args.watchJenkins!, args.platform, plan.deploymentReceipt);
+    return resumeJenkins(plan.config, job, args.watchJenkins!, args.platform, plan.deploymentReceipt, repo);
   }
   const assets = args.release ? readReleaseAssets(args.platform, args.release, args.versionCode) : undefined;
   if (assets) args.versionCode = assets.versionCode;
@@ -48,7 +48,11 @@ export async function cmdDeploy(argv: string[]): Promise<void> {
         (configured?.storeId && configured.storeId !== assets.target)) throw new Error(J().planChanged);
   }
   // This boundary precedes auth, migrations, prompts, remote requests and every CI provider.
-  if (args.dryRun) return printDeployPlan(args, assets);
+  if (args.dryRun) {
+    const link = args.local || args.skipBuild ? null : await findProjectLink(process.cwd());
+    const appId = link ? resolveLinkedAppId(link, link.webBase, args.appId) : args.appId;
+    return printDeployPlan({ ...args, appId }, assets);
+  }
 
   // CI provider 설정 서브커맨드
   if (args.setupJenkins) {
