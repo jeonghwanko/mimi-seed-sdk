@@ -271,7 +271,7 @@ test('typed catalog through OneSub tenant middleware on both stores', {skip:!pro
   api=load('supertest')(load('express')().use('/api',service.router));
   const {customer}=await env.store('alice','session');
   for(const p of products){
-    const body={platform:p.id==='vault'?'apple':'google',productId:p.id,receipt:p.id+'#token='+customer};
+    const body={platform:p.id==='vault'?'apple':'google',productId:p.id,receipt:`${p.id}#token=${customer}`};
     const ack=await env.store('alice','verify',body);
     assert.equal(ack.recorded,true);
     if(p.id!=='monthly') assert.equal((await env.store('alice','verify',body)).recorded,true);
