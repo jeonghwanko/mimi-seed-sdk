@@ -18,11 +18,11 @@ export const M = catalog(
     jenkinsTriggerFailed: (status: number, body: string) => `Jenkins 트리거 실패 ${status}: ${body}`,
     buildStatusFailed: (status: number) => `빌드 상태 조회 실패 ${status}`,
     jenkinsConnErrorFatal: "Jenkins 연결 오류 3회 연속 — 네트워크를 확인하세요",
-    jenkinsConnErrorRetry: (n: number) => `Jenkins 연결 오류 (${n}/3회), 재시도...`,
+    jenkinsConnErrorRetry: (n: number) => `Jenkins 조회 일시 오류 (${n}회), 최대 5분간 재시도...`,
     buildRunning: "빌드 진행 중",
     unknownBuildResult: "빌드 결과를 확인할 수 없습니다. 재시도 전에 CI에서 상태를 확인하세요.",
     buildTimeout: (minutes: number) => `Jenkins 대기 시간 ${minutes}분이 지났습니다. 작업이 계속 진행 중일 수 있습니다.`,
-    invalidWatch: "실행 조회에는 --local --ci jenkins --platform ios 또는 android와 --watch-jenkins <양의 정수>만 사용하세요.",
+    invalidWatch: "실행 조회에는 --local --ci jenkins --platform ios 또는 android와 --watch-jenkins <실행 번호|pending>만 사용하세요.",
     watchHint: (platform: string, n: number) =>
       `같은 프로젝트에서 기존 실행만 다시 확인하세요. mimi-seed deploy --local --ci jenkins --platform ${platform} --watch-jenkins ${n}`,
 
@@ -111,11 +111,11 @@ export const M = catalog(
       `Jenkins trigger failed ${status}: ${body}`,
     buildStatusFailed: (status: number) => `Failed to fetch build status ${status}`,
     jenkinsConnErrorFatal: "Jenkins connection failed 3 times in a row — check your network",
-    jenkinsConnErrorRetry: (n: number) => `Jenkins connection error (${n}/3), retrying...`,
+    jenkinsConnErrorRetry: (n: number) => `Temporary Jenkins error (${n}), retrying for up to five minutes...`,
     buildRunning: "Build running",
     unknownBuildResult: "Could not confirm the build result. Check CI before retrying.",
     buildTimeout: (minutes: number) => `Stopped waiting after ${minutes} minutes. Jenkins may still be running.`,
-    invalidWatch: "Use --watch-jenkins <positive integer> only with --local --ci jenkins --platform ios or android.",
+    invalidWatch: "Use --watch-jenkins <number|pending> only with --local --ci jenkins --platform ios or android.",
     watchHint: (platform: string, n: number) =>
       `Watch the existing run from the same project. mimi-seed deploy --local --ci jenkins --platform ${platform} --watch-jenkins ${n}`,
 

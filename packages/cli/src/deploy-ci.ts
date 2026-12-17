@@ -45,7 +45,7 @@ export type BuildOutcome =
   | { ok: false; message: string };
 
 type BuildPlan =
-  | { kind: "jenkins"; config: JenkinsConfig; job: string; parameters: Record<string, string> }
+  | { kind: "jenkins"; config: JenkinsConfig; job: string; deploymentReceipt?: boolean; parameters: Record<string, string> }
   | { kind: "github" | "gitlab"; config: CiProviderConfig };
 
 // Resolve credentials and validate the target before creating a deployment record.
@@ -59,12 +59,12 @@ export function prepareBuild(args: DeployArgs, appId?: string, versionCode?: num
     if (!jenkins?.url || !jenkins.token) {
       throw new Error(credentialFileProblemMessage("~/.mimi-seed/jenkins.json") ?? M().noJenkinsConfig);
     }
-    const { job, source } = resolveProjectJenkins(jenkins, args.platform);
+    const { job, source, deploymentReceipt } = resolveProjectJenkins(jenkins, args.platform);
     if (!appId && !explicitLocal && source === "jenkins.json") throw new Error(M().localTarget);
     return {
       kind,
       config: jenkins,
-      job,
+      job, deploymentReceipt,
       parameters: jenkinsBuildParameters(args.platform, args.ref, appId, versionCode),
     };
   }
