@@ -18,6 +18,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- The game server (`packages/game`) can accept anonymous Supabase sessions for games that sell before a player
+  links an account. Set `"guests": true` in the game's config (or `GUESTS` in a custom host): a guest may then call
+  only `POST /v1/session`, `GET /v1/economy` and `POST /v1/purchase`, and every other route answers 403 until an
+  identity is linked. It is off by default, and `verifySupabase` still refuses guests; hosts that accept them
+  verify with the new `supabaseSession`, which returns `{ uid, guest }`.
+
+### Tool changes
+
+- none
+
 ## [0.40.0] - 2026-12-18
 
 ### Added

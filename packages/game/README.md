@@ -52,6 +52,11 @@ permits the same authenticated account to start separate game profiles.
   session pooler for IPv4. The Node entry derives SUPABASE_URL from project. For other hosts set it to the HTTPS project origin without
   a trailing slash. Omit FIREBASE_PROJECT. Require ES256 signed access tokens,
   authenticated audience and role, a session and a non-anonymous user.
+  A game that sells to players before they link an account sets GUESTS (the
+  Node entry reads `"guests": true` from its game config): anonymous sessions
+  may then call POST /v1/session, GET /v1/economy and POST /v1/purchase, and
+  every other route answers 403 until an identity is linked. Linking keeps the
+  Supabase user ID, so the customer and its purchases continue.
 - For purchase activation in a custom host, set APP_ID to the tenant slug, ONESUB_ORIGIN to the exact HTTPS base including
   the tenant slug, and ONESUB_TENANT_KEY to the server-only tenant key. Omit
   ONESUB_GATEWAY_TOKEN. Set PRODUCTS and OFFERS on the server. Do not expose

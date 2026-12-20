@@ -17,7 +17,8 @@ for (const cfg of JSON.parse(secret('games'))) {
   if (id === 'games' || typeof id !== 'string' || typeof project !== 'string' || !/^[a-z][a-z0-9_]{0,47}$/.test(id) || !/^[a-z]{20}$/.test(project) ||
       !/^game_[a-z0-9_]{1,54}$/.test(schema) || (operator && schema.length > 54) || role !== schema + '_api' ||
       !/^[a-z0-9-]+\.pooler\.supabase\.com$/.test(host) ||
-      games.has(id) || accounts.has(project + '/' + schema)) throw Error('Invalid game config');
+      games.has(id) || accounts.has(project + '/' + schema) ||
+      (cfg.guests !== undefined && typeof cfg.guests !== 'boolean')) throw Error('Invalid game config');
   accounts.add(project + '/' + schema);
   const login = operator ? schema + "_operator" : role;
   const pool = new pg.Pool({ host, port:5432, database:'postgres', user:login + '.' + project,
@@ -32,7 +33,7 @@ for (const cfg of JSON.parse(secret('games'))) {
   pool.on('error',e=>console.error('db unavailable',e.code));
   pools.push(pool);
   connections.set(id,pool);
-  games.set(id,{ DB:postgres(pool), APP_ID:id, SUPABASE_URL:'https://' + project + '.supabase.co',
+  games.set(id,{ DB:postgres(pool), APP_ID:id, SUPABASE_URL:'https://' + project + '.supabase.co', GUESTS:cfg.guests === true,
     DAILY:cfg.daily ?? [], COUPONS:cfg.coupons ?? {}, PRODUCTS:{}, OFFERS:[], ONESUB_ORIGIN:'' });
   if (!operator && cfg.billing?.enabled===true) {
     const key = secret('tenant-'+id);

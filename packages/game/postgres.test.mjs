@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPair, SignJWT } from 'jose';
 import { postgres, reversalHandler } from './dist/postgres.js';
-import { makeWorker, verifySupabase } from './dist/worker.js';
+import { makeWorker, supabaseSession, verifySupabase } from './dist/worker.js';
 import { createGame } from './dist/client.js';
 
 test('ES256 Supabase sessions require the configured issuer and a linked identity', async () => {
@@ -20,6 +20,47 @@ test('ES256 Supabase sessions require the configured issuer and a linked identit
   assert.equal(await verifySupabase(token, origin, resolver), 'supabase:example.invalid:' + sub);
   await assert.rejects(verifySupabase(token, 'https://other.invalid', resolver));
   await assert.rejects(verifySupabase(await sign(true), origin, resolver));
+  assert.deepEqual(await supabaseSession(token, origin, resolver), { uid: 'supabase:example.invalid:' + sub, guest: false });
+  assert.deepEqual(await supabaseSession(await sign(true), origin, resolver), { uid: 'supabase:example.invalid:' + sub, guest: true });
+  await assert.rejects(supabaseSession(await sign(undefined), origin, resolver));
+  await assert.rejects(supabaseSession(await sign('false'), origin, resolver));
+});
+
+test('guest sessions are an opt-in limited to session, economy and purchase', async () => {
+  const { PGlite } = await import('@electric-sql/pglite');
+  const pg = new PGlite();
+  await pg.exec('CREATE SCHEMA game_guest; SET search_path TO game_guest,pg_catalog');
+  await pg.exec(readFileSync('postgres.sql','utf8'));
+  const pool = { query: (sql, args) => pg.query(sql, args), connect: async () => ({ query: pool.query, release() {} }) };
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const origin = 'https://example.invalid';
+  const sub = crypto.randomUUID();
+  const sign = anonymous => new SignJWT({ role: 'authenticated', session_id: crypto.randomUUID(), is_anonymous: anonymous })
+    .setProtectedHeader({ alg: 'ES256' }).setAudience('authenticated').setSubject(sub)
+    .setIssuedAt().setExpirationTime('1m').setIssuer(origin + '/auth/v1').sign(privateKey);
+  const worker = makeWorker(jwt => supabaseSession(jwt, origin, async () => publicKey));
+  const env = { DB: postgres(pool), PRODUCTS: {}, APP_ID: 'test', ONESUB_ORIGIN: '' };
+  const call = async (game, jwt, method, path) => worker.fetch(new Request('https://game.invalid/v1/' + path, {
+    method, headers: { authorization: 'Bearer ' + jwt, 'content-type': 'application/json' },
+    ...(method === 'POST' ? { body: '{}' } : {}),
+  }), game);
+  const guest = await sign(true);
+  // Off unless the game opts in: the same answer as a bad token.
+  assert.equal((await call(env, guest, 'POST', 'session')).status, 401);
+  const open = { ...env, GUESTS: true };
+  const first = await call(open, guest, 'POST', 'session');
+  assert.equal(first.status, 200);
+  const { customer } = await first.json();
+  assert.match(customer, /^[0-9a-f-]{36}$/);
+  assert.equal((await call(open, guest, 'GET', 'economy')).status, 200);
+  for (const [method, path] of [['GET','save'],['POST','save'],['GET','mail'],['POST','coupon'],['GET','wallet'],['POST','energy']])
+    assert.equal((await call(open, guest, method, path)).status, 403, method + ' ' + path);
+  // Past the guest gate: refused by the purchase service, which is not configured here.
+  assert.equal((await call(open, guest, 'POST', 'purchase')).status, 400);
+  // Linking an identity keeps the user ID, so the same player and customer continue with every route.
+  const linked = await sign(false);
+  assert.equal((await (await call(open, linked, 'POST', 'session')).json()).customer, customer);
+  assert.equal((await call(open, linked, 'GET', 'save')).status, 200);
 });
 
 test('OneSub tenant + PostgreSQL grant, spend, reversal, replay and debt settlement', { skip: !process.env.ONESUB_ROOT }, async t => {
