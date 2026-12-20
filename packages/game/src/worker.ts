@@ -15,6 +15,8 @@ export interface Env extends RewardsConfig {
   };
   FIREBASE_PROJECT?: string;
   SUPABASE_URL?: string;
+  /** Opt-in: anonymous Supabase sessions may open a session, read the economy and purchase. Nothing else. */
+  GUESTS?: boolean;
   ONESUB_GATEWAY_TOKEN?: string;
   ONESUB_TENANT_KEY?: string;
   APP_ID: string;
@@ -42,7 +44,9 @@ export async function verify(token: string, project: string, resolver = keys) {
 }
 
 const issuers = new Map<string, typeof keys>();
-export async function verifySupabase(token: string, origin: string, resolver?: typeof keys) {
+/** A verified Supabase session. `guest` is an anonymous sign-in: its user ID stays when an identity is linked later. */
+export interface Session { uid: string; guest: boolean }
+export async function supabaseSession(token: string, origin: string, resolver?: typeof keys): Promise<Session> {
   const url = new URL(origin);
   if (url.protocol !== 'https:' || url.origin !== origin) throw Error('Invalid Supabase origin');
   const issuer = origin + '/auth/v1';
@@ -56,12 +60,20 @@ export async function verifySupabase(token: string, origin: string, resolver?: t
   const { payload } = await jwtVerify(token, resolver, {
     issuer, algorithms: ['ES256'], audience: 'authenticated', requiredClaims: ['exp','iat','sub','session_id'],
   });
-  if (payload.role !== 'authenticated' || payload.is_anonymous !== false ||
+  if (payload.role !== 'authenticated' || typeof payload.is_anonymous !== 'boolean' ||
       typeof payload.iat !== 'number' || payload.iat > Date.now() / 1000 ||
       typeof payload.sub !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(payload.sub) ||
       typeof payload.session_id !== 'string' || !payload.session_id) throw Error('Invalid session');
-  return 'supabase:' + url.host + ':' + payload.sub;
+  return { uid: 'supabase:' + url.host + ':' + payload.sub, guest: payload.is_anonymous };
 }
+/** Linked accounts only. */
+export async function verifySupabase(token: string, origin: string, resolver?: typeof keys) {
+  const session = await supabaseSession(token, origin, resolver);
+  if (session.guest) throw Error('Invalid session');
+  return session.uid;
+}
+// A guest buys and reads what was bought. Saves, mail and every other route need a linked account.
+const guestPaths = new Set(['POST /v1/session', 'GET /v1/economy', 'POST /v1/purchase']);
 
 function fail(status: number, message: string): never { throw new Response(message, { status }); }
 function validId(value: unknown): value is string {
@@ -132,7 +144,9 @@ function wallet(a: Assets) {
   return Response.json({ diamonds: a.freeDiamonds + a.paidDiamonds, energy: a.energy });
 }
 
-export function makeWorker(authenticate = verify, send = fetch) {
+export function makeWorker(
+  authenticate: (token: string, project: string) => Promise<string | Session> = verify, send = fetch,
+) {
   async function route(req: Request, env: Env) {
     const path = req.method + ' ' + new URL(req.url).pathname;
     if (path.startsWith('POST /v1/admin/') || path === 'POST /v1/ads/verified')
@@ -140,9 +154,14 @@ export function makeWorker(authenticate = verify, send = fetch) {
     const token = req.headers.get('authorization')?.match(/^Bearer (\S+)$/)?.[1];
     if (!token) fail(401, 'Unauthorized');
     if (env.SUPABASE_URL !== undefined && env.FIREBASE_PROJECT !== undefined) fail(503, 'Ambiguous issuer');
-    const uid = await (env.SUPABASE_URL !== undefined
-      ? verifySupabase(token, env.SUPABASE_URL)
+    const who = await (env.SUPABASE_URL !== undefined
+      ? supabaseSession(token, env.SUPABASE_URL)
       : authenticate(token, env.FIREBASE_PROJECT ?? '')).catch(() => fail(401, 'Unauthorized'));
+    const uid = typeof who === 'string' ? who : who.uid;
+    if (typeof who !== 'string' && who.guest) {
+      if (env.GUESTS !== true) fail(401, 'Unauthorized');
+      if (!guestPaths.has(path)) fail(403, 'Linked account required');
+    }
     if (path === 'POST /v1/purchase') {
       if (env.store) {
         if (!env.ONESUB_TENANT_KEY) fail(503, 'sales_disabled');
