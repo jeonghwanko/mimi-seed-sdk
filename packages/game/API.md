@@ -11,6 +11,8 @@ Bare origins in the SDK target a standalone Worker mounted at its own root.
 1. Sign in to the assigned Supabase project. Supply the non-anonymous
    session's short-lived `access_token` as `Authorization: Bearer <access_token>`.
    Google ID tokens, refresh tokens, project keys and local fixtures are invalid.
+   A game configured with `guests` also accepts an anonymous session, only for
+   session, economy and purchase (403 elsewhere until an identity is linked).
    The Node service checks the project's ES256 signature, issuer, authenticated
    audience and role, expiry, subject and session ID. Offline signature checks
    cannot detect logout before expiry. Clear local credentials on sign-out.

@@ -2,7 +2,7 @@
 
 Use a separate database and role with a single private game_qa_* schema in search_path. Provision postgres.sql followed by sandbox.sql as its owner. Do not grant the runtime role access to any live schema. The production runtime does not mount sandbox routes.
 
-After npm run build, sandboxServer({ id, issuer, pool, products, verify }) returns a Node server. Bind to loopback behind a trusted HTTPS proxy. The tenant ID must end in _qa or _ios. Use a dedicated pool per tenant. The issuer is the Supabase origin. Anonymous accounts are refused.
+After npm run build, sandboxServer({ id, issuer, pool, products, verify }) returns a Node server. Bind to loopback behind a trusted HTTPS proxy. The tenant ID must end in _qa or _ios. Use a dedicated pool per tenant. The issuer is the Supabase origin. Anonymous accounts are refused; a host that accepts guests verifies with supabaseSession from dist/worker.js instead.
 
 Under /api/<tenant>/v1, POST session establishes a customer UUID. GET economy returns the sandbox marker, customer, assets, available SKU IDs and adFree with adFreeUntil in epoch milliseconds. POST apple/test and POST google/test accept platform, productId and receipt. POST purchase remains disabled. All player requests require a Supabase bearer token.
 
