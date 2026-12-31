@@ -237,6 +237,9 @@ async function main(): Promise<void> {
       case "ga4":
         await cmdGa4(restArgs);
         break;
+      case "sync":
+        process.exitCode = await runMcpBin("mimi-seed-sync", restArgs);
+        break;
       case "tools":
         process.exitCode = await runMcpBin("mimi-seed-tools", restArgs);
         break;

@@ -93,6 +93,16 @@ describe('runMcpBin — PATH 에 없을 때', () => {
     fs.rmSync(emptyDir, { recursive: true, force: true });
   });
 
+  it('시그널로 중단된 동기화를 성공으로 보고하지 않는다', async () => {
+    spawnMock.mockImplementationOnce(() => {
+      const child = new EventEmitter();
+      queueMicrotask(() => child.emit('exit', null, 'SIGTERM'));
+      return child;
+    });
+    await expect(runMcpBin('mimi-seed-sync', ['diff'])).resolves.toBe(1);
+    expect(spawnMock).toHaveBeenCalledOnce();
+  });
+
   it('npx 에 이 레이아웃의 스펙을 넘기고, bin 과 인자는 그 뒤에 그대로 붙인다', async () => {
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
 

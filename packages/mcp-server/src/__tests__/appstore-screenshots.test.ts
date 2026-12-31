@@ -174,6 +174,20 @@ describe('uploadScreenshot', () => {
 });
 
 describe('listScreenshotSets', () => {
+  it('동기화에서는 잘린 페이지와 누락된 관계를 빈 목록으로 간주하지 않는다', async () => {
+    const attributes = {screenshotDisplayType:'APP_IPHONE_67'};
+    for (const page of [
+      {data:[],links:{next:'next-page'}},
+      {data:[{attributes}]},
+      {data:[{attributes,relationships:{appScreenshots:{data:[],meta:{paging:{total:1}}}}}]},
+    ]) {
+      fetchMock.mockResolvedValueOnce(json(page));
+      await expect(listScreenshotSets('loc-1',true)).rejects.toThrow(/불완전/);
+    }
+    fetchMock.mockResolvedValueOnce(json({data:[]}));
+    await expect(listScreenshotSets('loc-1',true)).resolves.toEqual([]);
+  });
+
   it('included 에서 스크린샷 메타를 붙여 돌려준다', async () => {
     fetchMock.mockResolvedValueOnce(
       json({

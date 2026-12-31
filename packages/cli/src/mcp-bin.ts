@@ -41,6 +41,7 @@ export const MCP_BINS = [
   "mimi-seed-admob",
   "mimi-seed-ga4",
   "mimi-seed-tools",
+  "mimi-seed-sync",
   "mimi-seed-release-assets",
 ] as const;
 
@@ -163,25 +164,29 @@ const M = catalog(
 /** setup bin 실행. stdio inherit 이라 대화형 프롬프트가 그대로 사용자에게 보인다. */
 export async function runMcpBin(bin: McpBin, extraArgs: string[] = []): Promise<number> {
   const localPath = resolveOnPath(bin);
+  // A new bin may not exist in the registry yet. A source checkout can run its compiled sibling.
+  const builtSync = bin === "mimi-seed-sync" && !localPath && !process.env.MIMI_SEED_FORCE_NPX && runningFromSource()
+    ? fileURLToPath(new URL("../../mcp-server/dist/sync/cli.js", import.meta.url)) : undefined;
+  const sourceEntry = builtSync && existsSync(builtSync) ? builtSync : undefined;
   const cmd = localPath ? bin : "npx";
   const spec = npxPackageSpec();
-  if (!localPath && !process.env.MIMI_SEED_FORCE_NPX && runningFromSource()) {
+  if (!sourceEntry && !localPath && !process.env.MIMI_SEED_FORCE_NPX && runningFromSource()) {
     process.stderr.write(M().sourceFallback(spec));
   }
-  const args = localPath ? extraArgs : ["-y", spec, bin, ...extraArgs];
+  const args = sourceEntry || localPath ? extraArgs : ["-y", spec, bin, ...extraArgs];
 
   return new Promise((resolve) => {
     // Windows에서는 .cmd shim이 가리키는 JS를 node로 직접 실행한다. shell:true로 사용자 입력(--path 등)을 넘기면
     // 공백뿐 아니라 &, | 같은 문자가 명령으로 재해석될 수 있으므로 셸을 통하지 않는다.
     // 언어를 환경변수로 물려준다 — 안 그러면 마법사는 영어인데 자식 프롬프트만 한국어로 나온다.
     const shimPath = process.platform === 'win32' ? (localPath ?? resolveOnPath(cmd, false)) : null;
-    const nodeTarget = process.platform === 'win32' ? windowsNodeTarget(cmd, shimPath) : null;
+    const nodeTarget = sourceEntry ?? (process.platform === 'win32' ? windowsNodeTarget(cmd, shimPath) : null);
     if (process.platform === 'win32' && !nodeTarget) {
       process.stderr.write(t().auth.npxFailed(cmd, `could not resolve the JavaScript entrypoint for ${shimPath ?? cmd}`));
       resolve(1);
       return;
     }
-    const executable = process.platform === 'win32' ? process.execPath : (localPath ?? cmd);
+    const executable = nodeTarget ? process.execPath : (localPath ?? cmd);
     const childArgs = nodeTarget ? [nodeTarget, ...args] : args;
     const child = spawn(executable, childArgs, {
       stdio: "inherit",
@@ -192,6 +197,6 @@ export async function runMcpBin(bin: McpBin, extraArgs: string[] = []): Promise<
       process.stderr.write(t().auth.npxFailed(cmd, e.message));
       resolve(1);
     });
-    child.on("exit", (code) => resolve(code ?? 0));
+    child.on("exit", (code) => resolve(code ?? 1));
   });
 }

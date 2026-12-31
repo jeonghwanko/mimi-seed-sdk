@@ -12,6 +12,7 @@ import { catalog } from '#core/lang.js';
 const M = catalog(
   {
     authNeeded: '❌ App Store Connect 인증이 필요해.',
+    incomplete: '스크린샷 목록이 불완전해.',
     runInTerminal: '터미널에서 실행:',
     chunkFailed: (offset: number, length: number, status: number, text: string) =>
       `청크 업로드 실패 (offset=${offset}, length=${length}): ${status} ${text}`,
@@ -20,6 +21,7 @@ const M = catalog(
   },
   {
     authNeeded: '❌ App Store Connect authentication is required.',
+    incomplete: 'Incomplete screenshot inventory.',
     runInTerminal: 'Run in a terminal:',
     chunkFailed: (offset: number, length: number, status: number, text: string) =>
       `Chunk upload failed (offset=${offset}, length=${length}): ${status} ${text}`,
@@ -103,8 +105,23 @@ function fetchScreenshotSets<T>(localizationId: string, includeImageMetadata: bo
   });
 }
 
-export async function listScreenshotSets(localizationId: string) {
+export async function listScreenshotSets(localizationId: string, requireComplete = false) {
   const data = await fetchScreenshotSets<ScreenshotSetsDocument | null>(localizationId, true);
+  if (requireComplete) {
+    const page = legacyScreenshotSets.parse(data);
+    const seen = new Set<string>();
+    if (hasMoreScreenshots(page, page.data.length)) throw new Error(M().incomplete);
+    for (const [i, set] of page.data.entries()) {
+      const shots = set.relationships?.appScreenshots;
+      if (!data?.data?.[i]?.attributes?.screenshotDisplayType || !shots || hasMoreScreenshots(shots, shots.data.length)) {
+        throw new Error(M().incomplete);
+      }
+      for (const {id} of shots.data) {
+        if (seen.has(id)) throw new Error(M().incomplete);
+        seen.add(id);
+      }
+    }
+  }
   const included = data?.included ?? [];
   return (data?.data ?? []).map((s) => ({
     id: s.id,
