@@ -18,6 +18,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- [`mimi-seed sync`](docs/sync.md) pulls per-project store copy, images, AdMob inventory,
+  Firebase apps and GA4 streams into Git-friendly snapshots. Review a diff before applying
+  changes. A new local edit or remote change invalidates the approval.
+
+### Tool changes
+
+- None.
+
 ## [0.40.0] - 2026-12-18
 
 ### Added

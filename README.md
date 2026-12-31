@@ -246,6 +246,7 @@ The doctor checks workflow contents and repository secret names. Build requests 
 | `mimi-seed check` | Pre-release readiness check (score + blockers) |
 | `mimi-seed notes` | AI release notes (git log → 3 tones → multi-locale → apply) |
 | `mimi-seed review` | AI review-reply draft + post to Play Store |
+| `mimi-seed sync` | [Manage store listings, images and mobile settings in Git](docs/sync.md) |
 | `mimi-seed deploy` | Full deploy pipeline (CI build → release notes → store) |
 | `mimi-seed mcp` | Claude Code / Codex MCP registration — print or write the config |
 | `mimi-seed restart` | Restart a registered MCP server process |

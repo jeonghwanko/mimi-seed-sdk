@@ -246,6 +246,7 @@ mimi-seed build --platform ios --upload
 | `mimi-seed check` | 출시 전 Readiness 점검 (점수 + 블로커) |
 | `mimi-seed notes` | AI 릴리즈 노트 (git log → 3 톤 → 다국어 → 적용) |
 | `mimi-seed review` | AI 리뷰 답변 초안 + Play Store 게시 |
+| `mimi-seed sync` | [스토어 문구·이미지와 모바일 서비스 설정을 Git에서 관리](docs/sync.ko.md) |
 | `mimi-seed deploy` | 출시 파이프라인 전체 (CI 빌드 → 릴리즈 노트 → 스토어) |
 | `mimi-seed mcp` | Claude Code / Codex MCP 등록 — 안내 출력 또는 설정 파일 기록 |
 | `mimi-seed restart` | 등록된 MCP 서버 프로세스 재시작 |

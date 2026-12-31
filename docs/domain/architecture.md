@@ -170,6 +170,7 @@ manifest + docs in sync — the ordered checklist is [[recipes]] §1, the guards
    |---|---|---|
    | `mimi-seed-auth` | `auth/cli.ts` | Google OAuth login |
    | `mimi-seed-playstore-auth` | `auth/playstore-setup-cli.ts` | Play service account setup |
+   | `mimi-seed-sync` | `sync/cli.ts` | pull mobile settings and assets, compare, and apply a reviewed plan |
    | `mimi-seed-release-assets` | `release-assets-cli.ts` | preview and apply versioned store notes and images |
    | `mimi-seed-appstore-auth` | `appstore/setup-cli.ts` | App Store Connect API key setup |
    | `mimi-seed-bigquery-auth` | `auth/bigquery-setup-cli.ts` | BigQuery auth |
