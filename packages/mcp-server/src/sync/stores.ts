@@ -7,7 +7,7 @@ import { listAppInfoLocalizations, updateAppInfoLocalization } from '../appstore
 import { selectAppStoreVersionForStatus, selectEditableAppStoreVersion } from '../appstore/release-target.js';
 import { getVersionLocalizations, updateVersionLocalization } from '../appstore/versions.js';
 import { listScreenshotSets, uploadScreenshot } from '../appstore/screenshots.js';
-import { append, download, hashes } from './images.js';
+import { append, download, hashes, replacesGroup } from './images.js';
 import { empty, hash, stable, type For, type Snapshot } from './model.js';
 import { check } from './files.js';
 
@@ -61,9 +61,10 @@ export async function writePlay(t: Play, before: Snapshot, after: Snapshot, dir:
     if (Object.keys(requestBody).length) await publisher().edits.listings.patch({...args, requestBody});
     for (const imageType of t.images) {
       const current = hashes(before,imageType), next = hashes(after,imageType);
-      if (stable(current) === stable(next)) continue;
-      if (current.length) await publisher().edits.images.deleteall({...args,imageType});
-      for (const [i,file] of after.images[imageType].entries()) {
+      const replace = replacesGroup(current,next);
+      if (replace) await publisher().edits.images.deleteall({...args,imageType});
+      for (let i = replace ? 0 : current.length; i < next.length; i++) {
+        const file = after.images[imageType][i];
         const uploaded = await uploadImageInEdit(auth,packageName,editId,language,imageType,path.join(dir,file));
         check(uploaded?.sha256 === next[i], 'play_upload_checksum');
       }
@@ -87,7 +88,7 @@ export async function readApple(t: Apple) {
     appInfoState:info.appInfoState, appInfoLocalizationId:app.id, build:version.linkedBuildId ?? null};
   s.fields = {name:app.name ?? null, subtitle:app.subtitle ?? null, description:loc.description ?? null,
     keywords:loc.keywords ?? null, promotionalText:loc.promotionalText ?? null, whatsNew:loc.whatsNew ?? null};
-  const sets = t.images.length ? await listScreenshotSets(loc.id) : [];
+  const sets = t.images.length ? await listScreenshotSets(loc.id,true) : [];
   for (const type of t.images) {
     s.images[type] = [];
     const selected = sets.filter(set => set.displayType === type);
@@ -111,9 +112,14 @@ export async function writeApple(t: Apple, before: Snapshot, after: Snapshot, di
   if (Object.keys(app).length) await updateAppInfoLocalization(before.observed.appInfoLocalizationId!,app);
   const id = before.observed.localizationId!;
   if (Object.keys(version).length) await updateVersionLocalization(id,version);
+  const receipt: Record<string,string> = {};
   for (const type of t.images) {
-    for (const name of after.images[type].slice(before.images[type].length)) {
-      await uploadScreenshot(id,type,path.join(dir,name));
+    const offset = before.images[type].length;
+    for (const [index,name] of after.images[type].slice(offset).entries()) {
+      const uploaded = await uploadScreenshot(id,type,path.join(dir,name));
+      check(uploaded.id, 'ios_upload_id');
+      receipt[type+'.'+(offset+index+1)] = uploaded.id;
     }
   }
+  return receipt;
 }

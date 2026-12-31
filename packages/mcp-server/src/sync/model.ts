@@ -59,9 +59,10 @@ export const localSchema = z.strictObject({
 export type Local = z.infer<typeof localSchema>;
 export type Data = Pick<Local, 'fields'|'observed'|'images'|'createUnits'>;
 export interface Snapshot extends Data { bytes: Map<string, Buffer> }
+export type WriteReceipt = Record<string, string>;
 export type Adapter = {
   read(t: Target): Promise<Snapshot>;
-  write(t: Target, before: Snapshot, after: Snapshot, staging: string): Promise<void>;
+  write(t: Target, before: Snapshot, after: Snapshot, staging: string): Promise<void | WriteReceipt>;
 };
 export function empty(): Snapshot {
   return { fields: {}, observed: {}, images: {}, createUnits: [], bytes: new Map() };

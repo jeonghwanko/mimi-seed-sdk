@@ -42,13 +42,17 @@ export function hashes(s: Snapshot, type: string) {
   return s.images[type].map(n => hash(s.bytes.get(n)!));
 }
 
+export function replacesGroup(current: string[], next: string[]) {
+  return current.some((sha,i) => sha !== next[i]);
+}
+
 export function validateImages(t: Target, before: Snapshot, after: Snapshot, dir: string) {
   for (const [type, files] of Object.entries(after.images)) {
     const old = hashes(before, type), next = hashes(after, type);
     const ios = t.service === 'appstore';
     const single = type === 'icon' || type === 'featureGraphic';
     check(files.length <= (ios ? 10 : single ? 1 : 8) && files.length >= old.length, 'image_count');
-    if (ios) check(old.every((sha,i) => sha === next[i]), 'ios_append_only');
+    if (ios) check(!replacesGroup(old,next), 'ios_append_only');
     for (const [i,name] of files.entries()) {
       const bytes = after.bytes.get(name)!;
       const ext = extension(bytes);

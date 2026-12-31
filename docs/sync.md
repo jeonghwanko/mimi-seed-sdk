@@ -35,7 +35,7 @@ Use the digest from the latest preview. Run `mimi-seed sync --help` for target s
 
 | Target | Editable content | Boundary |
 |---|---|---|
-| Play | Title, short and full descriptions, selected image groups | A changed group replaces that group inside a Play edit. The number cannot shrink. Committing may send changes for review. Avoid concurrent Play edits, including reads. |
+| Play | Title, short and full descriptions, selected image groups | Appending keeps existing images. Changing an existing image replaces its group inside a Play edit. The number cannot shrink. Committing may send changes for review. Avoid concurrent Play edits, including reads. |
 | App Store | Name, subtitle, description, keywords, promotional text, update text and added screenshots | Requires an editable iOS version for writes. App info is shared across versions. Existing screenshots cannot be reordered or replaced. Downloaded images are Apple renditions. |
 | AdMob | Append a request to `createUnits` | Existing units, rewards and app names are observed. Creation needs beta API access. |
 | Firebase | App display name | Existing active Android or iOS app only. The credential configuration is never exported. |
@@ -50,6 +50,10 @@ For a rewarded unit, add this object to the array. A verified creation clears th
 Keep `base`, `target` and `observed` intact. To add an image, add the next filename to the corresponding array in `images` and place it beside `state.json`, for example `phoneScreenshots-01.png`. Use sequential two-digit numbers and PNG or JPG. Keep unrelated files outside managed folders. The [target schema](../packages/mcp-server/src/sync/model.ts) defines supported groups.
 
 ## Recovery
+
+Pull, approved apply and Play reads use a project lock. If you see `sync_in_progress`, wait for the other command to finish. After an interrupted process, confirm that no sync is running in this checkout before removing the empty `mimi-sync/.lock` directory. The lock does not cover other checkouts or machines.
+
+Sync rejects incomplete Apple screenshot lists. After an upload or AdMob creation it checks the returned ID against a fresh read. If verification fails, check the console before retrying to avoid duplicate creations.
 
 The commands emit JSON. A blocked preview exits with 2. Invalid input or a failed operation exits with 1. Save your edits separately before refreshing a stale snapshot. Pull protects local changes by default. Forced refresh discards managed edits. A changed target needs a fresh folder.
 

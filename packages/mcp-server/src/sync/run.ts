@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { check, local, save, stage, SyncError, targets } from './files.js';
-import { changes, hash, revision, stable, type Adapter, type Snapshot, type Target } from './model.js';
-import { hashes, validateImages } from './images.js';
+import { check, local, lockProject, save, stage, SyncError, targets } from './files.js';
+import { changes, hash, revision, stable, type Adapter, type Snapshot, type Target, type WriteReceipt } from './model.js';
+import { hashes, replacesGroup, validateImages } from './images.js';
 import { readCloud, writeCloud } from './cloud.js';
 import { readApple, readPlay, writeApple, writePlay } from './stores.js';
 
@@ -59,20 +59,29 @@ function validate(t: Target, a: Snapshot, b: Snapshot, dir: string) {
   validateImages(t,a,b,dir);
 }
 
-function verified(t: Target, before: Snapshot, wanted: Snapshot, got: Snapshot) {
+function verified(t: Target, before: Snapshot, wanted: Snapshot, got: Snapshot, receipt: WriteReceipt | void) {
   check(stable(wanted.fields) === stable(got.fields), 'verify_fields');
-  for (const u of wanted.createUnits) {
+  if (t.service === 'appstore') {
+    for (const key of ['versionId','localizationId','appInfoLocalizationId']) {
+      check(before.observed[key] === got.observed[key], 'verify_apple_target');
+    }
+  }
+  for (const [index,u] of wanted.createUnits.entries()) {
     const matches = Object.keys(got.observed).filter(k => k.endsWith('.displayName') && got.observed[k] === u.displayName);
     const prefix = matches[0]?.slice(0,-'displayName'.length);
-    check(matches.length === 1 && got.observed[prefix+'adFormat'] === u.adFormat &&
+    const created = receipt?.['created.'+index];
+    check(created && matches.length === 1 && got.observed[prefix+'id'] === created && got.observed[prefix+'adFormat'] === u.adFormat &&
       (!u.rewardSettings || (got.observed[prefix+'unitAmount'] === u.rewardSettings.unitAmount &&
         got.observed[prefix+'unitType'] === u.rewardSettings.unitType)), 'verify_unit');
   }
   for (const type of Object.keys(wanted.images)) {
-    // Apple CDN renditions can differ from uploaded bytes. Existing IDs must keep their order.
+    // Apple CDN renditions can differ from uploaded bytes. Verify all IDs in order.
     if (t.service === 'appstore') {
-      check(got.images[type].length === wanted.images[type].length && before.images[type].every((_,i) =>
-        before.observed[type+'.'+(i+1)] === got.observed[type+'.'+(i+1)]), 'verify_apple_images');
+      check(got.images[type]?.length === wanted.images[type].length && wanted.images[type].every((_,i) => {
+        const key = type+'.'+(i+1);
+        const id = i < before.images[type].length ? before.observed[key] : receipt?.[key];
+        return id && id === got.observed[key];
+      }), 'verify_apple_images');
     } else check(stable(hashes(wanted,type)) === stable(hashes(got,type)), 'verify_play_images');
   }
 }
@@ -80,18 +89,22 @@ function verified(t: Target, before: Snapshot, wanted: Snapshot, got: Snapshot) 
 export async function runSync(argv: string[], root = process.cwd(), adapter = providers) {
   const {command, only, approval, force} = options(argv);
   const selected = targets(root,only);
+  const checkConfig = () => check(stable(targets(root,only)) === stable(selected), 'config_changed');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(),'mimi-sync-'));
   const done: string[] = [];
   let active = '', writing = false;
+  let unlock: (() => void) | undefined;
   try {
+    // Even a Play read opens an edit that can invalidate another edit.
+    if (command === 'pull' || approval || selected.some(t => t.service === 'playstore')) unlock = lockProject(root);
     const rows = [];
     for (const t of selected) {
       active = t.id;
       const file = local(root,t);
-      if (command === 'pull') check(!file || file.base === file.current || force, 'local_edits');
-      else check(file, 'pull_first');
+      if (command !== 'pull') check(file, 'pull_first');
       const remote = await adapter.read(t);
       const base = revision(t,remote);
+      if (command === 'pull') check(!file || file.base === file.current || file.current === base || force, 'local_edits');
       const dir = path.join(tmp,t.id);
       const delta = file ? changes(remote,file.data) : [];
       let blocked: string | undefined;
@@ -109,8 +122,10 @@ export async function runSync(argv: string[], root = process.cwd(), adapter = pr
       }
       rows.push({t,file,remote,dir,review:{id:t.id, service:t.service, remote:base, local:file?.current,
         blocked, changes:delta, ...(t.service === 'playstore' && delta.length ? {playReviewPossible:true,
-          replaceGroups:delta.filter(c => c.path.startsWith('images.')).map(c => c.path.slice(7))} : {})}});
+          replaceGroups:file && !blocked ? t.images.filter(type =>
+            replacesGroup(hashes(remote,type), hashes(file.data,type))) : []} : {})}});
     }
+    checkConfig();
     if (command === 'pull') {
       for (const {t,file,remote} of rows) {
         active = t.id;
@@ -129,12 +144,15 @@ export async function runSync(argv: string[], root = process.cwd(), adapter = pr
     check(!blocked && digest === approval && changed.length, 'review_changed');
     for (const {t,file,dir,remote} of changed) {
       active = t.id;
-      check(file && local(root,t)?.current === file.current, 'local_changed');
-      check(revision(t,await adapter.read(t)) === file.base, 'remote_changed');
+      check(file && revision(t,await adapter.read(t)) === file.base, 'remote_changed');
+      checkConfig();
+      const latest = local(root,t);
+      check(latest?.current === file.current && latest.base === file.base, 'local_changed');
       writing = true;
-      await adapter.write(t,remote,file.data,dir);
+      const receipt = await adapter.write(t,remote,file.data,dir);
       const fresh = await adapter.read(t);
-      verified(t,remote,file.data,fresh);
+      verified(t,remote,file.data,fresh,receipt);
+      checkConfig();
       save(root,t,fresh,file.current);
       done.push(t.id);
       writing = false;
@@ -142,7 +160,9 @@ export async function runSync(argv: string[], root = process.cwd(), adapter = pr
     return {status:'applied', targets:done};
   } catch (error) {
     throw new SyncFailure(active,done,writing,error);
-  } finally { fs.rmSync(tmp,{recursive:true,force:true}); }
+  } finally {
+    try { unlock?.(); } finally { fs.rmSync(tmp,{recursive:true,force:true}); }
+  }
 }
 
 export class SyncFailure extends Error {

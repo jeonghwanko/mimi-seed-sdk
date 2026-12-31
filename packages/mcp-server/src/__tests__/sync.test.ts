@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runSync } from '../sync/run.js';
-import { config, empty, localSchema, type Local, type Snapshot, type Target } from '../sync/model.js';
+import { config, empty, localSchema, type Adapter, type Local, type Snapshot, type Target } from '../sync/model.js';
 import { append, download } from '../sync/images.js';
 
 const play = {id:'play',service:'playstore',packageName:'com.example.app',locale:'en-US',images:['icon']};
@@ -12,7 +12,7 @@ const ads = {id:'ads',service:'admob',accountId:'pub-123',appId:'ca-app-pub-123~
 let root: string;
 const remote = new Map<string,Snapshot>();
 const read = vi.fn(async (t: Target) => remote.get(t.id)!);
-const write = vi.fn(async (t: Target, _before: Snapshot, after: Snapshot) => { remote.set(t.id, after); });
+const write = vi.fn<Adapter['write']>(async (t, _before, after) => { remote.set(t.id, after); });
 const run = (...args: string[]) => runSync(args, root, {read,write});
 function init(...targets: unknown[]) {
   fs.writeFileSync(path.join(root,'mimi-sync.json'), JSON.stringify({targets}));
@@ -43,6 +43,50 @@ afterEach(() => {
 });
 
 describe('게임별 동기화', () => {
+  it.each(['config_changed','local_changed'])('마지막 조회 중 변경도 쓰기 전에 감지한다 %s', async reason => {
+    await run('pull');
+    edit('data',s => { s.fields.displayName = 'New'; });
+    const args = await approve();
+    read.mockImplementationOnce(async () => remote.get('data')!).mockImplementationOnce(async () => {
+      if (reason === 'config_changed') init({...ga,streamId:'789'});
+      else edit('data',s => { s.fields.displayName = 'Revised'; });
+      return remote.get('data')!;
+    });
+    await expect(run(...args)).rejects.toThrow(reason);
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('동시에 시작한 두 번째 요청은 원격 조회 전에 차단하고 종료 후 잠금을 푼다', async () => {
+    let release!: () => void;
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    read.mockImplementationOnce(async () => { await wait; return remote.get('data')!; });
+    const first = run('pull');
+    try {
+      await expect(run('pull')).rejects.toThrow('sync_in_progress');
+      expect(read).toHaveBeenCalledOnce();
+    } finally { release(); await first; }
+    expect((await run('diff')).status).toBe('clean');
+  });
+
+  it('Apple 스크린샷 개수가 같아도 업로드한 ID와 다르면 성공으로 처리하지 않는다', async () => {
+    const type = 'APP_IPHONE_67';
+    init({id:'ios',service:'appstore',appId:'123',version:'1.0',locale:'ko',images:[type]});
+    remote.set('ios',{...empty(),images:{[type]:[]},observed:{state:'PREPARE_FOR_SUBMISSION'}});
+    await run('pull');
+    const name = type + '-01.png';
+    const bytes = Buffer.alloc(64);
+    Buffer.from('89504e470d0a1a0a','hex').copy(bytes);
+    bytes.writeUInt32BE(1290,16);
+    bytes.writeUInt32BE(2796,20);
+    fs.writeFileSync(path.join(root,'mimi-sync/ios',name),bytes);
+    edit('ios',s => { s.images[type].push(name); });
+    write.mockImplementationOnce(async (_,before,after) => {
+      remote.set('ios',{...after,observed:{...before.observed,[type+'.1']:'other'}});
+      return {[type+'.1']:'uploaded'};
+    });
+    await expect(run(...await approve())).rejects.toThrow('verify_apple_images');
+  });
+
   it('최신본을 가져와 변경을 검토하고 승인한 대상만 반영한 뒤 다시 읽는다', async () => {
     init(play,ga);
     expect(await run('pull','--only','data')).toEqual({status:'pulled',targets:['data']});
@@ -126,12 +170,24 @@ describe('게임별 동기화', () => {
     edit('ads',s => { s.createUnits.push(unit); });
     write.mockImplementationOnce(async () => {
       remote.get('ads')!.observed = {'unit.1.displayName':'Energy','unit.1.adFormat':'REWARDED',
-        'unit.1.unitType':'energy','unit.1.unitAmount':'5'};
+        'unit.1.unitType':'energy','unit.1.unitAmount':'5','unit.1.id':'ca-app-pub-123/1'};
+      return {'created.0':'ca-app-pub-123/1'};
     });
     await run(...await approve());
     expect((await run('diff')).status).toBe('clean');
     edit('ads',s => { s.createUnits.push(unit); });
     expect((await run('diff')).status).toBe('blocked');
+  });
+
+  it('같은 이름의 다른 광고 단위로 요청을 완료하지 않는다', async () => {
+    init(ads);
+    await run('pull');
+    edit('ads',s => { s.createUnits.push({displayName:'Banner',adFormat:'BANNER'}); });
+    write.mockImplementationOnce(async () => {
+      remote.get('ads')!.observed = {'unit.1.displayName':'Banner','unit.1.adFormat':'BANNER','unit.1.id':'ca-app-pub-123/1'};
+      return {'created.0':'ca-app-pub-123/2'};
+    });
+    await expect(run(...await approve())).rejects.toThrow('verify_unit');
   });
 
   it('관찰값과 알 수 없는 필드의 수정을 차단한다', async () => {

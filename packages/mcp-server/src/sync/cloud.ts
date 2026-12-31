@@ -72,11 +72,15 @@ export async function writeCloud(t: Cloud, before: Snapshot, after: Snapshot) {
     if (android) await projects.androidApps.patch(params);
     else await projects.iosApps.patch(params);
   } else {
-    for (const unit of after.createUnits) {
-      await google.admob('v1beta').accounts.adUnits.create({
+    const receipt: Record<string,string> = {};
+    for (const [index,unit] of after.createUnits.entries()) {
+      const {data} = await google.admob('v1beta').accounts.adUnits.create({
         auth, parent:'accounts/' + t.accountId,
         requestBody:{appId:t.appId, ...unit, adTypes:adTypesForFormat(unit.adFormat)},
       }, {retry:false});
+      check(data.adUnitId && data.appId === t.appId, 'admob_create_id');
+      receipt['created.'+index] = data.adUnitId;
     }
+    return receipt;
   }
 }

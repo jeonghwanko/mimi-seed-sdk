@@ -197,6 +197,6 @@ export async function runMcpBin(bin: McpBin, extraArgs: string[] = []): Promise<
       process.stderr.write(t().auth.npxFailed(cmd, e.message));
       resolve(1);
     });
-    child.on("exit", (code) => resolve(code ?? 0));
+    child.on("exit", (code) => resolve(code ?? 1));
   });
 }

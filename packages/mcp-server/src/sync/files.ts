@@ -41,9 +41,26 @@ function directory(dir: string) {
   return !!stat;
 }
 
+// An atomic directory creation also excludes sync processes in other terminals.
+export function lockProject(root: string) {
+  const parent = path.join(root, 'mimi-sync');
+  if (!directory(parent)) fs.mkdirSync(parent, {recursive:true});
+  const lock = path.join(parent,'.lock');
+  try { fs.mkdirSync(lock); }
+  catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'EEXIST') throw new SyncError('sync_in_progress');
+    throw err;
+  }
+  return () => fs.rmdirSync(lock);
+}
+
 export function local(root: string, t: Target) {
   const parent = path.join(root, 'mimi-sync'), dir = path.join(parent, t.id);
   if (!directory(parent) || !directory(dir)) return;
+  return readSnapshot(dir,t);
+}
+
+function readSnapshot(dir: string, t: Target) {
   const {base, target, fields, observed, images, createUnits} = localSchema.parse(json(path.join(dir, 'state.json')));
   check(stable(target) === stable(t), 'target_mismatch');
   const data: Snapshot = {fields, observed, images, createUnits, bytes:new Map()};
@@ -72,7 +89,11 @@ export function save(root: string, t: Target, s: Snapshot, expected?: string) {
     stage(fresh,s);
     check(local(root,t)?.current === expected, 'local_changed');
     if (expected) renameWithRetry(dir, old);
-    try { renameWithRetry(fresh, dir); }
+    try {
+      // Recheck the directory we actually moved before discarding any files.
+      if (expected) check(directory(old) && readSnapshot(old,t).current === expected, 'local_changed');
+      renameWithRetry(fresh, dir);
+    }
     catch (err) {
       if (expected) renameWithRetry(old, dir);
       throw err;
